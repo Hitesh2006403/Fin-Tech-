@@ -187,7 +187,7 @@ export function QuickAddModal() {
                     type="number"
                     min="1"
                     className="form-input-control"
-                    placeholder="e.g. 45000"
+                    placeholder="Enter amount in ₹"
                     value={incomeAmount}
                     onChange={(e) => setIncomeAmount(e.target.value)}
                     required

@@ -4,12 +4,7 @@ import {
   storageService,
   INITIAL_USER,
   EMPTY_PREFERENCES,
-  EMPTY_LEAN_SAVINGS,
-  INITIAL_PREFERENCES,
-  INITIAL_INCOMES,
-  INITIAL_EXPENSES,
-  INITIAL_LEAN_SAVINGS,
-  INITIAL_NOTIFICATIONS
+  EMPTY_LEAN_SAVINGS
 } from '../services/storageService.js';
 import {
   computeFinancialSnapshot,
@@ -555,10 +550,10 @@ export function AppProvider({ children }) {
     }
   }, [userId, applySnapshot]);
 
-  // Reset to benchmark demo data on backend & state
+  // Reset to clean empty ledger on backend & state
   const resetToDemoData = useCallback(async () => {
     try {
-      const reset = await apiService.resetToDemo(userId);
+      const reset = await apiService.clearUserData(userId);
       if (reset) applySnapshot(reset);
     } catch {
       await refreshData();
@@ -717,21 +712,21 @@ export function AppProvider({ children }) {
     } catch {}
     const guestComputed = computeFinancialSnapshot(
       {
-        preferences: INITIAL_PREFERENCES,
-        incomes: INITIAL_INCOMES,
-        expenses: INITIAL_EXPENSES,
-        leanSavings: INITIAL_LEAN_SAVINGS,
+        preferences: EMPTY_PREFERENCES,
+        incomes: [],
+        expenses: [],
+        leanSavings: EMPTY_LEAN_SAVINGS,
         notifications: []
       },
       authUser
     );
     setBackendComputed(guestComputed);
     setUser(authUser);
-    setPreferencesState(INITIAL_PREFERENCES);
-    setIncomes(guestComputed.classifiedIncomes);
-    setExpenses(guestComputed.classifiedExpenses);
-    setLeanSavings(INITIAL_LEAN_SAVINGS);
-    setNotifications(guestComputed.syncedNotifications);
+    setPreferencesState(EMPTY_PREFERENCES);
+    setIncomes([]);
+    setExpenses([]);
+    setLeanSavings(EMPTY_LEAN_SAVINGS);
+    setNotifications([]);
     navigate('/dashboard', { replace: true });
     return data;
   }, [navigate]);

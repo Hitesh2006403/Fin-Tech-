@@ -13,12 +13,7 @@ import {
 } from './financialEngine.js';
 import {
   EMPTY_PREFERENCES,
-  EMPTY_LEAN_SAVINGS,
-  INITIAL_PREFERENCES,
-  INITIAL_INCOMES,
-  INITIAL_EXPENSES,
-  INITIAL_LEAN_SAVINGS,
-  INITIAL_NOTIFICATIONS
+  EMPTY_LEAN_SAVINGS
 } from './storageService.js';
 
 function resolveApiBase() {
@@ -44,23 +39,9 @@ function readSavedLocalPartition(userId) {
   return null;
 }
 
-function getLocalPartition(userId, { allowDemoFallback = false } = {}) {
+function getLocalPartition(userId) {
   const saved = readSavedLocalPartition(userId);
   if (saved) return saved;
-
-  const isExplicitDemoUser = userId === 'usr_guest_demo' || userId === 'usr_alex_01';
-  if (isExplicitDemoUser || allowDemoFallback) {
-    return {
-      preferences: { ...INITIAL_PREFERENCES },
-      incomes: [...INITIAL_INCOMES],
-      expenses: [...INITIAL_EXPENSES],
-      savingsGoals: { ...INITIAL_LEAN_SAVINGS },
-      leanSavings: { ...INITIAL_LEAN_SAVINGS },
-      notifications: [...INITIAL_NOTIFICATIONS],
-      scenarios: [],
-      isBreakdownFallback: !isExplicitDemoUser && allowDemoFallback
-    };
-  }
 
   return {
     preferences: { ...EMPTY_PREFERENCES },
@@ -116,10 +97,8 @@ export const apiService = {
     }
 
     const saved = readSavedLocalPartition(userId);
-    const isExplicitDemoUser = userId === 'usr_guest_demo' || userId === 'usr_alex_01';
-    const allowDemoFallback = Boolean(breakdownError && !saved);
-    const local = getLocalPartition(userId, { allowDemoFallback });
-    const baseSavings = local.leanSavings || local.savingsGoals || (isExplicitDemoUser || allowDemoFallback ? INITIAL_LEAN_SAVINGS : EMPTY_LEAN_SAVINGS);
+    const local = getLocalPartition(userId);
+    const baseSavings = local.leanSavings || local.savingsGoals || EMPTY_LEAN_SAVINGS;
     const computed = computeFinancialSnapshot({
       ...local,
       leanSavings: baseSavings
@@ -132,9 +111,9 @@ export const apiService = {
       savingsGoals: baseSavings,
       notifications: computed.syncedNotifications,
       computed,
-      isBreakdownFallback: Boolean(!isExplicitDemoUser && allowDemoFallback),
-      fallbackReason: (!isExplicitDemoUser && allowDemoFallback)
-        ? `${breakdownError} Displaying resilient fallback data until service recovers.`
+      isBreakdownFallback: Boolean(breakdownError),
+      fallbackReason: breakdownError
+        ? `${breakdownError} ${saved ? 'Showing cached local records until live sync recovers.' : 'Unable to fetch live records — showing empty state until service recovers.'}`
         : null
     };
   },
@@ -442,32 +421,10 @@ export const apiService = {
   },
 
   /**
-   * Resets current user state to demo data
+   * Resets current user state to a clean empty ledger
    */
   async resetToDemo(userId) {
-    try {
-      const res = await fetch(`${API_BASE}/demo/reset`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        credentials: 'include'
-      });
-      if (res.ok) {
-        const json = await res.json();
-        return json.data || json.financials;
-      }
-    } catch (err) {
-      console.warn('Demo reset network error:', err);
-    }
-    const demoData = {
-      preferences: { ...INITIAL_PREFERENCES },
-      incomes: [...INITIAL_INCOMES],
-      expenses: [...INITIAL_EXPENSES],
-      savingsGoals: { ...INITIAL_LEAN_SAVINGS },
-      notifications: [...INITIAL_NOTIFICATIONS],
-      scenarios: []
-    };
-    saveLocalPartition(userId, demoData);
-    return demoData;
+    return this.clearUserData(userId);
   },
 
   /**

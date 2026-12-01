@@ -651,32 +651,6 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                 <h2 style={{ fontSize: 26, fontWeight: 700, color: '#172033', margin: 0, letterSpacing: -0.3 }}>
                   Welcome back
                 </h2>
-                <button
-                  type="button"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: 'rgba(5, 150, 105, 0.12)',
-                    border: '1px solid rgba(5, 150, 105, 0.3)',
-                    color: '#059669',
-                    fontSize: 11.5,
-                    fontWeight: 600,
-                    padding: '4px 10px',
-                    borderRadius: 6,
-                    cursor: 'pointer',
-                    boxShadow: '0 0 10px rgba(5, 150, 105, 0.15)',
-                    transition: 'all 0.15s ease'
-                  }}
-                  onClick={() => {
-                    setEmail('alex@example.com');
-                    setPassword('FinSight2026!Secured');
-                  }}
-                  title="Auto-fill demo credentials"
-                >
-                  <Sparkles size={12} />
-                  <span>Auto-fill</span>
-                </button>
               </div>
 
               <p style={{ fontSize: 14, color: '#64748B', margin: '0 0 20px 0' }}>

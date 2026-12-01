@@ -1061,10 +1061,9 @@ export const db = {
   getUserFinancials(userId) {
     let financials = readJSON(FINANCIALS_FILE, {});
     const existing = financials[userId];
-    const isDemoUser = userId === 'usr_alex_01' || userId === 'usr_guest_demo';
     const enableDemoSeed =
       process.env.DISABLE_STARTER_DEMO_DATA !== 'true' &&
-      (isDemoUser || process.env.ENABLE_STARTER_DEMO_DATA === 'true');
+      process.env.ENABLE_STARTER_DEMO_DATA === 'true';
     const disableDemoSeed = !enableDemoSeed;
 
     if (!existing && disableDemoSeed) {
@@ -1099,7 +1098,7 @@ export const db = {
       return financials[userId];
     }
 
-    if (existing && disableDemoSeed && !existing.isExplicitDemo) {
+    if (existing && disableDemoSeed) {
       const hadStarterItems =
         (existing.incomes || []).some(i => this.isStarterBenchmarkTxId(i?.id)) ||
         (existing.expenses || []).some(e => this.isStarterBenchmarkTxId(e?.id));
@@ -1223,11 +1222,11 @@ export const db = {
         if (hasSupabaseRecords) {
           const p = prefRes?.data;
           const s = savRes?.data;
-          const isDemoAccount = userId === 'usr_alex_01' || userId === 'usr_guest_demo';
-          const cleanIncRows = (incRes?.data || []).filter(row => isDemoAccount || (!row.is_demo && !this.isStarterBenchmarkTxId(row.id)));
-          const cleanExpRows = (expRes?.data || []).filter(row => isDemoAccount || (!row.is_demo && !this.isStarterBenchmarkTxId(row.id)));
+          const includeStarterDemo = process.env.ENABLE_STARTER_DEMO_DATA === 'true';
+          const cleanIncRows = (incRes?.data || []).filter(row => includeStarterDemo || (!row.is_demo && !this.isStarterBenchmarkTxId(row.id)));
+          const cleanExpRows = (expRes?.data || []).filter(row => includeStarterDemo || (!row.is_demo && !this.isStarterBenchmarkTxId(row.id)));
           const hydrated = {
-            cleared: Boolean((!cleanIncRows.length && !cleanExpRows.length) && p) || !isDemoAccount,
+            cleared: Boolean(!cleanIncRows.length && !cleanExpRows.length),
             preferences: {
               startingBalance: p ? Number(p.starting_balance ?? 0) : 0,
               safetyBuffer: p ? Number(p.safety_buffer ?? 0) : 0,
@@ -1945,72 +1944,11 @@ export const db = {
   },
 
   resetUserToDemo(userId) {
-    const financials = readJSON(FINANCIALS_FILE, {});
-    financials[userId] = {
-      cleared: false,
-      isExplicitDemo: true,
-      preferences: {
-        startingBalance: 45000,
-        safetyBuffer: 25000,
-        defaultHorizonDays: 30,
-        defaultScenario: 'expected',
-        incomeFrequency: 'Irregular / Milestone-based',
-        essentialExpenseAssumptions: 'Strict essential only',
-        lowBalanceAlertThreshold: 20000,
-        billReminderLeadDays: 3,
-        notificationsEnabled: true
-      },
-      incomes: BENCHMARK_STARTER_INCOMES.map(i => ({ ...i })),
-      expenses: BENCHMARK_STARTER_EXPENSES.map(e => ({ ...e })),
-      leanSavings: {
-        weeks: 4,
-        expectedLowIncomePerWeek: 5000,
-        essentialWeeklyExpenses: 12000,
-        currentDesignatedReserve: 14000,
-        weeklyContribution: 3500
-      },
-      notifications: syncDynamicNotifications({
-        preferences: {
-          startingBalance: 45000,
-          safetyBuffer: 25000,
-          billReminderLeadDays: 3
-        },
-        incomes: BENCHMARK_STARTER_INCOMES,
-        expenses: BENCHMARK_STARTER_EXPENSES,
-        leanSavings: {
-          weeks: 4,
-          expectedLowIncomePerWeek: 5000,
-          essentialWeeklyExpenses: 12000,
-          currentDesignatedReserve: 14000,
-          weeklyContribution: 3500
-        },
-        notifications: []
-      }),
-      transactions: [],
-      scenarios: []
-    };
-    writeJSON(FINANCIALS_FILE, financials);
-    return financials[userId];
+    return this.clearUserData(userId);
   },
 
   async resetUserToDemoAsync(userId) {
-    const reset = this.resetUserToDemo(userId);
-    if (supabase) {
-      try {
-        await Promise.all([
-          supabase.from('income_entries').delete().eq('user_id', userId),
-          supabase.from('expenses').delete().eq('user_id', userId),
-          supabase.from('transactions').delete().eq('user_id', userId),
-          syncPreferencesToSupabase(userId, reset.preferences),
-          syncSavingsToSupabase(userId, reset.leanSavings),
-          ...(reset.incomes || []).map(i => syncIncomeToSupabase(userId, i)),
-          ...(reset.expenses || []).map(e => syncExpenseToSupabase(userId, e))
-        ]);
-      } catch (err) {
-        console.error('Supabase resetUserToDemoAsync error:', err.message);
-      }
-    }
-    return reset;
+    return this.clearUserDataAsync(userId);
   },
 
   clearUserData(userId) {

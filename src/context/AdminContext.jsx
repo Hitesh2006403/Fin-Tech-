@@ -109,7 +109,7 @@ export function AdminProvider({ children }) {
       setIsFallbackDemo(fallbackActive);
       setFallbackReason(
         fallbackActive
-          ? (statsData.value?.fallbackReason || 'Real-time Admin data fetch failed — displaying 10-user demo fallback data until connection restores.')
+          ? (statsData.value?.fallbackReason || 'Real-time Admin data fetch failed — unable to load live records until connection restores.')
           : null
       );
     } catch (err) {

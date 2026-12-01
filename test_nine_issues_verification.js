@@ -258,14 +258,47 @@ test('FinSight 9-Issue Verification, Authoritative Backend & Date Edge Cases', a
     assert.strictEqual(cleanFinJson.data.incomes.length, 0);
     assert.strictEqual(cleanFinJson.data.expenses.length, 0);
 
-    // Explicitly reset into benchmark demo scenario for duplicate-transaction benchmark test
-    const demoResetRes = await fetch(`${BASE_URL}/api/demo/reset`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${userToken}` }
+    // Add real user-entered balance, income, and overdue bill via API (no demo seeding)
+    const prefRes = await fetch(`${BASE_URL}/api/preferences`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userToken}` },
+      body: JSON.stringify({ startingBalance: 45000, safetyBuffer: 25000 })
     });
-    assert.strictEqual(demoResetRes.status, 200);
+    assert.strictEqual(prefRes.status, 200);
 
-    // Fetch authoritative /api/financials snapshot for benchmark demo scenario
+    const incRes = await fetch(`${BASE_URL}/api/incomes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userToken}` },
+      body: JSON.stringify({
+        title: 'Client Milestone Payout',
+        source: 'Acme Studio',
+        amount: 79500,
+        expectedDate: '2026-11-28',
+        actualDate: '2026-11-28',
+        status: 'received'
+      })
+    });
+    assert.ok([200, 201].includes(incRes.status), `Expected 200/201 for POST /api/incomes, got ${incRes.status}`);
+
+    const expRes = await fetch(`${BASE_URL}/api/expenses`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userToken}` },
+      body: JSON.stringify({
+        title: 'Overdue Studio Lease',
+        category: 'Housing & Rent',
+        amount: 43200,
+        dueDate: '2026-11-20',
+        status: 'unpaid',
+        isEssential: true,
+        priority: 'essential'
+      })
+    });
+    assert.ok([200, 201].includes(expRes.status), `Expected 200/201 for POST /api/expenses, got ${expRes.status}`);
+    const expJson = await expRes.json();
+    const createdExpenseId = expJson.expense?.id;
+    assert.ok(createdExpenseId, 'Created expense must return an ID');
+
+    // Fetch authoritative /api/financials snapshot reflecting user-entered records
     const finRes = await fetch(`${BASE_URL}/api/financials`, {
       headers: { Authorization: `Bearer ${userToken}` }
     });
@@ -274,17 +307,16 @@ test('FinSight 9-Issue Verification, Authoritative Backend & Date Edge Cases', a
     assert.strictEqual(finJson.success, true);
     assert.strictEqual(finJson.data.computed.balanceDetails.availableCash, 124500);
     assert.strictEqual(finJson.data.computed.safeToSpend.essentialOverdueTotal, 43200);
-    assert.strictEqual(finJson.data.computed.safeToSpend.overdueBillsTotal, 46400);
-    assert.strictEqual(finJson.data.computed.leanWeekCalculations.requiredWeeklySavings, 3500);
+    assert.strictEqual(finJson.data.computed.safeToSpend.overdueBillsTotal, 43200);
 
-    // Mark expense exp_201 paid twice -> duplicate transaction prevention
-    const pay1 = await fetch(`${BASE_URL}/api/expenses/exp_201`, {
+    // Mark created expense paid twice -> duplicate transaction prevention
+    const pay1 = await fetch(`${BASE_URL}/api/expenses/${createdExpenseId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userToken}` },
       body: JSON.stringify({ status: 'paid', paidDate: '2026-12-01' })
     });
     assert.strictEqual(pay1.status, 200);
-    const pay2 = await fetch(`${BASE_URL}/api/expenses/exp_201`, {
+    const pay2 = await fetch(`${BASE_URL}/api/expenses/${createdExpenseId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userToken}` },
       body: JSON.stringify({ status: 'paid', paidDate: '2026-12-01' })
@@ -293,9 +325,9 @@ test('FinSight 9-Issue Verification, Authoritative Backend & Date Edge Cases', a
     const pay2Json = await pay2.json();
 
     const userRecord = db.getUserFinancials(userId);
-    const matchingTx = (userRecord.transactions || []).filter(tx => tx.relatedRecordId === 'exp_201' && tx.type === 'expense');
+    const matchingTx = (userRecord.transactions || []).filter(tx => tx.relatedRecordId === createdExpenseId && tx.type === 'expense');
     assert.strictEqual(matchingTx.length, 1, 'Duplicate payment update must not create duplicate transaction records');
-    assert.ok(!pay2Json.snapshot.notifications.some(n => n.relatedRecord === 'exp_201'), 'Paid bill notification resolved in API snapshot');
+    assert.ok(!pay2Json.snapshot.notifications.some(n => n.relatedRecord === createdExpenseId), 'Paid bill notification resolved in API snapshot');
 
     // Clean up test user from JSON store
     db.deleteUser(userId);

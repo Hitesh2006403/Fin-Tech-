@@ -84,87 +84,37 @@ async function safeJsonParse(res) {
   }
 }
 
-const DEMO_FALLBACK_ADMIN_USERS = [
-  { id: '#demo_1', name: 'Rohan Mehta', email: 'rohan@gmail.com', status: 'Active', joinedOn: '18 Oct 2025', role: 'Verified Pro User', avatarInitials: 'RM' },
-  { id: '#demo_2', name: 'Aarav Sharma', email: 'aarav@gmail.com', status: 'Active', joinedOn: '17 Oct 2025', role: 'Freelance Architect', avatarInitials: 'AS' },
-  { id: '#demo_3', name: 'Priya Nair', email: 'priya@gmail.com', status: 'Blocked', joinedOn: '16 Oct 2025', role: 'Client Account', avatarInitials: 'PN' },
-  { id: '#demo_4', name: 'Karan Singh', email: 'karan@gmail.com', status: 'Active', joinedOn: '15 Oct 2025', role: 'Senior Consultant', avatarInitials: 'KS' },
-  { id: '#demo_5', name: 'Neha Verma', email: 'neha@gmail.com', status: 'Active', joinedOn: '14 Oct 2025', role: 'Financial Planner', avatarInitials: 'NV' },
-  { id: '#demo_6', name: 'Siddharth Rao', email: 'siddharth@gmail.com', status: 'Active', joinedOn: '13 Oct 2025', role: 'Product Designer', avatarInitials: 'SR' },
-  { id: '#demo_7', name: 'Ananya Kapoor', email: 'ananya@gmail.com', status: 'Active', joinedOn: '12 Oct 2025', role: 'Independent Consultant', avatarInitials: 'AK' },
-  { id: '#demo_8', name: 'Vikram Malhotra', email: 'vikram@gmail.com', status: 'Active', joinedOn: '11 Oct 2025', role: 'Treasury Planner', avatarInitials: 'VM' },
-  { id: '#demo_9', name: 'Meera Joshi', email: 'meera@gmail.com', status: 'Active', joinedOn: '10 Oct 2025', role: 'Freelance Developer', avatarInitials: 'MJ' },
-  { id: '#demo_10', name: 'Kabir Sen', email: 'kabir@gmail.com', status: 'Active', joinedOn: '09 Oct 2025', role: 'Startup Advisor', avatarInitials: 'KS' }
-];
-
-const DEMO_FALLBACK_ADMIN_TRANSACTIONS = [
-  { id: 'demo_tx_1', type: 'income', title: 'UX Design Retainer Q4', category: 'Client Retainer', amount: 65000, date: '2026-10-20', status: 'Completed', userName: 'Aarav Sharma', email: 'aarav@gmail.com' },
-  { id: 'demo_tx_2', type: 'income', title: 'Advisory Consultation Payout', category: 'Consulting', amount: 42000, date: '2026-10-18', status: 'Completed', userName: 'Rohan Mehta', email: 'rohan@gmail.com' },
-  { id: 'demo_tx_3', type: 'expense', title: 'Workstation Hardware EMI', category: 'EMI or loan', amount: 8500, date: '2026-10-18', status: 'Pending', userName: 'Neha Verma', email: 'neha@gmail.com' },
-  { id: 'demo_tx_4', type: 'expense', title: 'Food & Dining (Work Lunch)', category: 'Dining', amount: 2450, date: '2026-10-17', status: 'Completed', userName: 'Rohan Mehta', email: 'rohan@gmail.com' },
-  { id: 'demo_tx_5', type: 'expense', title: 'Commercial Fiber Internet', category: 'Utilities', amount: 2400, date: '2026-10-16', status: 'Completed', userName: 'Karan Singh', email: 'karan@gmail.com' },
-  { id: 'demo_tx_6', type: 'income', title: 'Architecture Audit Milestone', category: 'Consulting', amount: 28000, date: '2026-10-15', status: 'Completed', userName: 'Siddharth Rao', email: 'siddharth@gmail.com' },
-  { id: 'demo_tx_7', type: 'expense', title: 'Cloud Hosting Subscription', category: 'Subscriptions', amount: 3200, date: '2026-10-14', status: 'Completed', userName: 'Ananya Kapoor', email: 'ananya@gmail.com' },
-  { id: 'demo_tx_8', type: 'income', title: 'Mobile App Prototype Sprint', category: 'Freelance', amount: 35000, date: '2026-10-13', status: 'Completed', userName: 'Vikram Malhotra', email: 'vikram@gmail.com' },
-  { id: 'demo_tx_9', type: 'expense', title: 'Studio Workspace Utilities', category: 'Utilities', amount: 1800, date: '2026-10-12', status: 'Completed', userName: 'Meera Joshi', email: 'meera@gmail.com' },
-  { id: 'demo_tx_10', type: 'income', title: 'Strategy Advisory Retainer', category: 'Retainer', amount: 50000, date: '2026-10-11', status: 'Completed', userName: 'Kabir Sen', email: 'kabir@gmail.com' }
-];
-
-function buildDemoFallbackAdminStats(reason = 'Real-time backend fetch failed') {
+function buildEmptyAdminStats(reason = 'Real-time backend fetch failed') {
   return {
-    totalUsers: DEMO_FALLBACK_ADMIN_USERS.length,
-    activeUsers: DEMO_FALLBACK_ADMIN_USERS.filter(u => u.status === 'Active').length,
-    blockedUsers: DEMO_FALLBACK_ADMIN_USERS.filter(u => u.status === 'Blocked').length,
+    totalUsers: 0,
+    activeUsers: 0,
+    blockedUsers: 0,
     reportedIssues: 0,
     openIssues: 0,
-    totalTransactions: DEMO_FALLBACK_ADMIN_TRANSACTIONS.length,
-    totalVolumeINR: DEMO_FALLBACK_ADMIN_TRANSACTIONS.reduce((sum, t) => sum + t.amount, 0),
+    totalTransactions: 0,
+    totalVolumeINR: 0,
     userGrowthTrends: { percentageChange: 0, isPositive: true },
     activeUserTrends: { percentageChange: 0, isPositive: true },
     reportedIssuesTrends: { percentageChange: 0, isPositive: true },
     transactionsTrends: { percentageChange: 0, isPositive: true },
     userGrowth: {
-      '7days': [
-        { date: '10 Oct', count: 2 },
-        { date: '12 Oct', count: 4 },
-        { date: '14 Oct', count: 6 },
-        { date: '16 Oct', count: 8 },
-        { date: '18 Oct', count: 10 }
-      ],
-      '30days': [
-        { date: '10 Oct', count: 2 },
-        { date: '14 Oct', count: 6 },
-        { date: '18 Oct', count: 10 }
-      ],
-      '1year': [
-        { date: '10 Oct', count: 2 },
-        { date: '18 Oct', count: 10 }
-      ]
+      '7days': [],
+      '30days': [],
+      '1year': []
     },
     incomeVsExpense: {
-      thisMonth: [
-        { date: '2026-10-14', income: 35000, expenses: 3200 },
-        { date: '2026-10-16', income: 28000, expenses: 2400 },
-        { date: '2026-10-18', income: 42000, expenses: 10950 },
-        { date: '2026-10-20', income: 65000, expenses: 0 }
-      ],
+      thisMonth: [],
       lastMonth: []
     },
-    recentActivity: DEMO_FALLBACK_ADMIN_USERS.slice(0, 3).map((u, idx) => ({
-      id: `demo_act_${idx}`,
-      type: u.status === 'Blocked' ? 'user_blocked' : 'user_register',
-      title: u.status === 'Blocked' ? 'User blocked (Demo Fallback)' : 'Demo fallback profile',
-      meta: u.email,
-      time: u.joinedOn,
-      color: u.status === 'Blocked' ? '#F59E0B' : '#10B981'
-    })),
+    recentActivity: [],
     systemStatus: {
       frontend: 'Online',
-      backendApi: 'Degraded (Fallback Active)',
-      database: 'Fallback Demo',
-      authentication: 'Cached Session'
+      backendApi: 'Unavailable',
+      database: 'Unavailable',
+      authentication: 'Degraded'
     },
     isFallbackDemo: true,
+    isFetchError: true,
     fallbackReason: reason
   };
 }
@@ -330,14 +280,14 @@ export const adminService = {
         fallbackReason: null
       };
     } catch (err) {
-      const reason = `Real-time Admin data fetch failed (${err?.message || 'Network error'}) — displaying 10-user demo fallback data until live fetch recovers.`;
+      const reason = `Real-time Admin data fetch failed (${err?.message || 'Network error'}) — unable to load live records until service recovers.`;
       console.warn(reason);
-      return buildDemoFallbackAdminStats(reason);
+      return buildEmptyAdminStats(reason);
     }
   },
 
   /**
-   * Fetch user list (5-user demo fallback activates ONLY if real-time fetch fails)
+   * Fetch user list (returns empty array on failure; never injects hardcoded/demo users)
    */
   async getUsers() {
     try {
@@ -352,9 +302,10 @@ export const adminService = {
       }
       return data.users;
     } catch (err) {
-      console.warn('Real-time /api/admin/users fetch failed, returning 5 demo fallback users:', err?.message);
-      const fallback = DEMO_FALLBACK_ADMIN_USERS.map(u => ({ ...u }));
+      console.warn('Real-time /api/admin/users fetch failed:', err?.message);
+      const fallback = [];
       Object.defineProperty(fallback, 'isFallbackDemo', { value: true, enumerable: false });
+      Object.defineProperty(fallback, 'isFetchError', { value: true, enumerable: false });
       return fallback;
     }
   },
@@ -400,9 +351,10 @@ export const adminService = {
       }
       return data.transactions;
     } catch (err) {
-      console.warn('Real-time /api/admin/transactions fetch failed, returning 5-user demo fallback transactions:', err?.message);
-      const fallback = DEMO_FALLBACK_ADMIN_TRANSACTIONS.map(t => ({ ...t }));
+      console.warn('Real-time /api/admin/transactions fetch failed:', err?.message);
+      const fallback = [];
       Object.defineProperty(fallback, 'isFallbackDemo', { value: true, enumerable: false });
+      Object.defineProperty(fallback, 'isFetchError', { value: true, enumerable: false });
       return fallback;
     }
   },
