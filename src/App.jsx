@@ -1,5 +1,6 @@
 import React from 'react';
 import { Routes, Route, Navigate, useLocation, Outlet } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { AppProvider, useApp } from './context/AppContext.jsx';
 import { Header } from './components/layout/Header.jsx';
 import { Sidebar } from './components/layout/Sidebar.jsx';
@@ -19,6 +20,8 @@ import { AuthPage } from './pages/AuthPage.jsx';
 import { UpdatePasswordPage } from './pages/UpdatePasswordPage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
 import { OAuthCallbackHandler } from './pages/OAuthCallbackHandler.jsx';
+import DemoBankPortal from './pages/DemoBankPortal.jsx';
+import BankCallbackPage from './pages/BankCallbackPage.jsx';
 import { ErrorBoundary } from './components/common/ErrorBoundary.jsx';
 
 const AdminPortal = React.lazy(() => import('./pages/admin/AdminPortal.jsx').then(m => ({ default: m.AdminPortal })));
@@ -27,7 +30,8 @@ import { navigationTracker } from './services/navigationTracker.js';
 
 import './App.css';
 
-function LoadingScreen({ message = 'Verifying secure session...' }) {
+function LoadingScreen({ message }) {
+  const { t } = useTranslation();
   const [showRetry, setShowRetry] = React.useState(false);
 
   React.useEffect(() => {
@@ -40,7 +44,7 @@ function LoadingScreen({ message = 'Verifying secure session...' }) {
       <Background3D />
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, position: 'relative', zIndex: 1, padding: 28, textAlign: 'center', background: '#E9EEF3', borderRadius: 18, border: '1px solid #DCE4EB', boxShadow: '6px 6px 14px rgba(163, 177, 198, 0.35), -6px -6px 14px rgba(255, 255, 255, 0.85)' }}>
         <div style={{ width: 38, height: 38, border: '3px solid rgba(5, 150, 105, 0.2)', borderTopColor: '#059669', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-        <div style={{ fontSize: 13.5, color: '#64748B', fontWeight: 600 }}>{message}</div>
+        <div style={{ fontSize: 13.5, color: '#64748B', fontWeight: 600 }}>{message || t('common.verifyingSession')}</div>
         {showRetry && (
           <div style={{ marginTop: 12, display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
             <button
@@ -48,7 +52,7 @@ function LoadingScreen({ message = 'Verifying secure session...' }) {
               className="btn-primary"
               onClick={() => window.location.reload()}
             >
-              Retry Connection
+              {t('common.retryConnection')}
             </button>
             <button
               type="button"
@@ -61,7 +65,7 @@ function LoadingScreen({ message = 'Verifying secure session...' }) {
                 window.location.href = '/login';
               }}
             >
-              Return to Login
+              {t('common.returnToLogin')}
             </button>
           </div>
         )}
@@ -146,6 +150,14 @@ const ROUTE_META = {
   '/notifications': {
     title: 'Notifications | FinSight Treasury',
     description: 'View upcoming bill reminders, low-balance alerts, and treasury notifications.'
+  },
+  '/demo-bank': {
+    title: 'Nexus Demo Bank (Simulated Portal) | FinSight',
+    description: 'Simulated Open Banking login, ledger, and OAuth consent portal for FinSight demonstration.'
+  },
+  '/bank/callback': {
+    title: 'Bank Authorization Callback | FinSight Treasury',
+    description: 'Exchange simulated Open Banking authorization code and synchronize your FinSight dashboard.'
   }
 };
 
@@ -247,6 +259,7 @@ function SetupWizardRoute() {
 
 // User App Shell Layout
 function MainAppShellLayout() {
+  const { t } = useTranslation();
   const { user, authLoading, isBreakdownFallback, fallbackReason, refreshData, isSyncing, statusToast, dismissToast } = useApp();
   const location = useLocation();
 
@@ -282,7 +295,7 @@ function MainAppShellLayout() {
                 fontSize: 13
               }}
             >
-              <span><strong>Fallback Mode:</strong> {fallbackReason}</span>
+              <span><strong>{t('common.cachedMode')}:</strong> {fallbackReason}</span>
               <button
                 type="button"
                 className="btn-secondary"
@@ -290,7 +303,7 @@ function MainAppShellLayout() {
                 disabled={isSyncing}
                 style={{ padding: '4px 10px', fontSize: 12, whiteSpace: 'nowrap' }}
               >
-                {isSyncing ? 'Retrying...' : 'Retry Sync'}
+                {isSyncing ? t('common.loading') : t('common.retry')}
               </button>
             </div>
           )}
@@ -310,7 +323,7 @@ function MainAppShellLayout() {
           <button
             type="button"
             onClick={dismissToast}
-            aria-label="Dismiss message"
+            aria-label={t('common.dismiss')}
             style={{ background: 'none', border: 'none', color: 'inherit', fontWeight: 700, cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
           >
             &times;
@@ -363,6 +376,9 @@ function AppRoutes() {
         <Route path="/reset-password" element={<UpdatePasswordPage />} />
         <Route path="/update-password" element={<UpdatePasswordPage />} />
 
+        {/* Simulated External Bank Portal (Standalone Chrome) */}
+        <Route path="/demo-bank" element={<DemoBankPortal />} />
+
         {/* OAuth Callback Handlers (Prevents 404 Route Unresolved on OAuth redirect return) */}
         <Route path="/auth/callback" element={<OAuthCallbackHandler />} />
         <Route path="/callback" element={<OAuthCallbackHandler />} />
@@ -390,6 +406,7 @@ function AppRoutes() {
           {/* Utility Routes (also accessible via Top Utility Bar drawer & modal) */}
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/settings" element={<ProfileSettings />} />
+          <Route path="/bank/callback" element={<BankCallbackPage />} />
         </Route>
 
         {/* Protected Admin Routes */}

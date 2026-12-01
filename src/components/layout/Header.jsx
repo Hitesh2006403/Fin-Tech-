@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../../context/AppContext.jsx';
+import { LanguageSwitcher } from '../common/LanguageSwitcher.jsx';
 import {
   Menu,
   Bell,
@@ -15,10 +17,12 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { navigationTracker } from '../../services/navigationTracker.js';
 
 export function Header() {
+  const { t, i18n } = useTranslation();
   const {
     user,
     setMobileMenuOpen,
     unreadNotificationCount,
+    openQuickAdd,
     setQuickAddModalOpen,
     setNotificationsDrawerOpen,
     setSettingsModalOpen,
@@ -34,23 +38,24 @@ export function Header() {
   const isSubpage = location.pathname !== '/dashboard' && location.pathname !== '/';
 
   const routeTitleMap = {
-    '/': 'Overview',
-    '/dashboard': 'Overview',
-    '/ledger': 'Cash & Ledger',
-    '/forecast': 'Forecast & Simulator',
-    '/analyzer': 'AI Advisor',
-    '/advisor': 'AI Advisor',
-    '/income': 'Cash & Ledger',
-    '/expenses': 'Cash & Ledger',
-    '/transactions': 'Cash & Ledger',
-    '/prioritization': 'Cash & Ledger',
-    '/safe-to-spend': 'Forecast & Simulator',
-    '/simulator': 'Forecast & Simulator',
-    '/savings': 'Forecast & Simulator',
-    '/notifications': 'Notifications',
-    '/settings': 'Settings'
+    '/': t('nav.dashboardShort'),
+    '/dashboard': t('nav.dashboardShort'),
+    '/ledger': t('nav.ledger'),
+    '/forecast': t('nav.forecast'),
+    '/analyzer': t('nav.analyzerShort'),
+    '/advisor': t('nav.analyzerShort'),
+    '/income': t('nav.ledger'),
+    '/expenses': t('nav.ledger'),
+    '/transactions': t('nav.ledger'),
+    '/prioritization': t('nav.ledger'),
+    '/safe-to-spend': t('nav.forecast'),
+    '/simulator': t('nav.forecast'),
+    '/savings': t('nav.forecast'),
+    '/notifications': t('nav.notificationsShort'),
+    '/settings': t('nav.settingsShort'),
+    '/bank/callback': t('bank.callbackTitle')
   };
-  const currentPageTitle = routeTitleMap[location.pathname] || 'FinSight';
+  const currentPageTitle = routeTitleMap[location.pathname] || t('common.appName');
 
   const handleHeaderBack = () => {
     navigationTracker.goBack(navigate, '/dashboard');
@@ -62,7 +67,7 @@ export function Header() {
     ['hiteshav2006@gmail.com', 'dishankbs04@gmail.com'].includes((user?.email || '').toLowerCase().trim())
   );
 
-  const todayStr = new Intl.DateTimeFormat('en-IN', {
+  const todayStr = new Intl.DateTimeFormat(i18n.language === 'kn' ? 'kn-IN' : 'en-IN', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -78,12 +83,12 @@ export function Header() {
             type="button"
             className="header-back-btn"
             onClick={handleHeaderBack}
-            aria-label="Back to previous page"
-            title="Back to previous page"
+            aria-label={t('common.back')}
+            title={t('common.back')}
             id="header-back-button"
           >
             <ArrowLeft size={16} />
-            <span className="header-back-btn-text">Back</span>
+            <span className="header-back-btn-text">{t('common.back')}</span>
           </button>
         )}
 
@@ -91,7 +96,7 @@ export function Header() {
           type="button"
           className="mobile-menu-toggle"
           onClick={() => setMobileMenuOpen(true)}
-          aria-label="Open sidebar menu"
+          aria-label={t('nav.openMenu')}
         >
           <Menu size={22} />
         </button>
@@ -105,22 +110,24 @@ export function Header() {
 
         {user?.isGuest && (
           <div className="badge badge-info header-guest-badge">
-            <span>Guest Demo Mode</span>
+            <span>{t('common.guestMode')}</span>
           </div>
         )}
       </div>
 
-      {/* Right: Quick Add, Top Utility Triggers (Notifications Drawer & Settings Modal), Profile Menu */}
+      {/* Right: Language Switcher, Quick Add, Top Utility Triggers, Profile Menu */}
       <div className="header-actions-col">
+        <LanguageSwitcher showIcon={false} />
+
         <button
           type="button"
           className="btn-quick-add"
-          onClick={() => setQuickAddModalOpen(true)}
-          title="Add Record"
-          aria-label="Add Record"
+          onClick={() => (openQuickAdd ? openQuickAdd('income') : setQuickAddModalOpen(true))}
+          title={t('nav.quickAdd')}
+          aria-label={t('nav.quickAdd')}
         >
           <Plus size={16} />
-          <span className="btn-quick-add-text">Add Record</span>
+          <span className="btn-quick-add-text">{t('nav.quickAdd')}</span>
         </button>
 
         {/* Notifications Drawer Trigger with numeric unread badge */}
@@ -129,8 +136,8 @@ export function Header() {
           id="header-notifications-btn"
           className="btn-header-action"
           onClick={() => setNotificationsDrawerOpen(true)}
-          title="Open notifications"
-          aria-label={unreadNotificationCount > 0 ? `Notifications (${unreadNotificationCount} unread)` : 'Notifications'}
+          title={t('nav.notifications')}
+          aria-label={unreadNotificationCount > 0 ? `${t('nav.notificationsShort')} (${unreadNotificationCount})` : t('nav.notificationsShort')}
         >
           <Bell size={18} />
           {unreadNotificationCount > 0 && (
@@ -146,8 +153,8 @@ export function Header() {
           id="header-settings-btn"
           className="btn-header-action"
           onClick={() => setSettingsModalOpen(true)}
-          title="Settings & Preferences"
-          aria-label="Open settings"
+          title={t('nav.settings')}
+          aria-label={t('nav.settings')}
         >
           <Settings size={18} />
         </button>
@@ -158,14 +165,14 @@ export function Header() {
             type="button"
             className="user-profile-btn"
             onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-            aria-label="Open user profile menu"
+            aria-label={t('nav.settings')}
           >
             <div className="user-avatar-circle">
               {user?.avatarInitials || 'AV'}
             </div>
             <div className="user-meta-text">
               <div className="user-name-title">{user?.name || 'User'}</div>
-              <div className="user-role-sub">{user?.role || 'Freelance Product Architect'}</div>
+              <div className="user-role-sub">{t('nav.treasuryPlanner')}</div>
             </div>
           </button>
 
@@ -190,7 +197,7 @@ export function Header() {
                   }}
                 >
                   <Settings size={15} />
-                  <span>Settings &amp; Preferences</span>
+                  <span>{t('nav.settings')}</span>
                 </button>
 
                 {isAdminUser && (
@@ -204,7 +211,7 @@ export function Header() {
                     }}
                   >
                     <ShieldAlert size={15} color="#059669" />
-                    <span>Admin Console</span>
+                    <span>{t('nav.adminPortal')}</span>
                   </button>
                 )}
 
@@ -217,7 +224,7 @@ export function Header() {
                   }}
                 >
                   <RefreshCw size={15} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
-                  <span>{isSyncing ? 'Syncing Server Data...' : 'Sync Live Data'}</span>
+                  <span>{isSyncing ? t('common.loading') : t('common.liveSync')}</span>
                 </button>
 
                 <div style={{ height: 1, background: '#DCE4EB', margin: '4px 0' }} />
@@ -231,7 +238,7 @@ export function Header() {
                   }}
                 >
                   <LogOut size={15} />
-                  <span>Sign Out</span>
+                  <span>{t('nav.signOut')}</span>
                 </button>
               </div>
             </>

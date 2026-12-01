@@ -1,21 +1,18 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext.jsx';
 import { formatINR, generateCashFlowForecast } from '../services/financialEngine.js';
-import { CashFlowChart } from '../components/charts/CashFlowChart.jsx';
+import { CashFlowChart, SingleBalanceGraph } from '../components/charts/CashFlowChart.jsx';
 import { exportForecastCSV } from '../services/exportService.js';
 import {
-  LineChart,
   Download,
   AlertTriangle,
-  Info,
-  CheckCircle2,
-  Calendar,
-  Layers,
-  ArrowRight
+  CheckCircle2
 } from 'lucide-react';
 
 export function CashFlowForecast({ embedded = false }) {
-  const { balanceDetails, incomes, expenses, preferences, currentDateStr, setActiveRoute } = useApp();
+  const { t } = useTranslation();
+  const { balanceDetails, incomes, expenses, preferences, currentDateStr } = useApp();
 
   const [timeRange, setTimeRange] = useState(preferences?.defaultHorizonDays ?? 30); // 7, 14, 30, 60, 90
   const [scenario, setScenario] = useState(preferences?.defaultScenario ?? 'expected'); // 'conservative' | 'expected' | 'optimistic'
@@ -50,7 +47,7 @@ export function CashFlowForecast({ embedded = false }) {
       {embedded ? (
         <div className="workspace-subbar">
           <p className="workspace-subbar-desc">
-            Projected day-by-day liquidity balance across different income certainty scenarios.
+            {t('forecast.subtitle', { days: timeRange })}
           </p>
           <div className="page-actions-group">
             <button
@@ -59,16 +56,16 @@ export function CashFlowForecast({ embedded = false }) {
               onClick={handleExportCSV}
             >
               <Download size={15} />
-              <span>Export Forecast (CSV)</span>
+              <span>{t('common.download')} CSV</span>
             </button>
           </div>
         </div>
       ) : (
         <div className="page-header-row">
           <div>
-            <h1 className="page-title">Cash-Flow Forecast</h1>
+            <h1 className="page-title">{t('forecast.title')}</h1>
             <p className="page-subtitle">
-              Projected day-by-day liquidity balance across different income certainty scenarios.
+              {t('forecast.subtitle', { days: timeRange })}
             </p>
           </div>
 
@@ -79,7 +76,7 @@ export function CashFlowForecast({ embedded = false }) {
               onClick={handleExportCSV}
             >
               <Download size={15} />
-              <span>Export Forecast (CSV)</span>
+              <span>{t('common.download')} CSV</span>
             </button>
           </div>
         </div>
@@ -89,12 +86,12 @@ export function CashFlowForecast({ embedded = false }) {
       <div className="card" style={{ padding: '16px 20px', marginBottom: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
         {/* Scenario Toggle */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, maxWidth: '100%' }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', flexShrink: 0 }}>Scenario:</span>
+          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', flexShrink: 0 }}>{t('forecast.scenarioLabel')}:</span>
           <div className="filter-chips-row" style={{ display: 'flex', background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', gap: 4, maxWidth: '100%', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
             {[
-              { id: 'conservative', label: 'Conservative', note: 'No future income counted' },
-              { id: 'expected', label: 'Expected', note: 'Confirmed contracts only' },
-              { id: 'optimistic', label: 'Optimistic', note: 'Includes speculative proposals' }
+              { id: 'conservative', label: t('forecast.pessimisticScenario') },
+              { id: 'expected', label: t('forecast.expectedScenario') },
+              { id: 'optimistic', label: t('forecast.optimisticScenario') }
             ].map(sc => (
               <button
                 key={sc.id}
@@ -121,7 +118,7 @@ export function CashFlowForecast({ embedded = false }) {
 
         {/* Time Horizon Toggle */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, maxWidth: '100%' }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', flexShrink: 0 }}>Horizon:</span>
+          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', flexShrink: 0 }}>{t('forecast.horizonDays')}:</span>
           <div className="filter-chips-row" style={{ display: 'flex', background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', gap: 4, maxWidth: '100%', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
             {[7, 14, 30, 60, 90].map(d => (
               <button
@@ -141,38 +138,66 @@ export function CashFlowForecast({ embedded = false }) {
                 }}
                 onClick={() => setTimeRange(d)}
               >
-                {d} Days
+                {d}{t('common.daysShort')}
               </button>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Main Interactive Chart */}
+        {/* Main Interactive Chart */}
       <div className="card" style={{ marginBottom: 24 }}>
         <div className="card-header-flex">
           <div>
-            <h3 className="card-title-h3">{timeRange}-Day Daily Trajectory ({scenario.toUpperCase()} SCENARIO)</h3>
+            <h3 className="card-title-h3">{t('forecast.title')} ({timeRange}{t('common.daysShort')})</h3>
             <p className="card-subtitle-p">
-              Estimates based on current cash of {formatINR(balanceDetails.availableCash)} and {scenario === 'conservative' ? 'known unpaid bills with zero expected income' : scenario === 'expected' ? 'confirmed signed invoices' : 'all confirmed and uncertain revenue'}.
+              {t('forecast.baselineBalance')}: {formatINR(balanceDetails.availableCash)}
             </p>
           </div>
           
           {forecastResult.firstNegativeDate ? (
             <span className="badge badge-danger">
               <AlertTriangle size={12} />
-              <span>Projected Shortfall on {forecastResult.firstNegativeDate}</span>
+              <span>{t('forecast.shortfallWarning', { amount: forecastResult.firstNegativeDate })}</span>
             </span>
           ) : forecastResult.firstLowBufferDate ? (
             <span className="badge badge-warning">
-              <span>Below Safety Buffer on {forecastResult.firstLowBufferDate}</span>
+              <span>{t('forecast.chartBuffer')}: {forecastResult.firstLowBufferDate}</span>
             </span>
           ) : (
             <span className="badge badge-success">
               <CheckCircle2 size={12} />
-              <span>Healthy Liquidity Runway</span>
+              <span>{t('forecast.healthyRunway', { days: timeRange })}</span>
             </span>
           )}
+        </div>
+
+        {/* Clear Balance Comparison Summary Strip */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12, marginBottom: 18 }}>
+          <div className="card-inset" style={{ padding: '12px 14px' }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>{t('forecast.currentBalanceLabel')}</div>
+            <div style={{ fontSize: 19, fontWeight: 800, color: '#172033', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
+              {formatINR(forecastResult.currentBalance)}
+            </div>
+          </div>
+          <div className="card-inset" style={{ padding: '12px 14px' }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0284C7' }}>{t('forecast.beforePaymentLabel')} ({timeRange}{t('common.daysShort')})</div>
+            <div style={{ fontSize: 19, fontWeight: 800, color: '#0284C7', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
+              {formatINR(forecastResult.endingBeforePaymentBalance)}
+            </div>
+          </div>
+          <div className="card-inset" style={{ padding: '12px 14px' }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#059669' }}>{t('forecast.afterPaymentLabel')} ({timeRange}{t('common.daysShort')})</div>
+            <div style={{ fontSize: 19, fontWeight: 800, color: forecastResult.endingAfterPaymentBalance < 0 ? '#B91C1C' : '#059669', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
+              {formatINR(forecastResult.endingAfterPaymentBalance)}
+            </div>
+          </div>
+          <div className="card-inset" style={{ padding: '12px 14px' }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#B91C1C' }}>{t('forecast.scheduledBillsLabel')}</div>
+            <div style={{ fontSize: 19, fontWeight: 800, color: '#B91C1C', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
+              -{formatINR(forecastResult.totalScheduledBills)}
+            </div>
+          </div>
         </div>
 
         <CashFlowChart
@@ -181,28 +206,68 @@ export function CashFlowForecast({ embedded = false }) {
           startingBalance={balanceDetails.availableCash}
           height={320}
           showControls={false}
+          showComparisonLines
         />
+      </div>
+
+      {/* 3 Dedicated Graphs: Current Balance vs Before Payment vs After Payment */}
+      <div style={{ marginBottom: 24 }} data-testid="forecast-split-graphs">
+        <div style={{ marginBottom: 14 }}>
+          <h3 className="card-title-h3">{t('forecast.splitGraphsTitle')}</h3>
+          <p className="card-subtitle-p">{t('forecast.splitGraphsSubtitle')}</p>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 18 }}>
+          <SingleBalanceGraph
+            forecastData={forecastResult.forecast}
+            valueKey="currentBalance"
+            title={t('forecast.currentBalanceLabel')}
+            subtitle={t('forecast.currentGraphDesc')}
+            accentColor="#475569"
+            safetyBuffer={preferences.safetyBuffer}
+            dataTestId="graph-current-balance"
+            badgeText={`${t('forecast.chartBuffer')}: ${formatINR(preferences.safetyBuffer)}`}
+          />
+          <SingleBalanceGraph
+            forecastData={forecastResult.forecast}
+            valueKey="beforePaymentBalance"
+            title={t('forecast.beforePaymentLabel')}
+            subtitle={t('forecast.beforePaymentGraphDesc')}
+            accentColor="#0284C7"
+            safetyBuffer={preferences.safetyBuffer}
+            dataTestId="graph-before-payment"
+          />
+          <SingleBalanceGraph
+            forecastData={forecastResult.forecast}
+            valueKey="afterPaymentBalance"
+            title={t('forecast.afterPaymentLabel')}
+            subtitle={t('forecast.afterPaymentGraphDesc')}
+            accentColor="#059669"
+            safetyBuffer={preferences.safetyBuffer}
+            dataTestId="graph-after-payment"
+          />
+        </div>
       </div>
 
       {/* Detailed Day-by-Day Forecast Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '18px 24px', borderBottom: '1px solid #DCE4EB', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
-            <h3 className="card-title-h3">Day-by-Day Financial Breakdown</h3>
-            <p className="card-subtitle-p">Chronological cash position and scheduled transactions.</p>
+            <h3 className="card-title-h3">{t('forecast.dailyProjection')}</h3>
           </div>
-          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Showing {forecastResult.forecast.length} days</span>
+          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{forecastResult.forecast.length} {t('common.daysShort')}</span>
         </div>
 
         <div className="table-responsive" style={{ maxHeight: 420 }}>
           <table className="custom-table">
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Inflow Events</th>
-                <th>Outflow Events</th>
-                <th>Projected Closing Balance</th>
-                <th>Buffer Status</th>
+                <th>{t('common.date')}</th>
+                <th>{t('nav.income')}</th>
+                <th>{t('nav.bills')}</th>
+                <th style={{ textAlign: 'right' }}>{t('forecast.beforePaymentLabel')}</th>
+                <th style={{ textAlign: 'right' }}>{t('forecast.afterPaymentLabel')}</th>
+                <th>{t('common.status')}</th>
               </tr>
             </thead>
             <tbody>
@@ -218,7 +283,7 @@ export function CashFlowForecast({ embedded = false }) {
                     }}
                   >
                     <td style={{ fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
-                      {day.date} {idx === 0 && <span style={{ color: 'var(--accent-primary)', fontSize: 11, fontWeight: 700 }}>(Today)</span>}
+                      {day.date} {idx === 0 && <span style={{ color: 'var(--accent-primary)', fontSize: 11, fontWeight: 700 }}>({t('common.today')})</span>}
                     </td>
 
                     <td>
@@ -247,17 +312,21 @@ export function CashFlowForecast({ embedded = false }) {
                       )}
                     </td>
 
+                    <td className="num-val" style={{ color: '#0284C7', fontSize: 13.5, fontWeight: 700 }}>
+                      {formatINR(day.beforePaymentBalance)}
+                    </td>
+
                     <td className="num-val" style={{ color: day.isNegative ? '#B91C1C' : 'var(--text-primary)', fontSize: 14, fontWeight: 700 }}>
-                      {formatINR(day.closingBalance)}
+                      {formatINR(day.afterPaymentBalance ?? day.closingBalance)}
                     </td>
 
                     <td>
                       {day.isNegative ? (
-                        <span className="badge badge-danger">Deficit (Shortfall)</span>
+                        <span className="badge badge-danger">{t('safeToSpend.statusDeficit', { defaultValue: 'Deficit' })}</span>
                       ) : day.isBelowBuffer ? (
-                        <span className="badge badge-warning">Below Buffer</span>
+                        <span className="badge badge-warning">{t('forecast.chartBuffer')}</span>
                       ) : (
-                        <span className="badge badge-success">Safe</span>
+                        <span className="badge badge-success">{t('common.verified')}</span>
                       )}
                     </td>
                   </tr>

@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext.jsx';
+import { TtsReadButton } from '../components/common/TtsReadButton.jsx';
 import {
   Bell,
   CheckCheck,
@@ -10,10 +12,13 @@ import {
   ArrowRight,
   Settings,
   ShieldCheck,
-  CheckCircle2
+  CheckCircle2,
+  BellOff,
+  Moon
 } from 'lucide-react';
 
 export function NotificationsPage({ embedded = false, onNavigateClose = null }) {
+  const { t } = useTranslation();
   const {
     notifications,
     markNotificationRead,
@@ -21,13 +26,39 @@ export function NotificationsPage({ embedded = false, onNavigateClose = null }) 
     clearNotifications,
     setActiveRoute,
     preferences,
-    setPreferences
+    setPreferences,
+    language
   } = useApp();
 
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'unread' | 'critical'
   const [showConfig, setShowConfig] = useState(false);
 
   const safeNotifications = Array.isArray(notifications) ? notifications : [];
+
+  const isQuietHoursActive = useMemo(() => {
+    const start = preferences?.quietHoursStart;
+    const end = preferences?.quietHoursEnd;
+    if (!start || !end) return false;
+    const parseMins = (v) => {
+      const m = String(v).trim().match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return null;
+      return Number(m[1]) * 60 + Number(m[2]);
+    };
+    const s = parseMins(start);
+    const e = parseMins(end);
+    if (s === null || e === null || s === e) return false;
+    const now = new Date();
+    const cur = now.getHours() * 60 + now.getMinutes();
+    return s < e ? (cur >= s && cur < e) : (cur >= s || cur < e);
+  }, [preferences?.quietHoursStart, preferences?.quietHoursEnd]);
+
+  const alertsSpeechText = useMemo(() => {
+    const unread = safeNotifications.filter(n => !n.isRead);
+    const topItems = (unread.length > 0 ? unread : safeNotifications).slice(0, 3);
+    if (topItems.length === 0) return t('notifications.emptyDesc');
+    const intro = t('notifications.alertsSpeechIntro', { count: unread.length });
+    return `${intro} ${topItems.map(n => `${n.title}. ${n.description || ''}`.trim()).join(' ')}`;
+  }, [safeNotifications, t]);
 
   const filteredNotifications = safeNotifications.filter(n => {
     if (activeTab === 'unread') return !n.isRead;
@@ -52,18 +83,25 @@ export function NotificationsPage({ embedded = false, onNavigateClose = null }) 
       <div className="page-header-row" style={embedded ? { marginBottom: 16 } : undefined}>
         {!embedded ? (
           <div>
-            <h1 className="page-title">Notification Center</h1>
+            <h1 className="page-title">{t('notifications.title')}</h1>
             <p className="page-subtitle">
-              Automated alerts for impending bills, projected balance shortfalls, and irregular income milestones.
+              {t('notifications.subtitle')}
             </p>
           </div>
         ) : (
           <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.45 }}>
-            Automated alerts for bills, shortfalls, and income milestones.
+            {t('notifications.embeddedSubtitle')}
           </p>
         )}
 
         <div className="page-actions-group" style={embedded ? { gap: 8 } : undefined}>
+          <TtsReadButton
+            text={alertsSpeechText}
+            language={language}
+            label={t('notifications.listenAlerts')}
+            compact={embedded}
+          />
+
           <button
             type="button"
             className="btn-secondary"
@@ -71,7 +109,7 @@ export function NotificationsPage({ embedded = false, onNavigateClose = null }) 
             onClick={() => setShowConfig(!showConfig)}
           >
             <Settings size={14} />
-            <span>Alert Rules</span>
+            <span>{t('notifications.alertRules')}</span>
           </button>
 
           <button
@@ -82,7 +120,7 @@ export function NotificationsPage({ embedded = false, onNavigateClose = null }) 
             disabled={safeNotifications.every(n => n.isRead)}
           >
             <CheckCheck size={14} />
-            <span>Mark All Read</span>
+            <span>{t('notifications.markAllRead')}</span>
           </button>
 
           <button
@@ -93,19 +131,64 @@ export function NotificationsPage({ embedded = false, onNavigateClose = null }) 
             disabled={safeNotifications.length === 0}
           >
             <Trash2 size={14} />
-            <span>Clear</span>
+            <span>{t('notifications.clearShort')}</span>
           </button>
         </div>
       </div>
 
+      {/* Paused / Quiet Hours Status Notices */}
+      {preferences?.notificationsEnabled === false && (
+        <div
+          role="status"
+          style={{
+            marginBottom: 16,
+            padding: '10px 14px',
+            borderRadius: 10,
+            background: 'rgba(245, 158, 11, 0.12)',
+            border: '1px solid rgba(245, 158, 11, 0.35)',
+            color: '#92400E',
+            fontSize: 12.5,
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8
+          }}
+        >
+          <BellOff size={15} />
+          <span>{t('notifications.notificationsPaused')}</span>
+        </div>
+      )}
+
+      {isQuietHoursActive && (
+        <div
+          role="status"
+          style={{
+            marginBottom: 16,
+            padding: '10px 14px',
+            borderRadius: 10,
+            background: 'rgba(56, 189, 248, 0.12)',
+            border: '1px solid rgba(56, 189, 248, 0.35)',
+            color: '#0369A1',
+            fontSize: 12.5,
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8
+          }}
+        >
+          <Moon size={15} />
+          <span>{t('notifications.quietHoursActive')}</span>
+        </div>
+      )}
+
       {/* Config Drawer (Expandable) */}
       {showConfig && (
         <div className="card" style={{ marginBottom: 24 }}>
-          <h3 className="card-title-h3" style={{ marginBottom: 14 }}>Notification Configuration</h3>
+          <h3 className="card-title-h3" style={{ marginBottom: 14 }}>{t('notifications.configTitle')}</h3>
           
           <div className="form-grid-2">
             <div className="form-group-item">
-              <label className="form-label-title">Low Balance Alert Threshold (₹ INR)</label>
+              <label className="form-label-title">{t('settings.lowBalanceThreshold')}</label>
               <input
                 type="number"
                 step="2500"
@@ -113,19 +196,19 @@ export function NotificationsPage({ embedded = false, onNavigateClose = null }) 
                 value={preferences.lowBalanceAlertThreshold}
                 onChange={(e) => setPreferences({ ...preferences, lowBalanceAlertThreshold: Number(e.target.value) })}
               />
-              <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2, display: 'block' }}>Triggers warning when projected balance falls below this number.</span>
+              <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2, display: 'block' }}>{t('notifications.lowBalanceHint')}</span>
             </div>
 
             <div className="form-group-item">
-              <label className="form-label-title">Bill Due Reminder Lead Time</label>
+              <label className="form-label-title">{t('notifications.leadTimeLabel')}</label>
               <select
                 className="form-input-control"
                 value={preferences.billReminderLeadDays}
                 onChange={(e) => setPreferences({ ...preferences, billReminderLeadDays: Number(e.target.value) })}
               >
-                <option value={1}>1 Day Before Due Date</option>
-                <option value={3}>3 Days Before Due Date (Recommended)</option>
-                <option value={7}>7 Days Before Due Date</option>
+                <option value={1}>{t('notifications.lead1Day')}</option>
+                <option value={3}>{t('notifications.lead3Days')}</option>
+                <option value={7}>{t('notifications.lead7Days')}</option>
               </select>
             </div>
           </div>
@@ -135,9 +218,9 @@ export function NotificationsPage({ embedded = false, onNavigateClose = null }) 
       {/* Tabs */}
       <div className="filter-chips-row" style={{ display: 'flex', gap: 6, marginBottom: 20, background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', maxWidth: '100%', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
         {[
-          { id: 'all', label: `All Alerts (${safeNotifications.length})` },
-          { id: 'unread', label: `Unread (${safeNotifications.filter(n => !n.isRead).length})` },
-          { id: 'critical', label: `Critical Risk (${safeNotifications.filter(n => n.severity === 'critical').length})` }
+          { id: 'all', label: `${t('notifications.allAlerts')} (${safeNotifications.length})` },
+          { id: 'unread', label: `${t('notifications.unreadStatus')} (${safeNotifications.filter(n => !n.isRead).length})` },
+          { id: 'critical', label: `${t('notifications.criticalFilter')} (${safeNotifications.filter(n => n.severity === 'critical').length})` }
         ].map(tab => (
           <button
             key={tab.id}
@@ -166,8 +249,8 @@ export function NotificationsPage({ embedded = false, onNavigateClose = null }) 
         {filteredNotifications.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', padding: 48, color: 'var(--text-muted)' }}>
             <CheckCircle2 size={36} color="#10B981" style={{ margin: '0 auto 12px auto' }} />
-            <h4 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 6px 0' }}>All Caught Up</h4>
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>No notifications in this filter category.</p>
+            <h4 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 6px 0' }}>{t('notifications.emptyFilterTitle')}</h4>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{t('notifications.emptyFilterDesc')}</p>
           </div>
         ) : (
           filteredNotifications.map(notif => {
@@ -228,7 +311,7 @@ export function NotificationsPage({ embedded = false, onNavigateClose = null }) 
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <span>Resolve</span>
+                    <span>{t('notifications.resolveAction')}</span>
                     <ArrowRight size={13} />
                   </span>
                 </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../../context/AppContext.jsx';
 import {
   LayoutDashboard,
@@ -12,6 +13,7 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 
 export function Sidebar() {
+  const { t } = useTranslation();
   const {
     setActiveRoute,
     mobileMenuOpen,
@@ -30,10 +32,10 @@ export function Sidebar() {
   );
 
   const navItems = [
-    { id: 'dashboard', path: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-    { id: 'ledger', path: '/ledger', label: 'Cash & Ledger', icon: Wallet },
-    { id: 'forecast', path: '/forecast', label: 'Forecast & Simulator', icon: LineChart },
-    { id: 'analyzer', path: '/analyzer', label: 'AI Advisor', icon: Sparkles, badge: 'AI' }
+    { id: 'dashboard', path: '/dashboard', label: t('nav.dashboardShort'), icon: LayoutDashboard },
+    { id: 'ledger', path: '/ledger', label: t('nav.ledger'), icon: Wallet },
+    { id: 'forecast', path: '/forecast', label: t('nav.forecast'), icon: LineChart },
+    { id: 'analyzer', path: '/analyzer', label: t('nav.analyzerShort'), icon: Sparkles, badge: 'AI' }
   ];
 
   const isItemActive = (item) => {
@@ -77,8 +79,8 @@ export function Sidebar() {
               </svg>
             </div>
             <div>
-              <div className="logo-text-title">FinSight</div>
-              <div className="logo-text-sub">Uncertain Income Planner</div>
+              <div className="logo-text-title">{t('common.appName')}</div>
+              <div className="logo-text-sub">{t('common.tagline')}</div>
             </div>
           </div>
 
@@ -86,15 +88,15 @@ export function Sidebar() {
             type="button"
             className="sidebar-close-btn"
             onClick={() => setMobileMenuOpen(false)}
-            aria-label="Close sidebar menu"
+            aria-label={t('nav.closeMenu')}
           >
             <X size={20} />
           </button>
         </div>
 
         {/* Consolidated 4 Core Workspaces */}
-        <nav className="sidebar-nav-container" aria-label="Primary workspaces">
-          <div className="sidebar-section-label">Workspaces</div>
+        <nav className="sidebar-nav-container" aria-label={t('nav.navigation')}>
+          <div className="sidebar-section-label">{t('nav.navigation')}</div>
 
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -130,8 +132,8 @@ export function Sidebar() {
               setSettingsModalOpen(true);
               setMobileMenuOpen(false);
             }}
-            title="Open profile & preferences"
-            aria-label="Open profile and preferences settings"
+            title={t('nav.settings')}
+            aria-label={t('nav.settings')}
           >
             <div className="user-avatar-circle" style={{ width: 34, height: 34, flexShrink: 0 }}>
               {user?.avatarInitials || 'AV'}
@@ -141,14 +143,14 @@ export function Sidebar() {
                 {user?.name || 'User'}
               </div>
               <div style={{ fontSize: 11, color: '#64748B', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {user?.role || 'Freelance Product Architect'}
+                {t('nav.treasuryPlanner')}
               </div>
             </div>
             <ChevronRight size={14} color="#64748B" style={{ flexShrink: 0 }} />
           </button>
 
           <div className="environment-status-pill">
-            <span className="env-label">Mode: Live Treasury</span>
+            <span className="env-label">{user?.isGuest ? t('common.guestMode') : t('common.liveSync')}</span>
             <span className="env-status-dot" />
           </div>
 
@@ -168,7 +170,7 @@ export function Sidebar() {
               }}
             >
               <ShieldAlert size={14} color="#059669" />
-              <span>Admin Console</span>
+              <span>{t('nav.adminPortal')}</span>
             </button>
           )}
         </div>

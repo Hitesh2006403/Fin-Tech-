@@ -1,19 +1,17 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAdmin } from '../../context/AdminContext.jsx';
+import { localizeStatus } from '../../i18n/helpers.js';
 import {
   Users,
   Search,
-  Filter,
   Ban,
-  CheckCircle,
   Eye,
-  Trash2,
-  UserPlus,
-  ShieldAlert,
-  ArrowUpDown
+  Trash2
 } from 'lucide-react';
 
 export function AdminUsersView() {
+  const { t } = useTranslation();
   const { usersList, toggleUserStatus, deleteUser } = useAdmin();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -51,10 +49,10 @@ export function AdminUsersView() {
       }}>
         <div>
           <h2 style={{ fontSize: 22, fontWeight: 800, color: '#F8FAFC', margin: '0 0 4px 0' }}>
-            User Management
+            {t('admin.userMgmtTitle')}
           </h2>
           <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
-            Manage platform members, adjust access permissions, and monitor activity.
+            {t('admin.userMgmtDesc')}
           </p>
         </div>
 
@@ -71,7 +69,7 @@ export function AdminUsersView() {
           fontWeight: 700
         }}>
           <Users size={16} />
-          <span>{safeUsersList.length} Total Registered Users</span>
+          <span>{t('admin.totalRegisteredBadge', { count: safeUsersList.length })}</span>
         </div>
       </div>
 
@@ -94,7 +92,7 @@ export function AdminUsersView() {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by name, email address, or ID..."
+            placeholder={t('admin.searchUsers')}
             style={{
               width: '100%',
               padding: '9px 14px 9px 40px',
@@ -110,24 +108,27 @@ export function AdminUsersView() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {['all', 'active', 'blocked'].map(st => (
+          {[
+            { id: 'all', label: t('common.all') },
+            { id: 'active', label: t('admin.filterActive') },
+            { id: 'blocked', label: t('admin.filterBlocked') }
+          ].map(st => (
             <button
-              key={st}
+              key={st.id}
               type="button"
-              onClick={() => setStatusFilter(st)}
+              onClick={() => setStatusFilter(st.id)}
               style={{
                 padding: '7px 14px',
                 borderRadius: 8,
                 border: 'none',
-                background: statusFilter === st ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.04)',
-                color: statusFilter === st ? '#818CF8' : '#94A3B8',
+                background: statusFilter === st.id ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                color: statusFilter === st.id ? '#818CF8' : '#94A3B8',
                 fontSize: 12,
                 fontWeight: 700,
-                cursor: 'pointer',
-                textTransform: 'capitalize'
+                cursor: 'pointer'
               }}
             >
-              {st}
+              {st.label}
             </button>
           ))}
         </div>
@@ -146,19 +147,20 @@ export function AdminUsersView() {
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>User</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Identifier</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Status</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Platform Role</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Registered</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8', textAlign: 'right' }}>Actions</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colName')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colUserId')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colStatus')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colLinkedBank')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('settings.professionalRole')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colJoinedOn')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8', textAlign: 'right' }}>{t('admin.colActions')}</th>
               </tr>
             </thead>
             <tbody>
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan="6" style={{ padding: '36px', textAlign: 'center', color: '#64748B', fontSize: 14 }}>
-                    No users matching criteria "{searchTerm}"
+                  <td colSpan="7" style={{ padding: '36px', textAlign: 'center', color: '#64748B', fontSize: 14 }}>
+                    {t('admin.noUsersMatch', { term: searchTerm })}
                   </td>
                 </tr>
               ) : (
@@ -212,12 +214,30 @@ export function AdminUsersView() {
                           color: isBlocked ? '#F87171' : '#34D399',
                           border: `1px solid ${isBlocked ? 'rgba(239, 68, 68, 0.3)' : 'rgba(16, 185, 129, 0.3)'}`
                         }}>
-                          {u.status}
+                          {isBlocked ? t('admin.filterBlocked') : t('admin.filterActive')}
                         </span>
                       </td>
 
+                      <td style={{ padding: '14px', fontSize: 12.5 }}>
+                        {u.bankConnectionSummary?.status === 'connected' ? (
+                          <span style={{
+                            padding: '3px 8px',
+                            borderRadius: 6,
+                            background: 'rgba(56, 189, 248, 0.14)',
+                            color: '#7DD3FC',
+                            border: '1px solid rgba(56, 189, 248, 0.3)',
+                            fontWeight: 700,
+                            fontSize: 11
+                          }}>
+                            {u.bankConnectionSummary.accountNumberMasked} (₹{Number(u.bankConnectionSummary.reportedBalance || 0).toLocaleString('en-IN')})
+                          </span>
+                        ) : (
+                          <span style={{ color: '#64748B', fontSize: 12 }}>{t('admin.notLinked')}</span>
+                        )}
+                      </td>
+
                       <td style={{ padding: '14px', fontSize: 13, color: '#F8FAFC' }}>
-                        {u.role || 'Treasury Planner'}
+                        {u.role || t('nav.treasuryPlanner')}
                       </td>
 
                       <td style={{ padding: '14px', fontSize: 12.5, color: '#94A3B8' }}>
@@ -228,7 +248,7 @@ export function AdminUsersView() {
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
                           <button
                             type="button"
-                            title="View Profile"
+                            title={t('admin.userAccountProfile')}
                             onClick={() => setSelectedUser(u)}
                             style={{
                               background: 'rgba(255, 255, 255, 0.05)',
@@ -247,7 +267,7 @@ export function AdminUsersView() {
 
                           <button
                             type="button"
-                            title={isBlocked ? 'Unblock Account' : 'Block Account'}
+                            title={isBlocked ? t('admin.activate') : t('admin.suspend')}
                             onClick={() => toggleUserStatus(u, isBlocked ? 'Unblocked by admin' : 'Administrative block')}
                             style={{
                               background: isBlocked ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
@@ -264,7 +284,7 @@ export function AdminUsersView() {
 
                           <button
                             type="button"
-                            title="Purge User"
+                            title={t('common.delete')}
                             onClick={() => setConfirmDelete(u)}
                             style={{
                               background: 'rgba(239, 68, 68, 0.08)',
@@ -312,17 +332,17 @@ export function AdminUsersView() {
             boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.75)'
           }}>
             <h3 style={{ fontSize: 18, fontWeight: 700, color: '#F8FAFC', margin: '0 0 16px 0' }}>
-              User Overview
+              {t('admin.userAccountProfile')}
             </h3>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
-              <div><span style={{ color: '#94A3B8' }}>Identifier:</span> <strong style={{ color: '#F8FAFC' }}>{selectedUser.id}</strong></div>
-              <div><span style={{ color: '#94A3B8' }}>Full Name:</span> <strong style={{ color: '#F8FAFC' }}>{selectedUser.name}</strong></div>
-              <div><span style={{ color: '#94A3B8' }}>Email:</span> <strong style={{ color: '#818CF8' }}>{selectedUser.email}</strong></div>
-              <div><span style={{ color: '#94A3B8' }}>Role:</span> <strong style={{ color: '#F8FAFC' }}>{selectedUser.role}</strong></div>
-              <div><span style={{ color: '#94A3B8' }}>Auth Provider:</span> <strong style={{ color: '#A5B4FC' }}>{selectedUser.authProvider || 'google'}</strong></div>
-              <div><span style={{ color: '#94A3B8' }}>Status:</span> <strong style={{ color: selectedUser.status === 'Blocked' ? '#F87171' : '#34D399' }}>{selectedUser.status}</strong></div>
-              <div><span style={{ color: '#94A3B8' }}>Joined:</span> <strong style={{ color: '#F8FAFC' }}>{selectedUser.joinedOn}</strong></div>
+              <div><span style={{ color: '#94A3B8' }}>{t('admin.colUserId')}:</span> <strong style={{ color: '#F8FAFC' }}>{selectedUser.id}</strong></div>
+              <div><span style={{ color: '#94A3B8' }}>{t('admin.colName')}:</span> <strong style={{ color: '#F8FAFC' }}>{selectedUser.name}</strong></div>
+              <div><span style={{ color: '#94A3B8' }}>{t('admin.colEmail')}:</span> <strong style={{ color: '#818CF8' }}>{selectedUser.email}</strong></div>
+              <div><span style={{ color: '#94A3B8' }}>{t('settings.professionalRole')}:</span> <strong style={{ color: '#F8FAFC' }}>{selectedUser.role}</strong></div>
+              <div><span style={{ color: '#94A3B8' }}>{t('admin.colStatus')}:</span> <strong style={{ color: selectedUser.status === 'Blocked' ? '#F87171' : '#34D399' }}>{localizeStatus(t, selectedUser.status)}</strong></div>
+              <div><span style={{ color: '#94A3B8' }}>{t('admin.colLinkedBank')}:</span> <strong style={{ color: '#7DD3FC' }}>{selectedUser.bankConnectionSummary?.status === 'connected' ? `${selectedUser.bankConnectionSummary.bankName} (${selectedUser.bankConnectionSummary.accountNumberMasked})` : t('admin.notLinked')}</strong></div>
+              <div><span style={{ color: '#94A3B8' }}>{t('admin.colJoinedOn')}:</span> <strong style={{ color: '#F8FAFC' }}>{selectedUser.joinedOn}</strong></div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 24 }}>
@@ -339,7 +359,7 @@ export function AdminUsersView() {
                   cursor: 'pointer'
                 }}
               >
-                Close
+                {t('common.close')}
               </button>
             </div>
           </div>
@@ -369,10 +389,10 @@ export function AdminUsersView() {
             boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.75)'
           }}>
             <h3 style={{ fontSize: 18, fontWeight: 700, color: '#F87171', margin: '0 0 12px 0' }}>
-              Confirm Account Purge
+              {t('admin.confirmPurgeTitle')}
             </h3>
             <p style={{ fontSize: 13.5, color: '#94A3B8', lineHeight: 1.5, marginBottom: 20 }}>
-              Are you sure you want to permanently delete the account for <strong style={{ color: '#F8FAFC' }}>{confirmDelete.name}</strong> ({confirmDelete.email})? This action cannot be reversed.
+              {t('admin.confirmPurgeDesc', { name: confirmDelete.name, email: confirmDelete.email })}
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button
@@ -388,7 +408,7 @@ export function AdminUsersView() {
                   cursor: 'pointer'
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -407,7 +427,7 @@ export function AdminUsersView() {
                   cursor: 'pointer'
                 }}
               >
-                Delete Account
+                {t('admin.deleteAccountBtn')}
               </button>
             </div>
           </div>

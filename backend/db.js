@@ -3,6 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { supabase } from './supabase.js';
+import { mockBankService } from './services/mockBankService.js';
 import {
   computeFinancialSnapshot,
   syncDynamicNotifications,
@@ -10,6 +11,12 @@ import {
   getTodayInTimezone,
   normalizeISODate
 } from './services/financialService.js';
+import { normalizeLanguage } from './services/i18nService.js';
+
+function isMissingSchemaColumnError(error) {
+  if (!error) return false;
+  return error.code === 'PGRST204' || /could not find.*column|column .* does not exist/i.test(error.message || '');
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -325,10 +332,23 @@ let sessions = readJSON(SESSIONS_FILE, {});
 // (Non-blocking, resilient, zero-failure guarantee)
 // ==========================================
 
+const ensuredSupabaseProfiles = new Set();
+
+export async function ensureProfileInSupabase(userId) {
+  if (!supabase || !userId) return false;
+  if (ensuredSupabaseProfiles.has(userId)) return true;
+  users = readJSON(USERS_FILE, users);
+  const localUser = users.find(u => u.id === userId);
+  if (!localUser) return false;
+  const res = await syncProfileToSupabase(localUser);
+  if (res.ok) ensuredSupabaseProfiles.add(userId);
+  return res.ok;
+}
+
 async function syncProfileToSupabase(user) {
   if (!supabase || !user) return { ok: false, error: null };
   try {
-    const { error } = await supabase.from('profiles').upsert({
+    const profilePayload = {
       id: user.id,
       name: user.name || 'User',
       email: user.email,
@@ -338,10 +358,20 @@ async function syncProfileToSupabase(user) {
       auth_provider: user.authProvider || 'local',
       google_sub: user.googleSub || null,
       onboarding_completed: Boolean(user.onboardingCompleted),
+      preferred_language: normalizeLanguage(user.preferredLanguage || 'en'),
       created_at: user.createdAt || new Date().toISOString(),
       updated_at: user.updatedAt || new Date().toISOString()
-    });
-    if (error) console.warn('[db] Supabase profile upsert error:', error.message);
+    };
+    let { error } = await supabase.from('profiles').upsert(profilePayload);
+    if (error && isMissingSchemaColumnError(error)) {
+      const { preferred_language: _pl, ...legacyProfilePayload } = profilePayload;
+      ({ error } = await supabase.from('profiles').upsert(legacyProfilePayload));
+    }
+    if (error) {
+      console.warn('[db] Supabase profile upsert error:', error.message);
+    } else if (user.id) {
+      ensuredSupabaseProfiles.add(user.id);
+    }
     return { ok: !error, error: error?.message || null };
   } catch (err) {
     console.warn('[db] Supabase profile upsert exception:', err.message);
@@ -352,21 +382,36 @@ async function syncProfileToSupabase(user) {
 async function syncPreferencesToSupabase(userId, prefs) {
   if (!supabase || !userId) return { ok: false, error: null };
   try {
-    const { error } = await supabase.from('user_preferences').upsert(
-      {
-        user_id: userId,
-        starting_balance: prefs.startingBalance ?? 0,
-        safety_buffer: prefs.safetyBuffer ?? 0,
-        default_horizon_days: prefs.defaultHorizonDays ?? 30,
-        default_scenario: prefs.defaultScenario || 'expected',
-        income_frequency: prefs.incomeFrequency || 'Irregular / Milestone-based',
-        essential_expense_assumptions: prefs.essentialExpenseAssumptions || 'Strict essential only',
-        low_balance_alert_threshold: prefs.lowBalanceAlertThreshold ?? 0,
-        bill_reminder_lead_days: prefs.billReminderLeadDays ?? 3,
-        notifications_enabled: prefs.notificationsEnabled ?? true
-      },
-      { onConflict: 'user_id' }
-    );
+    await ensureProfileInSupabase(userId);
+    const prefPayload = {
+      user_id: userId,
+      starting_balance: prefs.startingBalance ?? 0,
+      safety_buffer: prefs.safetyBuffer ?? 0,
+      default_horizon_days: prefs.defaultHorizonDays ?? 30,
+      default_scenario: prefs.defaultScenario || 'expected',
+      income_frequency: prefs.incomeFrequency || 'Irregular / Milestone-based',
+      essential_expense_assumptions: prefs.essentialExpenseAssumptions || 'Strict essential only',
+      low_balance_alert_threshold: prefs.lowBalanceAlertThreshold ?? 0,
+      bill_reminder_lead_days: prefs.billReminderLeadDays ?? 3,
+      notifications_enabled: prefs.notificationsEnabled ?? true,
+      preferred_language: normalizeLanguage(prefs.preferredLanguage || 'en'),
+      daily_spending_limit: Number(prefs.dailySpendingLimit || 0),
+      monthly_budget_limit: Number(prefs.monthlyBudgetLimit || 0),
+      quiet_hours_start: prefs.quietHoursStart || null,
+      quiet_hours_end: prefs.quietHoursEnd || null
+    };
+    let { error } = await supabase.from('user_preferences').upsert(prefPayload, { onConflict: 'user_id' });
+    if (error && isMissingSchemaColumnError(error)) {
+      const {
+        preferred_language: _pl,
+        daily_spending_limit: _dl,
+        monthly_budget_limit: _ml,
+        quiet_hours_start: _qs,
+        quiet_hours_end: _qe,
+        ...legacyPrefPayload
+      } = prefPayload;
+      ({ error } = await supabase.from('user_preferences').upsert(legacyPrefPayload, { onConflict: 'user_id' }));
+    }
     if (error) console.warn('[db] Supabase preferences upsert error:', error.message);
     return { ok: !error, error: error?.message || null };
   } catch (err) {
@@ -375,9 +420,10 @@ async function syncPreferencesToSupabase(userId, prefs) {
   }
 }
 
-async function syncIncomeToSupabase(userId, inc) {
+export async function syncIncomeToSupabase(userId, inc) {
   if (!supabase || !userId || !inc) return { ok: false, error: null };
   try {
+    await ensureProfileInSupabase(userId);
     const { error } = await supabase.from('income_entries').upsert({
       id: inc.id,
       user_id: userId,
@@ -412,9 +458,19 @@ async function deleteIncomeFromSupabase(userId, incomeId) {
   }
 }
 
-async function syncExpenseToSupabase(userId, exp) {
+function normalizeExpensePriority(priority, isEssential = true) {
+  const val = String(priority || '').toLowerCase().trim();
+  if (val === 'critical' || val === 'high' || val === 'medium' || val === 'low') {
+    return val;
+  }
+  if (val === 'essential' || val === 'urgent') return 'high';
+  return isEssential ? 'high' : 'medium';
+}
+
+export async function syncExpenseToSupabase(userId, exp) {
   if (!supabase || !userId || !exp) return { ok: false, error: null };
   try {
+    await ensureProfileInSupabase(userId);
     const { error } = await supabase.from('expenses').upsert({
       id: exp.id,
       user_id: userId,
@@ -424,7 +480,7 @@ async function syncExpenseToSupabase(userId, exp) {
       due_date: exp.dueDate,
       paid_date: exp.paidDate || null,
       is_essential: Boolean(exp.isEssential),
-      priority: exp.priority || 'high',
+      priority: normalizeExpensePriority(exp.priority, exp.isEssential),
       recurring: exp.recurring || 'one-time',
       late_fee: Number(exp.lateFee || 0),
       grace_period: Number(exp.gracePeriod || 0),
@@ -457,6 +513,7 @@ async function deleteExpenseFromSupabase(userId, expenseId) {
 async function syncSavingsToSupabase(userId, sav) {
   if (!supabase || !userId || !sav) return { ok: false, skipped: true };
   try {
+    await ensureProfileInSupabase(userId);
     const { error } = await supabase.from('savings_goals').upsert(
       {
         user_id: userId,
@@ -482,6 +539,7 @@ async function syncSavingsToSupabase(userId, sav) {
 async function syncScenarioToSupabase(userId, scen) {
   if (!supabase || !userId || !scen) return { ok: false, skipped: true };
   try {
+    await ensureProfileInSupabase(userId);
     const { error } = await supabase.from('simulation_scenarios').upsert({
       id: scen.id,
       user_id: userId,
@@ -505,9 +563,10 @@ async function syncScenarioToSupabase(userId, scen) {
   }
 }
 
-async function syncTransactionToSupabase(userId, tx) {
+export async function syncTransactionToSupabase(userId, tx) {
   if (!supabase || !userId || !tx) return { ok: false, skipped: true };
   try {
+    await ensureProfileInSupabase(userId);
     const { error } = await supabase.from('transactions').upsert({
       id: tx.id,
       user_id: userId,
@@ -575,6 +634,7 @@ export const db = {
         googleSub: profile.google_sub || null,
         passwordHash: null,
         onboardingCompleted: Boolean(profile.onboarding_completed),
+        preferredLanguage: normalizeLanguage(profile.preferred_language || 'en'),
         createdAt: profile.created_at || new Date().toISOString(),
         updatedAt: profile.updated_at || new Date().toISOString()
       };
@@ -661,6 +721,14 @@ export const db = {
     return this.updateUser(user.id, {
       passwordHash: hashPassword(newPassword)
     });
+  },
+
+  async updateUserPasswordByEmailAsync(email, newPassword) {
+    const updated = this.updateUserPasswordByEmail(email, newPassword);
+    if (updated) {
+      await syncProfileToSupabase(updated);
+    }
+    return updated;
   },
 
   invalidatePasswordRecoveryTokensForUser(email, userId = null) {
@@ -977,7 +1045,12 @@ export const db = {
             if (!verified.exp || Date.now() <= verified.exp) {
               // Ensure user is present in memory cache so getUserById succeeds seamlessly
               users = readJSON(USERS_FILE, users);
-              if (verified.userId && !users.some(u => u.id === verified.userId)) {
+              const existingUser = verified.userId ? users.find(u => u.id === verified.userId) : null;
+              const tokenIssuedAt = Number(verified.createdAt || 0);
+              if (existingUser?.sessionRevokedBefore && tokenIssuedAt > 0 && tokenIssuedAt < Number(existingUser.sessionRevokedBefore)) {
+                return null;
+              }
+              if (verified.userId && !existingUser) {
                 const restoredUser = {
                   id: verified.userId,
                   email: verified.email,
@@ -1055,6 +1128,30 @@ export const db = {
     }
   },
 
+  deleteUserSessions(userId) {
+    if (!userId) return 0;
+    sessions = readJSON(SESSIONS_FILE, sessions);
+    let removed = 0;
+    for (const [sid, sess] of Object.entries(sessions)) {
+      if (sid.startsWith('__') || sid.startsWith('recovery_')) continue;
+      if (sess?.userId === userId || sess?.user?.userId === userId) {
+        delete sessions[sid];
+        removed += 1;
+      }
+    }
+    if (removed > 0) {
+      writeJSON(SESSIONS_FILE, sessions);
+    }
+
+    users = readJSON(USERS_FILE, users);
+    const target = users.find(u => u.id === userId);
+    if (target) {
+      target.sessionRevokedBefore = Date.now();
+      writeJSON(USERS_FILE, users);
+    }
+    return removed;
+  },
+
   // ==========================================
   // PER-USER FINANCIAL DATA STORAGE (ISOLATED)
   // ==========================================
@@ -1067,6 +1164,7 @@ export const db = {
     const disableDemoSeed = !enableDemoSeed;
 
     if (!existing && disableDemoSeed) {
+      const userLang = normalizeLanguage(this.getUserById(userId)?.preferredLanguage || 'en');
       financials[userId] = {
         cleared: true,
         preferences: {
@@ -1078,7 +1176,12 @@ export const db = {
           essentialExpenseAssumptions: 'Strict essential only',
           lowBalanceAlertThreshold: 0,
           billReminderLeadDays: 3,
-          notificationsEnabled: true
+          notificationsEnabled: true,
+          preferredLanguage: userLang,
+          dailySpendingLimit: 0,
+          monthlyBudgetLimit: 0,
+          quietHoursStart: '',
+          quietHoursEnd: ''
         },
         incomes: [],
         expenses: [],
@@ -1094,7 +1197,6 @@ export const db = {
         scenarios: []
       };
       writeJSON(FINANCIALS_FILE, financials);
-      syncPreferencesToSupabase(userId, financials[userId].preferences);
       return financials[userId];
     }
 
@@ -1179,9 +1281,20 @@ export const db = {
     return financials[userId];
   },
 
+  saveUserFinancialsRecord(userId, updatedRecord) {
+    const financials = readJSON(FINANCIALS_FILE, {});
+    financials[userId] = updatedRecord;
+    writeJSON(FINANCIALS_FILE, financials);
+    return financials[userId];
+  },
+
   getUserFinancialSnapshot(userId) {
     const data = this.getUserFinancials(userId);
-    const userObj = this.getUserById(userId) || {};
+    const lang = this.getUserPreferredLanguage(userId);
+    const userObj = { ...(this.getUserById(userId) || {}), preferredLanguage: lang };
+    if (data?.preferences && !data.preferences.preferredLanguage) {
+      data.preferences.preferredLanguage = lang;
+    }
     const computed = computeFinancialSnapshot(data, userObj);
     return {
       ...data,
@@ -1201,14 +1314,15 @@ export const db = {
     // hydrate user financial records directly from Supabase PostgreSQL first.
     if ((!existing || (isServerless && !existing._hydratedFromSupabase)) && supabase) {
       try {
-        const [prefRes, incRes, expRes, savRes, txRes, notifRes, profRes] = await Promise.all([
+        const [prefRes, incRes, expRes, savRes, txRes, notifRes, profRes, bankConnRes] = await Promise.all([
           supabase.from('user_preferences').select('*').eq('user_id', userId).maybeSingle(),
           supabase.from('income_entries').select('*').eq('user_id', userId),
           supabase.from('expenses').select('*').eq('user_id', userId),
           supabase.from('savings_goals').select('*').eq('user_id', userId).maybeSingle(),
           supabase.from('transactions').select('*').eq('user_id', userId),
           supabase.from('notifications').select('*').eq('user_id', userId),
-          supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+          supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+          supabase.from('bank_connections').select('id, bank_account_id, consent_id, bank_name, account_holder_name, account_number_masked, account_type, reported_balance, opening_reconciliation_balance, status, last_synced_at, last_sync_summary, created_at, updated_at').eq('user_id', userId).eq('status', 'connected').order('updated_at', { ascending: false }).limit(1).maybeSingle()
         ]);
 
         const hasSupabaseRecords = Boolean(
@@ -1216,7 +1330,8 @@ export const db = {
           (incRes?.data && incRes.data.length > 0) ||
           (expRes?.data && expRes.data.length > 0) ||
           savRes?.data ||
-          (txRes?.data && txRes.data.length > 0)
+          (txRes?.data && txRes.data.length > 0) ||
+          bankConnRes?.data
         );
 
         if (hasSupabaseRecords) {
@@ -1236,7 +1351,12 @@ export const db = {
               essentialExpenseAssumptions: p?.essential_expense_assumptions || 'Strict essential only',
               lowBalanceAlertThreshold: p ? Number(p.low_balance_alert_threshold ?? 0) : 0,
               billReminderLeadDays: p ? Number(p.bill_reminder_lead_days ?? 3) : 3,
-              notificationsEnabled: p ? Boolean(p.notifications_enabled ?? true) : true
+              notificationsEnabled: p ? Boolean(p.notifications_enabled ?? true) : true,
+              preferredLanguage: normalizeLanguage(profRes?.data?.preferred_language || p?.preferred_language || this.getUserById(userId)?.preferredLanguage || 'en'),
+              dailySpendingLimit: p ? Number(p.daily_spending_limit ?? 0) : 0,
+              monthlyBudgetLimit: p ? Number(p.monthly_budget_limit ?? 0) : 0,
+              quietHoursStart: p?.quiet_hours_start || '',
+              quietHoursEnd: p?.quiet_hours_end || ''
             },
             incomes: cleanIncRows.map(row => ({
               id: row.id,
@@ -1271,10 +1391,10 @@ export const db = {
             })),
             leanSavings: {
               weeks: s ? Number(s.weeks ?? 4) : 4,
-              expectedLowIncomePerWeek: s ? Number(s.expected_low_income_per_week ?? 0) : (isDemoAccount ? 5000 : 0),
-              essentialWeeklyExpenses: s ? Number(s.essential_weekly_expenses ?? 0) : (isDemoAccount ? 12000 : 0),
-              currentDesignatedReserve: s ? Number(s.current_designated_reserve ?? 0) : (isDemoAccount ? 14000 : 0),
-              weeklyContribution: s ? Number(s.weekly_contribution ?? 0) : (isDemoAccount ? 3500 : 0)
+              expectedLowIncomePerWeek: s ? Number(s.expected_low_income_per_week ?? 0) : 0,
+              essentialWeeklyExpenses: s ? Number(s.essential_weekly_expenses ?? 0) : 0,
+              currentDesignatedReserve: s ? Number(s.current_designated_reserve ?? 0) : 0,
+              weeklyContribution: s ? Number(s.weekly_contribution ?? 0) : 0
             },
             transactions: (txRes?.data || []).map(row => ({
               id: row.id,
@@ -1296,15 +1416,34 @@ export const db = {
               isRead: Boolean(row.is_read),
               actionPage: row.action_page
             })),
+            bankConnection: bankConnRes?.data ? {
+              id: bankConnRes.data.id,
+              bankAccountId: bankConnRes.data.bank_account_id,
+              consentId: bankConnRes.data.consent_id,
+              bankName: bankConnRes.data.bank_name,
+              accountHolderName: bankConnRes.data.account_holder_name,
+              accountNumberMasked: bankConnRes.data.account_number_masked,
+              accountType: bankConnRes.data.account_type,
+              reportedBalance: Number(bankConnRes.data.reported_balance || 0),
+              openingReconciliationBalance: Number(bankConnRes.data.opening_reconciliation_balance || 0),
+              status: bankConnRes.data.status,
+              lastSyncedAt: bankConnRes.data.last_synced_at,
+              lastSyncSummary: bankConnRes.data.last_sync_summary || {},
+              isSimulated: true
+            } : undefined,
             scenarios: []
           };
-          hydrated.notifications = syncDynamicNotifications(hydrated);
+          const resolvedLang = hydrated.preferences.preferredLanguage;
+          if (profRes?.data?.preferred_language && this.getUserById(userId)?.preferredLanguage !== resolvedLang) {
+            this.updateUser(userId, { preferredLanguage: resolvedLang });
+          }
+          hydrated.notifications = syncDynamicNotifications(hydrated, getTodayInTimezone(), resolvedLang);
           hydrated._hydratedFromSupabase = true;
           financials = readJSON(FINANCIALS_FILE, {});
           financials[userId] = hydrated;
           writeJSON(FINANCIALS_FILE, financials);
 
-          const userObj = this.getUserById(userId) || profRes?.data || {};
+          const userObj = { ...(this.getUserById(userId) || profRes?.data || {}), preferredLanguage: resolvedLang };
           const computed = computeFinancialSnapshot(hydrated, userObj);
           return {
             ...hydrated,
@@ -1349,9 +1488,75 @@ export const db = {
     return txRecord;
   },
 
+  getUserPreferredLanguage(userId) {
+    const user = this.getUserById(userId);
+    if (user?.preferredLanguage) {
+      return normalizeLanguage(user.preferredLanguage);
+    }
+    const financials = readJSON(FINANCIALS_FILE, {});
+    return normalizeLanguage(financials[userId]?.preferences?.preferredLanguage || 'en');
+  },
+
+  async syncUserLanguageFromSupabaseAsync(user) {
+    if (!supabase || !user?.id) return normalizeLanguage(user?.preferredLanguage || 'en');
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('preferred_language')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (!error && data?.preferred_language) {
+        const lang = normalizeLanguage(data.preferred_language);
+        if (user.preferredLanguage !== lang) {
+          this.updateUser(user.id, { preferredLanguage: lang });
+          const financials = readJSON(FINANCIALS_FILE, {});
+          if (financials[user.id]) {
+            financials[user.id].preferences = {
+              ...(financials[user.id].preferences || {}),
+              preferredLanguage: lang
+            };
+            financials[user.id].notifications = syncDynamicNotifications(financials[user.id], getTodayInTimezone(), lang);
+            writeJSON(FINANCIALS_FILE, financials);
+          }
+        }
+        return lang;
+      }
+    } catch {
+      // Fallback to local stored language if profile column is not yet migrated
+    }
+    return this.getUserPreferredLanguage(user.id);
+  },
+
+  async updateUserLanguageAsync(userId, language) {
+    const lang = normalizeLanguage(language);
+    const updatedUser = this.updateUser(userId, { preferredLanguage: lang });
+    if (updatedUser) {
+      await syncProfileToSupabase(updatedUser);
+    }
+    const data = this.getUserFinancials(userId);
+    data.preferences = { ...(data.preferences || {}), preferredLanguage: lang };
+    data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), lang);
+    const financials = readJSON(FINANCIALS_FILE, {});
+    financials[userId] = data;
+    writeJSON(FINANCIALS_FILE, financials);
+    await syncPreferencesToSupabase(userId, data.preferences);
+    return {
+      language: lang,
+      user: updatedUser || this.getUserById(userId),
+      snapshot: this.getUserFinancialSnapshot(userId)
+    };
+  },
+
   updateUserPreferences(userId, prefs) {
     const data = this.getUserFinancials(userId);
-    data.preferences = { ...data.preferences, ...prefs };
+    const nextPrefs = { ...data.preferences, ...prefs };
+    if (prefs?.preferredLanguage !== undefined) {
+      nextPrefs.preferredLanguage = normalizeLanguage(prefs.preferredLanguage);
+      this.updateUser(userId, { preferredLanguage: nextPrefs.preferredLanguage });
+    }
+    data.preferences = nextPrefs;
+    const lang = normalizeLanguage(data.preferences.preferredLanguage || this.getUserPreferredLanguage(userId));
+    data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), lang);
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -1385,7 +1590,7 @@ export const db = {
         relatedRecordId: newIncome.id
       });
     }
-    data.notifications = syncDynamicNotifications(data);
+    data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -1409,10 +1614,11 @@ export const db = {
     const idx = data.incomes.findIndex(i => i.id === incomeId);
     if (idx === -1) return null;
 
+    const { id: _id, userId: _uid, user_id: _u_id, createdAt: _cat, importedFromBank: _ifb, bankTransactionId: _btid, bankConnectionId: _bcid, ...safeUpdates } = updates || {};
     data.incomes[idx] = {
       ...data.incomes[idx],
-      ...updates,
-      amount: updates.amount !== undefined ? Number(updates.amount) : data.incomes[idx].amount,
+      ...safeUpdates,
+      amount: safeUpdates.amount !== undefined ? Number(safeUpdates.amount) : data.incomes[idx].amount,
       updatedAt: new Date().toISOString()
     };
     if (data.incomes[idx].status === 'received') {
@@ -1426,7 +1632,7 @@ export const db = {
       });
       data.notifications = resolveDynamicNotification(data.notifications, incomeId);
     }
-    data.notifications = syncDynamicNotifications(data);
+    data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -1450,7 +1656,7 @@ export const db = {
     const data = this.getUserFinancials(userId);
     data.incomes = data.incomes.filter(i => i.id !== incomeId);
     data.notifications = resolveDynamicNotification(data.notifications, incomeId);
-    data.notifications = syncDynamicNotifications(data);
+    data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -1461,6 +1667,11 @@ export const db = {
   async deleteIncomeAsync(userId, incomeId) {
     this.deleteIncome(userId, incomeId);
     await deleteIncomeFromSupabase(userId, incomeId);
+    if (supabase) {
+      try {
+        await supabase.from('transactions').delete().eq('user_id', userId).eq('related_record_id', incomeId);
+      } catch {}
+    }
     return true;
   },
 
@@ -1485,7 +1696,7 @@ export const db = {
         relatedRecordId: newExpense.id
       });
     }
-    data.notifications = syncDynamicNotifications(data);
+    data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -1509,10 +1720,11 @@ export const db = {
     const idx = data.expenses.findIndex(e => e.id === expenseId);
     if (idx === -1) return null;
 
+    const { id: _id, userId: _uid, user_id: _u_id, createdAt: _cat, importedFromBank: _ifb, bankTransactionId: _btid, bankConnectionId: _bcid, ...safeUpdates } = updates || {};
     data.expenses[idx] = {
       ...data.expenses[idx],
-      ...updates,
-      amount: updates.amount !== undefined ? Number(updates.amount) : data.expenses[idx].amount,
+      ...safeUpdates,
+      amount: safeUpdates.amount !== undefined ? Number(safeUpdates.amount) : data.expenses[idx].amount,
       updatedAt: new Date().toISOString()
     };
     if (data.expenses[idx].status === 'paid') {
@@ -1526,7 +1738,7 @@ export const db = {
       });
       data.notifications = resolveDynamicNotification(data.notifications, expenseId);
     }
-    data.notifications = syncDynamicNotifications(data);
+    data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -1550,7 +1762,7 @@ export const db = {
     const data = this.getUserFinancials(userId);
     data.expenses = data.expenses.filter(e => e.id !== expenseId);
     data.notifications = resolveDynamicNotification(data.notifications, expenseId);
-    data.notifications = syncDynamicNotifications(data);
+    data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -1561,13 +1773,18 @@ export const db = {
   async deleteExpenseAsync(userId, expenseId) {
     this.deleteExpense(userId, expenseId);
     await deleteExpenseFromSupabase(userId, expenseId);
+    if (supabase) {
+      try {
+        await supabase.from('transactions').delete().eq('user_id', userId).eq('related_record_id', expenseId);
+      } catch {}
+    }
     return true;
   },
 
   updateSavings(userId, updates) {
     const data = this.getUserFinancials(userId);
     data.leanSavings = { ...data.leanSavings, ...updates };
-    data.notifications = syncDynamicNotifications(data);
+    data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -1593,7 +1810,7 @@ export const db = {
         type: 'savings_deposit',
         transactionDate: getTodayInTimezone()
       });
-      data.notifications = syncDynamicNotifications(data);
+      data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
       const financials = readJSON(FINANCIALS_FILE, {});
       financials[userId] = data;
       writeJSON(FINANCIALS_FILE, financials);
@@ -1736,18 +1953,20 @@ export const db = {
     writeJSON(FINANCIALS_FILE, financials);
 
     if (supabase) {
-      supabase.from('analyzer_statements').upsert({
-        id: statement.statementId,
-        user_id: userId,
-        file_name: statement.fileName,
-        file_type: statement.fileType,
-        row_count: statement.summary?.totalRows || 0,
-        imported_count: statement.importedCount || 0,
-        total_credits: statement.summary?.totalCredits || 0,
-        total_debits: statement.summary?.totalDebits || 0,
-        extracted_summary: statement.summary || {},
-        created_at: statement.uploadedAt || new Date().toISOString()
-      }).then(() => {}).catch(() => {});
+      ensureProfileInSupabase(userId)
+        .then(() => supabase.from('analyzer_statements').upsert({
+          id: statement.statementId,
+          user_id: userId,
+          file_name: statement.fileName,
+          file_type: statement.fileType,
+          row_count: statement.summary?.totalRows || 0,
+          imported_count: statement.importedCount || 0,
+          total_credits: statement.summary?.totalCredits || 0,
+          total_debits: statement.summary?.totalDebits || 0,
+          extracted_summary: statement.summary || {},
+          created_at: statement.uploadedAt || new Date().toISOString()
+        }))
+        .catch(() => {});
     }
 
     return statement;
@@ -1755,10 +1974,33 @@ export const db = {
 
   deleteAnalyzerStatement(userId, statementId) {
     const data = this.getUserFinancials(userId);
-    if (!Array.isArray(data.analyzerStatements)) return false;
-    const before = data.analyzerStatements.length;
+    if (!Array.isArray(data.analyzerStatements)) return { deleted: false, removedIncomeIds: [], removedExpenseIds: [] };
+    const targetStmt = data.analyzerStatements.find(s => s && s.statementId === statementId);
+    if (!targetStmt) {
+      return { deleted: false, removedIncomeIds: [], removedExpenseIds: [] };
+    }
     data.analyzerStatements = data.analyzerStatements.filter(s => s && s.statementId !== statementId);
-    if (data.analyzerStatements.length === before) return false;
+
+    const importNote = targetStmt.fileName ? `Imported from ${targetStmt.fileName}` : null;
+    const isFromStatement = (rec) => Boolean(rec && (rec.statementId === statementId || (importNote && rec.notes === importNote)));
+
+    const removedIncomeIds = (data.incomes || []).filter(isFromStatement).map(i => i.id);
+    const removedExpenseIds = (data.expenses || []).filter(isFromStatement).map(e => e.id);
+    const removedRelatedSet = new Set([...removedIncomeIds, ...removedExpenseIds]);
+
+    if (removedIncomeIds.length > 0) {
+      data.incomes = (data.incomes || []).filter(i => !isFromStatement(i));
+    }
+    if (removedExpenseIds.length > 0) {
+      data.expenses = (data.expenses || []).filter(e => !isFromStatement(e));
+    }
+    if (removedRelatedSet.size > 0 && Array.isArray(data.transactions)) {
+      data.transactions = data.transactions.filter(t => t && !removedRelatedSet.has(t.relatedRecordId) && t.statementId !== statementId);
+    }
+    if (removedRelatedSet.size > 0) {
+      data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
+    }
+
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -1766,7 +2008,27 @@ export const db = {
     if (supabase) {
       supabase.from('analyzer_statements').delete().eq('id', statementId).eq('user_id', userId).then(() => {}).catch(() => {});
     }
-    return true;
+    return { deleted: true, removedIncomeIds, removedExpenseIds };
+  },
+
+  async deleteAnalyzerStatementAsync(userId, statementId) {
+    const result = this.deleteAnalyzerStatement(userId, statementId);
+    if (!result.deleted) return result;
+    if (supabase) {
+      const cleanupOps = [
+        supabase.from('analyzer_statements').delete().eq('id', statementId).eq('user_id', userId)
+      ];
+      for (const incId of result.removedIncomeIds) {
+        cleanupOps.push(deleteIncomeFromSupabase(userId, incId));
+        cleanupOps.push(supabase.from('transactions').delete().eq('user_id', userId).eq('related_record_id', incId));
+      }
+      for (const expId of result.removedExpenseIds) {
+        cleanupOps.push(deleteExpenseFromSupabase(userId, expId));
+        cleanupOps.push(supabase.from('transactions').delete().eq('user_id', userId).eq('related_record_id', expId));
+      }
+      await Promise.allSettled(cleanupOps);
+    }
+    return result;
   },
 
   importAnalyzerStatementRows(userId, statementId, selectedRows = null) {
@@ -1810,6 +2072,7 @@ export const db = {
           actualDate: dateStr,
           status: 'received',
           recurring: 'one-time',
+          statementId,
           notes: `Imported from ${statement.fileName}`
         });
         importedCount += 1;
@@ -1830,6 +2093,7 @@ export const db = {
           priority: row.isEssential ? 'high' : 'low',
           recurring: 'one-time',
           status: 'paid',
+          statementId,
           notes: `Imported from ${statement.fileName}`
         });
         importedCount += 1;
@@ -1857,6 +2121,27 @@ export const db = {
       skippedDuplicates,
       statement: this.getAnalyzerStatementById(userId, statementId)
     };
+  },
+
+  async importAnalyzerStatementRowsAsync(userId, statementId, selectedRows = null) {
+    const result = this.importAnalyzerStatementRows(userId, statementId, selectedRows);
+    if (!result) return null;
+    if (supabase && result.importedCount > 0) {
+      await ensureProfileInSupabase(userId);
+      const data = this.getUserFinancials(userId);
+      const recentSyncs = [];
+      for (const inc of (data.incomes || []).slice(0, result.importedCount)) {
+        recentSyncs.push(syncIncomeToSupabase(userId, inc));
+      }
+      for (const exp of (data.expenses || []).slice(0, result.importedCount)) {
+        recentSyncs.push(syncExpenseToSupabase(userId, exp));
+      }
+      for (const tx of (data.transactions || []).slice(0, result.importedCount * 2)) {
+        recentSyncs.push(syncTransactionToSupabase(userId, tx));
+      }
+      await Promise.allSettled(recentSyncs);
+    }
+    return result;
   },
 
   getAnalyzerChatHistory(userId) {
@@ -1896,7 +2181,7 @@ export const db = {
     }
   },
 
-  appendAnalyzerChatMessage(userId, { role, message, mode = 'multi', citations = [], statementId = null }) {
+  appendAnalyzerChatMessage(userId, { role, message, mode = 'multi', citations = [], statementId = null, language = null, reportDownload = null }) {
     const data = this.getUserFinancials(userId);
     if (!Array.isArray(data.analyzerChatHistory)) data.analyzerChatHistory = [];
     const entry = {
@@ -1906,6 +2191,8 @@ export const db = {
       mode,
       citations,
       statementId,
+      ...(language ? { language } : {}),
+      ...(reportDownload ? { reportDownload } : {}),
       createdAt: new Date().toISOString()
     };
     data.analyzerChatHistory.push(entry);
@@ -1917,16 +2204,18 @@ export const db = {
     writeJSON(FINANCIALS_FILE, financials);
 
     if (supabase) {
-      supabase.from('analyzer_chat_history').insert({
-        id: entry.id,
-        user_id: userId,
-        statement_id: statementId,
-        role,
-        mode,
-        message,
-        citations,
-        created_at: entry.createdAt
-      }).then(() => {}).catch(() => {});
+      ensureProfileInSupabase(userId)
+        .then(() => supabase.from('analyzer_chat_history').insert({
+          id: entry.id,
+          user_id: userId,
+          statement_id: statementId,
+          role,
+          mode,
+          message,
+          citations,
+          created_at: entry.createdAt
+        }))
+        .catch(() => {});
     }
     return data.analyzerChatHistory;
   },
@@ -1957,12 +2246,12 @@ export const db = {
       cleared: true,
       preferences: {
         startingBalance: 0,
-        safetyBuffer: 15000,
+        safetyBuffer: 0,
         defaultHorizonDays: 30,
         defaultScenario: 'expected',
         incomeFrequency: 'Irregular / Milestone-based',
         essentialExpenseAssumptions: 'Strict essential only',
-        lowBalanceAlertThreshold: 10000,
+        lowBalanceAlertThreshold: 0,
         billReminderLeadDays: 3,
         notificationsEnabled: true
       },
@@ -1992,8 +2281,9 @@ export const db = {
           supabase.from('expenses').delete().eq('user_id', userId),
           supabase.from('transactions').delete().eq('user_id', userId),
           supabase.from('simulation_scenarios').delete().eq('user_id', userId),
-          syncPreferencesToSupabase(userId, cleared.preferences),
-          syncSavingsToSupabase(userId, cleared.leanSavings)
+          supabase.from('notifications').delete().eq('user_id', userId),
+          supabase.from('user_preferences').delete().eq('user_id', userId),
+          supabase.from('savings_goals').delete().eq('user_id', userId)
         ]);
       } catch (err) {
         console.error('Supabase clearUserDataAsync error:', err.message);
@@ -2088,11 +2378,18 @@ export const db = {
     };
   },
 
-  _buildAdminStatsFromData({ adminUsers, realTransactions, realIssues, realSecurityLogs }) {
+  _buildAdminStatsFromData({ adminUsers, realTransactions, realIssues, realSecurityLogs, bankAdminSummary = null, bankConnectionsSummary = null }) {
     const activeUsersCount = adminUsers.filter(u => u.status !== 'Blocked').length;
     const blockedUsersCount = adminUsers.filter(u => u.status === 'Blocked').length;
     const openIssuesCount = realIssues.filter(i => i.status !== 'resolved').length;
     const totalVolume = realTransactions.reduce((acc, tx) => acc + (Number(tx.amount) || 0), 0);
+
+    const bankAccounts = Array.isArray(bankAdminSummary?.accounts) ? bankAdminSummary.accounts : [];
+    const totalBankAccounts = bankAdminSummary?.totalBankAccounts ?? bankAccounts.length;
+    const connectedBankLinks = bankConnectionsSummary?.connectedBankLinks ?? 0;
+    const totalBankSyncedTransactions = bankConnectionsSummary?.totalBankSyncedTransactions ?? 0;
+    const totalBankReportedBalance = bankConnectionsSummary?.totalBankReportedBalance ?? 0;
+    const bankSchema = bankAdminSummary?.bankSchema || { ready: false, missingTables: [] };
 
     // Build chronological growth curve purely from real users
     const byDay = {};
@@ -2150,6 +2447,17 @@ export const db = {
       });
     }
 
+    for (const acc of bankAccounts.slice(0, 2)) {
+      realActivity.push({
+        id: `act_b_${acc.id}`,
+        type: 'bank_account',
+        title: 'Demo bank account added',
+        meta: `${acc.accountHolderName} (${acc.accountNumberMasked})`,
+        time: acc.createdAt ? new Date(acc.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : 'Recent',
+        color: '#38BDF8'
+      });
+    }
+
     return {
       totalUsers: adminUsers.length,
       actualUsersCount: adminUsers.length,
@@ -2160,6 +2468,12 @@ export const db = {
       totalTransactions: realTransactions.length,
       actualTransactionCount: realTransactions.length,
       totalVolumeINR: totalVolume,
+      totalBankAccounts,
+      connectedBankLinks,
+      totalBankSyncedTransactions,
+      totalBankReportedBalance,
+      bankAccounts,
+      bankSchema,
       userGrowthTrends: {
         percentageChange: 0,
         isPositive: true
@@ -2209,9 +2523,12 @@ export const db = {
   },
 
   async getAdminStatsAsync() {
-    const [adminUsers, realTransactions] = await Promise.all([
+    const { bankSyncService } = await import('./services/bankSyncService.js');
+    const [adminUsers, realTransactions, bankAdminSummary, bankConnectionsSummary] = await Promise.all([
       this.getAllUsersAsync(),
-      this.getAllTransactionsAsync()
+      this.getAllTransactionsAsync(),
+      mockBankService.getAdminBankSummaryAsync().catch(() => ({ totalBankAccounts: 0, accounts: [], bankSchema: { ready: false, missingTables: [] } })),
+      bankSyncService.getAdminBankConnectionsSummaryAsync().catch(() => ({ connectedBankLinks: 0, totalBankSyncedTransactions: 0, totalBankReportedBalance: 0 }))
     ]);
     const realIssues = this.getIssues();
     const realSecurityLogs = this.getSecurityLogs();
@@ -2219,7 +2536,9 @@ export const db = {
       adminUsers,
       realTransactions,
       realIssues,
-      realSecurityLogs
+      realSecurityLogs,
+      bankAdminSummary,
+      bankConnectionsSummary
     });
   },
 
@@ -2232,56 +2551,80 @@ export const db = {
 
   async getAllUsersAsync() {
     users = readJSON(USERS_FILE, users);
-    const byKey = new Map();
+    const { bankSyncService } = await import('./services/bankSyncService.js');
+    const bankConnectionsSummary = await bankSyncService.getAdminBankConnectionsSummaryAsync().catch(() => ({ activeConnectionByUserId: {} }));
+    const bankByUserId = bankConnectionsSummary?.activeConnectionByUserId || {};
 
+    const localMetaByKey = new Map();
     for (const u of users) {
-      if (!this.isUserPanelMember(u)) continue;
       const emailKey = (u.email || '').toLowerCase().trim();
-      byKey.set(emailKey || u.id, u);
+      if (u.id) localMetaByKey.set(u.id, u);
+      if (emailKey) localMetaByKey.set(emailKey, u);
     }
 
     if (supabase) {
       try {
-        const { data: profiles } = await supabase
+        const { data: profiles, error } = await supabase
           .from('profiles')
-          .select('id, name, email, role, avatar_initials, picture, auth_provider, onboarding_completed, created_at, updated_at');
-        if (Array.isArray(profiles)) {
+          .select('id, name, email, role, avatar_initials, picture, auth_provider, onboarding_completed, created_at, updated_at')
+          .order('created_at', { ascending: false });
+
+        if (!error && Array.isArray(profiles)) {
+          const supaUsers = [];
+          const seenKeys = new Set();
           for (const p of profiles) {
+            const emailKey = (p.email || '').toLowerCase().trim();
+            const localMeta = localMetaByKey.get(p.id) || (emailKey ? localMetaByKey.get(emailKey) : null);
             const candidate = {
               id: p.id,
               name: p.name,
               email: p.email,
-              role: p.role,
-              avatarInitials: p.avatar_initials,
-              picture: p.picture,
-              authProvider: p.auth_provider,
+              role: p.role || localMeta?.role || 'Treasury Planner',
+              avatarInitials: p.avatar_initials || localMeta?.avatarInitials,
+              picture: p.picture || localMeta?.picture || null,
+              authProvider: p.auth_provider || localMeta?.authProvider || 'local',
+              status: localMeta?.status || 'active',
+              lastLoginAt: localMeta?.lastLoginAt || p.updated_at || p.created_at,
               createdAt: p.created_at,
               updatedAt: p.updated_at
             };
             if (!this.isUserPanelMember(candidate)) continue;
-            const emailKey = (candidate.email || '').toLowerCase().trim();
-            if (!byKey.has(emailKey || candidate.id)) {
-              byKey.set(emailKey || candidate.id, candidate);
-            }
+            const dedupeKey = emailKey || candidate.id;
+            if (seenKeys.has(dedupeKey)) continue;
+            seenKeys.add(dedupeKey);
+            supaUsers.push(candidate);
           }
+          return supaUsers.map((u, idx) => ({
+            ...this._formatAdminUserRecord(u, idx),
+            bankConnectionSummary: bankByUserId[u.id] || null
+          }));
         }
       } catch (err) {
         console.warn('[db] Supabase admin profiles read fallback to local store:', err.message);
       }
     }
 
-    return Array.from(byKey.values()).map((u, idx) => this._formatAdminUserRecord(u, idx));
+    return users
+      .filter(u => this.isUserPanelMember(u))
+      .map((u, idx) => ({
+        ...this._formatAdminUserRecord(u, idx),
+        bankConnectionSummary: bankByUserId[u.id] || null
+      }));
   },
 
   updateUserStatus(userIdOrEmail, newStatus, reason = '') {
     users = readJSON(USERS_FILE, users);
     let target = users.find(u => u.id === userIdOrEmail || u.email.toLowerCase() === userIdOrEmail.toLowerCase());
-    
+    const normalizedStatus = String(newStatus || 'active').toLowerCase();
+
     if (target) {
-      target.status = newStatus.toLowerCase();
+      target.status = normalizedStatus;
       target.statusReason = reason;
       target.updatedAt = new Date().toISOString();
       writeJSON(USERS_FILE, users);
+      if (['suspended', 'blocked', 'disabled'].includes(normalizedStatus)) {
+        this.deleteUserSessions(target.id);
+      }
     }
 
     // Also record security log
@@ -2300,8 +2643,31 @@ export const db = {
   deleteUser(userIdOrEmail) {
     users = readJSON(USERS_FILE, users);
     const beforeLen = users.length;
-    users = users.filter(u => u.id !== userIdOrEmail && u.email.toLowerCase() !== userIdOrEmail.toLowerCase());
+    const matchTarget = String(userIdOrEmail || '').toLowerCase();
+    const removed = users.filter(u => u.id === userIdOrEmail || (u.email && u.email.toLowerCase() === matchTarget));
+    users = users.filter(u => u.id !== userIdOrEmail && (!u.email || u.email.toLowerCase() !== matchTarget));
     writeJSON(USERS_FILE, users);
+
+    if (removed.length > 0) {
+      const financials = readJSON(FINANCIALS_FILE, {});
+      let changedFin = false;
+      for (const u of removed) {
+        this.deleteUserSessions(u.id);
+        ensuredSupabaseProfiles.delete(u.id);
+        if (financials[u.id]) {
+          delete financials[u.id];
+          changedFin = true;
+        }
+        if (supabase) {
+          supabase.from('profiles').delete().eq('id', u.id).then(() => {}).catch(() => {});
+        }
+      }
+      if (changedFin) writeJSON(FINANCIALS_FILE, financials);
+    } else if (supabase && userIdOrEmail) {
+      ensuredSupabaseProfiles.delete(userIdOrEmail);
+      const column = String(userIdOrEmail).includes('@') ? 'email' : 'id';
+      supabase.from('profiles').delete().eq(column, userIdOrEmail).then(() => {}).catch(() => {});
+    }
 
     this.addSecurityLog({
       event: 'User Account Deleted',
@@ -2313,6 +2679,24 @@ export const db = {
     });
 
     return users.length < beforeLen;
+  },
+
+  async deleteUserAsync(userIdOrEmail) {
+    users = readJSON(USERS_FILE, users);
+    const matchTarget = String(userIdOrEmail || '').toLowerCase();
+    const matched = users.filter(u => u.id === userIdOrEmail || (u.email && u.email.toLowerCase() === matchTarget));
+    const result = this.deleteUser(userIdOrEmail);
+    if (supabase) {
+      if (matched.length > 0) {
+        await Promise.allSettled(
+          matched.map(u => supabase.from('profiles').delete().eq('id', u.id))
+        );
+      } else if (userIdOrEmail) {
+        const column = String(userIdOrEmail).includes('@') ? 'email' : 'id';
+        await supabase.from('profiles').delete().eq(column, userIdOrEmail);
+      }
+    }
+    return result;
   },
 
   isStarterBenchmarkTxId(id) {
@@ -2371,65 +2755,92 @@ export const db = {
   async getAllTransactionsAsync() {
     const adminUsers = await this.getAllUsersAsync();
     const userById = new Map(adminUsers.map(u => [u.rawId || u.id, u]));
-    const txByKey = new Map();
 
-    for (const tx of this.getAllTransactions()) {
-      txByKey.set(`${tx.type}_${tx.id}_${tx.email}`, tx);
-    }
-
-    if (supabase && userById.size > 0) {
+    if (supabase) {
+      if (userById.size === 0) {
+        return [];
+      }
       try {
         const userIds = Array.from(userById.keys());
-        const [incRes, expRes] = await Promise.all([
+        const [incRes, expRes, txRes] = await Promise.all([
           supabase.from('income_entries').select('*').in('user_id', userIds),
-          supabase.from('expenses').select('*').in('user_id', userIds)
+          supabase.from('expenses').select('*').in('user_id', userIds),
+          supabase.from('transactions').select('*').in('user_id', userIds)
         ]);
-        if (Array.isArray(incRes?.data)) {
+
+        if (!incRes?.error && !expRes?.error) {
+          const txByKey = new Map();
           const includeStarterDemo = process.env.ENABLE_STARTER_DEMO_DATA === 'true';
-          for (const row of incRes.data) {
-            if (row.is_demo || (!includeStarterDemo && this.isStarterBenchmarkTxId(row.id))) continue;
-            const u = userById.get(row.user_id);
-            if (!u) continue;
-            const tx = {
-              id: row.id,
-              type: 'income',
-              title: row.title,
-              category: row.source || 'Income',
-              amount: Number(row.amount || 0),
-              date: normalizeISODate(row.actual_date || row.expected_date) || new Date().toISOString().slice(0, 10),
-              status: row.status === 'received' ? 'Completed' : 'Pending',
-              userName: u.name,
-              email: u.email
-            };
-            txByKey.set(`income_${tx.id}_${tx.email}`, tx);
+
+          if (Array.isArray(incRes?.data)) {
+            for (const row of incRes.data) {
+              if (row.is_demo || (!includeStarterDemo && this.isStarterBenchmarkTxId(row.id))) continue;
+              const u = userById.get(row.user_id);
+              if (!u) continue;
+              const tx = {
+                id: row.id,
+                type: 'income',
+                title: row.title,
+                category: row.source || 'Income',
+                amount: Number(row.amount || 0),
+                date: normalizeISODate(row.actual_date || row.expected_date) || new Date().toISOString().slice(0, 10),
+                status: row.status === 'received' ? 'Completed' : 'Pending',
+                userName: u.name,
+                email: u.email
+              };
+              txByKey.set(`income_${tx.id}_${tx.email}`, tx);
+            }
           }
-        }
-        if (Array.isArray(expRes?.data)) {
-          const includeStarterDemo = process.env.ENABLE_STARTER_DEMO_DATA === 'true';
-          for (const row of expRes.data) {
-            if (row.is_demo || (!includeStarterDemo && this.isStarterBenchmarkTxId(row.id))) continue;
-            const u = userById.get(row.user_id);
-            if (!u) continue;
-            const tx = {
-              id: row.id,
-              type: 'expense',
-              title: row.title,
-              category: row.category || 'Expense',
-              amount: Number(row.amount || 0),
-              date: normalizeISODate(row.paid_date || row.due_date) || new Date().toISOString().slice(0, 10),
-              status: row.status === 'paid' ? 'Completed' : 'Pending',
-              userName: u.name,
-              email: u.email
-            };
-            txByKey.set(`expense_${tx.id}_${tx.email}`, tx);
+
+          if (Array.isArray(expRes?.data)) {
+            for (const row of expRes.data) {
+              if (row.is_demo || (!includeStarterDemo && this.isStarterBenchmarkTxId(row.id))) continue;
+              const u = userById.get(row.user_id);
+              if (!u) continue;
+              const tx = {
+                id: row.id,
+                type: 'expense',
+                title: row.title,
+                category: row.category || 'Expense',
+                amount: Number(row.amount || 0),
+                date: normalizeISODate(row.paid_date || row.due_date) || new Date().toISOString().slice(0, 10),
+                status: row.status === 'paid' ? 'Completed' : 'Pending',
+                userName: u.name,
+                email: u.email
+              };
+              txByKey.set(`expense_${tx.id}_${tx.email}`, tx);
+            }
           }
+
+          if (Array.isArray(txRes?.data)) {
+            for (const row of txRes.data) {
+              if (row.is_demo || (!includeStarterDemo && this.isStarterBenchmarkTxId(row.related_record_id))) continue;
+              if (row.type !== 'savings_deposit' && row.type !== 'savings_withdrawal') continue;
+              const u = userById.get(row.user_id);
+              if (!u) continue;
+              const tx = {
+                id: row.id,
+                type: 'expense',
+                title: row.title,
+                category: row.category || 'Savings',
+                amount: Number(row.amount || 0),
+                date: normalizeISODate(row.transaction_date) || new Date().toISOString().slice(0, 10),
+                status: 'Completed',
+                userName: u.name,
+                email: u.email
+              };
+              txByKey.set(`tx_${tx.id}_${tx.email}`, tx);
+            }
+          }
+
+          return Array.from(txByKey.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
         }
       } catch (err) {
         console.warn('[db] Supabase admin transactions read fallback to local store:', err.message);
       }
     }
 
-    return Array.from(txByKey.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    return this.getAllTransactions();
   },
 
   getIssues() {

@@ -70,7 +70,7 @@ async function runMigration() {
     console.error(`   Code: ${testRes.code || 'UNKNOWN'} — ${testRes.message}`);
     if (testRes.hint) console.error(`   Hint: ${testRes.hint}`);
     console.log('\n📋 TO CONNECT SUPABASE SMOOTHLY:');
-    console.log('   1. Open your Supabase Cloud Dashboard -> Project rmzbuevslhddkinkgikq');
+    console.log('   1. Open your Supabase Cloud Dashboard -> Select your project');
     console.log('   2. Click on "SQL Editor" in the left sidebar');
     console.log('   3. Paste the entire content of "supabase/schema.sql" and click "Run"');
     console.log('   4. Re-run: node backend/scripts/migrate_json_to_supabase.js\n');

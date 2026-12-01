@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAdmin } from '../../context/AdminContext.jsx';
+import { LanguageSwitcher } from '../../components/common/LanguageSwitcher.jsx';
 import { AdminBackground3D } from '../../components/admin/AdminBackground3D.jsx';
 import { GOOGLE_CLIENT_ID, getOAuthOriginDiagnostics } from '../../config/authConfig.js';
 import {
@@ -12,23 +14,14 @@ import {
   EyeOff,
   AlertCircle,
   KeyRound,
-  Sparkles,
   ArrowLeft,
   CheckCircle2,
   User,
-  ExternalLink,
-  HelpCircle,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  Check,
   Loader2
 } from 'lucide-react';
 
-const AUTHORIZED_ADMIN_EMAILS = ['hiteshav2006@gmail.com', 'dishankbs04@gmail.com'];
-const PRIMARY_AUTHORIZED_ADMIN = 'hiteshav2006@gmail.com';
-
 export function AdminLoginPage({ onReturnToClient }) {
+  const { t } = useTranslation();
   const { loginWithGoogle, loginWithCredentials } = useAdmin();
 
   const [authMethod, setAuthMethod] = useState('google'); // 'google' | 'credentials'
@@ -200,6 +193,10 @@ export function AdminLoginPage({ onReturnToClient }) {
         zIndex: 10
       }}>
 
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 14 }}>
+          <LanguageSwitcher variant="admin" showIcon={false} />
+        </div>
+
         {/* 1. TOP PORTAL SWITCHER: USER PORTAL <-> ADMIN PORTAL */}
         <div style={{
           display: 'grid',
@@ -240,7 +237,7 @@ export function AdminLoginPage({ onReturnToClient }) {
             }}
           >
             <User size={15} />
-            <span>User Portal</span>
+            <span>{t('admin.userPortalBtn')}</span>
           </button>
 
           <button
@@ -262,7 +259,7 @@ export function AdminLoginPage({ onReturnToClient }) {
             }}
           >
             <ShieldAlert size={15} color="#818CF8" />
-            <span>Admin Portal</span>
+            <span>{t('admin.adminPortalSubtitle')}</span>
           </button>
         </div>
 
@@ -295,20 +292,20 @@ export function AdminLoginPage({ onReturnToClient }) {
               padding: '3px 9px',
               borderRadius: 6
             }}>
-              SUPER ADMIN PORTAL
+              {t('admin.loginSuperBadge')}
             </span>
             <span style={{ color: 'rgba(255, 255, 255, 0.2)' }}>•</span>
             <span style={{ fontSize: 11.5, color: '#10B981', display: 'flex', alignItems: 'center', gap: 5 }}>
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10B981', boxShadow: '0 0 8px #10B981' }} />
-              Security Gateway v2.4
+              {t('admin.securityGateway')}
             </span>
           </div>
 
           <h1 style={{ fontSize: 24, fontWeight: 800, color: '#F8FAFC', margin: '4px 0 6px', letterSpacing: -0.4 }}>
-            FinSight Admin Portal
+            {t('admin.loginHeaderTitle')}
           </h1>
           <p style={{ fontSize: 13, color: '#94A3B8', margin: 0, lineHeight: 1.5 }}>
-            Restricted treasury console for authorized platform administrators.
+            {t('admin.loginHeaderDesc')}
           </p>
         </div>
 
@@ -391,7 +388,7 @@ export function AdminLoginPage({ onReturnToClient }) {
               <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
               <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
             </svg>
-            <span>Google SSO</span>
+            <span>{t('admin.googleSsoTab')}</span>
           </button>
 
           <button
@@ -417,7 +414,7 @@ export function AdminLoginPage({ onReturnToClient }) {
             }}
           >
             <KeyRound size={15} color={authMethod === 'credentials' ? '#818CF8' : '#94A3B8'} />
-            <span>Master Key</span>
+            <span>{t('admin.masterKeyTab')}</span>
           </button>
         </div>
 
@@ -439,9 +436,9 @@ export function AdminLoginPage({ onReturnToClient }) {
                 <ShieldCheck size={18} color="#818CF8" style={{ flexShrink: 0 }} />
                 <div style={{ fontSize: 12, color: '#94A3B8', lineHeight: 1.4 }}>
                   <span style={{ color: '#F8FAFC', fontWeight: 700, display: 'block' }}>
-                    Authorized Google SSO
+                    {t('admin.authorizedGoogleSso')}
                   </span>
-                  Restricted to verified organization administrators only.
+                  {t('admin.authorizedGoogleDesc')}
                 </div>
               </div>
               <span style={{
@@ -455,7 +452,7 @@ export function AdminLoginPage({ onReturnToClient }) {
                 letterSpacing: 0.5,
                 flexShrink: 0
               }}>
-                WHITELIST
+                {t('admin.whitelistBadge')}
               </span>
             </div>
 
@@ -519,7 +516,7 @@ export function AdminLoginPage({ onReturnToClient }) {
                     </svg>
                   )}
                   <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#F8FAFC', letterSpacing: 0.2 }}>
-                    {loading ? 'Authenticating with Google...' : 'Continue with Google'}
+                    {loading ? t('admin.authenticatingGoogle') : t('admin.continueWithGoogle')}
                   </span>
                 </div>
               </button>
@@ -545,7 +542,7 @@ export function AdminLoginPage({ onReturnToClient }) {
                   justifyContent: 'center',
                   pointerEvents: loading ? 'none' : 'auto'
                 }}
-                title="Continue with Google SSO"
+                title={t('admin.continueWithGoogle')}
               />
             </div>
           </div>
@@ -569,9 +566,9 @@ export function AdminLoginPage({ onReturnToClient }) {
                 <KeyRound size={18} color="#818CF8" style={{ flexShrink: 0 }} />
                 <div style={{ fontSize: 12, color: '#94A3B8', lineHeight: 1.4 }}>
                   <span style={{ color: '#F8FAFC', fontWeight: 700, display: 'block' }}>
-                    Master Passkey Access
+                    {t('admin.masterPasskeyTitle')}
                   </span>
-                  256-Bit Encrypted Administrative Emergency Authentication
+                  {t('admin.masterPasskeyDesc')}
                 </div>
               </div>
               <span style={{
@@ -585,13 +582,13 @@ export function AdminLoginPage({ onReturnToClient }) {
                 letterSpacing: 0.5,
                 flexShrink: 0
               }}>
-                MASTER
+                {t('admin.masterBadge')}
               </span>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#94A3B8', marginBottom: 6 }}>
-                Admin Email / Whitelisted ID
+                {t('admin.emailLabel')}
               </label>
               <div style={{ position: 'relative' }}>
                 <Mail size={16} color="#64748B" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
@@ -599,7 +596,7 @@ export function AdminLoginPage({ onReturnToClient }) {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter administrator email"
+                  placeholder={t('admin.emailPlaceholder')}
                   required
                   style={{
                     width: '100%',
@@ -618,7 +615,7 @@ export function AdminLoginPage({ onReturnToClient }) {
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#94A3B8', marginBottom: 6 }}>
-                Admin Password
+                {t('admin.adminPassword')}
               </label>
               <div style={{ position: 'relative' }}>
                 <Lock size={16} color="#64748B" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
@@ -626,7 +623,7 @@ export function AdminLoginPage({ onReturnToClient }) {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter administrator password"
+                  placeholder={t('admin.passwordPlaceholder')}
                   required
                   style={{
                     width: '100%',
@@ -683,11 +680,11 @@ export function AdminLoginPage({ onReturnToClient }) {
               }}
             >
               {loading ? (
-                <span>Authenticating Administrator...</span>
+                <span>{t('admin.authenticatingAdmin')}</span>
               ) : (
                 <>
                   <ShieldCheck size={17} />
-                  <span>Authenticate Admin</span>
+                  <span>{t('admin.signInAdmin')}</span>
                   <ArrowRight size={16} />
                 </>
               )}
@@ -721,7 +718,7 @@ export function AdminLoginPage({ onReturnToClient }) {
             }}
           >
             <ArrowLeft size={14} />
-            <span>Back to User App</span>
+            <span>{t('admin.backToUserApp')}</span>
           </button>
 
           <span style={{ fontSize: 11.5, color: '#64748B' }}>

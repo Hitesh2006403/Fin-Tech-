@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
-const rawUrl = import.meta.env?.VITE_SUPABASE_URL || 'https://rmzbuevslhddkinkgikq.supabase.co';
-const rawKey = import.meta.env?.VITE_SUPABASE_ANON_KEY || import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_3irM48DO-tN8a1MDY8qLvg_dB2TVuj7';
+const rawUrl = import.meta.env?.VITE_SUPABASE_URL || '';
+const rawKey = import.meta.env?.VITE_SUPABASE_ANON_KEY || import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY || '';
 
 // Sanitize URL by removing accidental trailing /rest/v1 or trailing slashes
 const supabaseUrl = (rawUrl || '').trim().replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
@@ -11,7 +11,8 @@ export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
   supabaseAnonKey &&
   supabaseUrl.startsWith('https://') &&
-  !supabaseUrl.includes('your-project-ref')
+  !supabaseUrl.includes('your-project') &&
+  !supabaseAnonKey.includes('your-')
 );
 
 export const supabase = isSupabaseConfigured

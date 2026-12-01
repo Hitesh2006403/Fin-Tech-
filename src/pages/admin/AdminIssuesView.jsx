@@ -1,23 +1,18 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAdmin } from '../../context/AdminContext.jsx';
 import {
   AlertTriangle,
   CheckCircle2,
-  Clock,
-  MessageSquare,
-  Search,
-  Filter,
-  Check,
-  User,
-  ShieldCheck
+  Search
 } from 'lucide-react';
 
 export function AdminIssuesView() {
+  const { t } = useTranslation();
   const { issues, updateIssueStatus } = useAdmin();
 
   const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'open' | 'in_progress' | 'resolved'
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedIssue, setSelectedIssue] = useState(null);
 
   const safeIssues = Array.isArray(issues) ? issues : [];
 
@@ -45,10 +40,10 @@ export function AdminIssuesView() {
       }}>
         <div>
           <h2 style={{ fontSize: 22, fontWeight: 800, color: '#F8FAFC', margin: '0 0 4px 0' }}>
-            Feedback & Reported Issues
+            {t('admin.issuesTitle')}
           </h2>
           <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
-            Track client concerns, authentication queries, and platform feature requests.
+            {t('admin.issuesDesc')}
           </p>
         </div>
 
@@ -65,7 +60,7 @@ export function AdminIssuesView() {
           fontWeight: 700
         }}>
           <AlertTriangle size={15} />
-          <span>{safeIssues.filter(i => i?.status !== 'resolved').length} Open Tickets</span>
+          <span>{t('admin.openTicketsBadge', { count: safeIssues.filter(i => i?.status !== 'resolved').length })}</span>
         </div>
       </div>
 
@@ -88,7 +83,7 @@ export function AdminIssuesView() {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search tickets by keyword, category, or user..."
+            placeholder={t('admin.issuesSearchPlaceholder')}
             style={{
               width: '100%',
               padding: '9px 14px 9px 40px',
@@ -104,24 +99,28 @@ export function AdminIssuesView() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {['all', 'open', 'in_progress', 'resolved'].map(st => (
+          {[
+            { id: 'all', label: t('common.all') },
+            { id: 'open', label: t('statuses.pending') },
+            { id: 'in_progress', label: t('admin.inProgressBtn') },
+            { id: 'resolved', label: t('statuses.resolved') }
+          ].map(st => (
             <button
-              key={st}
+              key={st.id}
               type="button"
-              onClick={() => setFilterStatus(st)}
+              onClick={() => setFilterStatus(st.id)}
               style={{
                 padding: '7px 12px',
                 borderRadius: 8,
                 border: 'none',
-                background: filterStatus === st ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.04)',
-                color: filterStatus === st ? '#818CF8' : '#94A3B8',
+                background: filterStatus === st.id ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                color: filterStatus === st.id ? '#818CF8' : '#94A3B8',
                 fontSize: 12,
                 fontWeight: 700,
-                cursor: 'pointer',
-                textTransform: 'capitalize'
+                cursor: 'pointer'
               }}
             >
-              {st.replace('_', ' ')}
+              {st.label}
             </button>
           ))}
         </div>
@@ -138,7 +137,7 @@ export function AdminIssuesView() {
             textAlign: 'center',
             color: '#64748B'
           }}>
-            No issues found under this filter.
+            {t('admin.noIssuesFilter')}
           </div>
         ) : (
           filteredIssues.map(issue => {
@@ -193,7 +192,7 @@ export function AdminIssuesView() {
                       background: isResolved ? 'rgba(16, 185, 129, 0.15)' : isInProgress ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)',
                       color: isResolved ? '#34D399' : isInProgress ? '#FBBF24' : '#F87171'
                     }}>
-                      {issue.status.replace('_', ' ')}
+                      {isResolved ? t('statuses.resolved') : isInProgress ? t('admin.inProgressBtn') : t('statuses.pending')}
                     </span>
                   </div>
 
@@ -206,9 +205,9 @@ export function AdminIssuesView() {
                   </p>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: '#64748B' }}>
-                    <span>Reported by: <strong style={{ color: '#F8FAFC' }}>{issue.userName || issue.reportedBy}</strong></span>
+                    <span>{t('admin.reportedBy')} <strong style={{ color: '#F8FAFC' }}>{issue.userName || issue.reportedBy}</strong></span>
                     <span>•</span>
-                    <span>{issue.createdAt ? new Date(issue.createdAt).toLocaleDateString() : 'Today'}</span>
+                    <span>{issue.createdAt ? new Date(issue.createdAt).toLocaleDateString() : t('common.today')}</span>
                   </div>
                 </div>
 
@@ -232,7 +231,7 @@ export function AdminIssuesView() {
                       }}
                     >
                       <CheckCircle2 size={14} />
-                      <span>Resolve</span>
+                      <span>{t('admin.resolveBtn')}</span>
                     </button>
                   )}
 
@@ -251,7 +250,7 @@ export function AdminIssuesView() {
                         cursor: 'pointer'
                       }}
                     >
-                      In Progress
+                      {t('admin.inProgressBtn')}
                     </button>
                   )}
 
@@ -269,7 +268,7 @@ export function AdminIssuesView() {
                         cursor: 'pointer'
                       }}
                     >
-                      Reopen
+                      {t('admin.reopenBtn')}
                     </button>
                   )}
                 </div>

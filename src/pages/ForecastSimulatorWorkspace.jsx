@@ -1,5 +1,6 @@
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { WorkspaceTabs } from '../components/common/WorkspaceTabs.jsx';
 import { CashFlowForecast } from './CashFlowForecast.jsx';
 import { PaymentDelaySimulator } from './PaymentDelaySimulator.jsx';
@@ -18,16 +19,17 @@ const TAB_ALIASES = {
 };
 
 export function ForecastSimulatorWorkspace() {
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rawTab = (searchParams.get('tab') || 'forecast').toLowerCase();
   const activeTab = TAB_ALIASES[rawTab] || 'forecast';
 
   const tabs = [
-    { id: 'forecast', label: 'Cash-Flow Forecast', icon: LineChart },
-    { id: 'delay-simulator', label: 'Delay Simulator', icon: Sliders, badge: 'Key Feature' },
-    { id: 'safe-to-spend', label: 'Safe-to-Spend', icon: ShieldCheck },
-    { id: 'lean-week-savings', label: 'Lean-Week Savings', icon: PiggyBank }
+    { id: 'forecast', label: t('forecast.title'), icon: LineChart },
+    { id: 'delay-simulator', label: t('nav.delaySimulator'), icon: Sliders },
+    { id: 'safe-to-spend', label: t('nav.safeToSpend'), icon: ShieldCheck },
+    { id: 'lean-week-savings', label: t('nav.savings'), icon: PiggyBank }
   ];
 
   const handleTabChange = (nextTab) => {
@@ -38,9 +40,9 @@ export function ForecastSimulatorWorkspace() {
     <div className="page-container">
       <div className="workspace-header-compact">
         <div>
-          <h1 className="page-title">Forecast &amp; Simulator</h1>
+          <h1 className="page-title">{t('forecast.workspaceTitle')}</h1>
           <p className="page-subtitle">
-            Project multi-week runway, stress-test late client payouts, calibrate daily spending limits, and build lean-week reserves.
+            {t('forecast.workspaceSubtitle')}
           </p>
         </div>
       </div>
@@ -49,7 +51,7 @@ export function ForecastSimulatorWorkspace() {
         tabs={tabs}
         activeTab={activeTab}
         onChange={handleTabChange}
-        ariaLabel="Forecast and Simulator tools"
+        ariaLabel={t('nav.forecast')}
       />
 
       <div

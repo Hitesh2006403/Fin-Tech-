@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAdmin } from '../../context/AdminContext.jsx';
+import { useApp } from '../../context/AppContext.jsx';
 import {
-  Bell,
   Send,
   CheckCircle2,
-  AlertTriangle,
-  Info,
-  Radio,
-  Users
+  AlertTriangle
 } from 'lucide-react';
 
 export function AdminNotificationsView() {
+  const { t } = useTranslation();
+  const { language } = useApp();
   const {
     broadcastAnnouncement,
     usersList,
@@ -41,31 +41,34 @@ export function AdminNotificationsView() {
         description,
         severity
       });
+      const count = res?.deliveredCount || (Array.isArray(usersList) ? usersList.length : 0);
       setFeedback({
         type: 'success',
-        message: `Announcement successfully broadcast to ${res?.deliveredCount || (Array.isArray(usersList) ? usersList.length : 0)} active users!`
+        message: `${t('admin.sendBroadcast')}: ${count}`
       });
       setTitle('');
       setDescription('');
     } catch (err) {
       setFeedback({
         type: 'error',
-        message: 'Failed to broadcast announcement.'
+        message: t('errors.failedSave')
       });
     } finally {
       setSending(false);
     }
   };
 
+  const dateLocale = language === 'kn' ? 'kn-IN' : 'en-IN';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Title Header */}
       <div>
         <h2 style={{ fontSize: 22, fontWeight: 800, color: '#F8FAFC', margin: '0 0 4px 0' }}>
-          Broadcast Platform Notifications
+          {t('admin.broadcastPageTitle')}
         </h2>
         <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
-          Send high-priority system announcements, tax alerts, or maintenance notices directly to all user dashboards.
+          {t('admin.broadcastPageDesc')}
         </p>
       </div>
 
@@ -98,13 +101,13 @@ export function AdminNotificationsView() {
         <form onSubmit={handleSend} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#94A3B8', marginBottom: 6 }}>
-              Announcement Title
+              {t('admin.announcementTitle')}
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Scheduled Maintenance Window • Q4 Tax Planning Alert"
+              placeholder={t('admin.broadcastTitle')}
               required
               style={{
                 width: '100%',
@@ -122,12 +125,12 @@ export function AdminNotificationsView() {
 
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#94A3B8', marginBottom: 6 }}>
-              Announcement Message
+              {t('admin.announcementMsg')}
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Provide complete details for users..."
+              placeholder={t('admin.broadcastMsg')}
               rows={4}
               required
               style={{
@@ -148,13 +151,13 @@ export function AdminNotificationsView() {
 
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#94A3B8', marginBottom: 6 }}>
-              Urgency / Severity Level
+              {t('admin.urgencyLevel')}
             </label>
             <div style={{ display: 'flex', gap: 10 }}>
               {[
-                { id: 'info', label: 'Informational', color: '#818CF8' },
-                { id: 'warning', label: 'Important Notice', color: '#F59E0B' },
-                { id: 'critical', label: 'Critical Alert', color: '#EF4444' }
+                { id: 'info', label: t('admin.levelInfo'), color: '#818CF8' },
+                { id: 'warning', label: t('admin.levelWarning'), color: '#F59E0B' },
+                { id: 'critical', label: t('admin.levelCritical'), color: '#EF4444' }
               ].map(opt => (
                 <button
                   key={opt.id}
@@ -202,7 +205,7 @@ export function AdminNotificationsView() {
             onMouseLeave={(e) => { if (!sending) e.currentTarget.style.background = 'linear-gradient(135deg, #4F46E5 0%, #6366F1 100%)'; }}
           >
             <Send size={16} />
-            <span>{sending ? 'Broadcasting...' : 'Broadcast to All Users'}</span>
+            <span>{sending ? t('admin.broadcastingBtn') : t('admin.broadcastAllBtn')}</span>
           </button>
         </form>
       </div>
@@ -219,10 +222,10 @@ export function AdminNotificationsView() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
           <div>
             <h3 style={{ fontSize: 16, fontWeight: 700, color: '#F8FAFC', margin: '0 0 2px 0' }}>
-              Notification & Broadcast History ({safeNotifications.length})
+              {t('admin.notificationHistory', { count: safeNotifications.length })}
             </h3>
             <p style={{ fontSize: 12, color: '#94A3B8', margin: 0 }}>
-              {notificationCount > 0 ? `${notificationCount} unread alert(s)` : 'All caught up — no unread alerts'}
+              {notificationCount > 0 ? t('admin.unreadAlertCount', { count: notificationCount }) : t('admin.allCaughtUp')}
             </p>
           </div>
           {safeNotifications.length > 0 && (
@@ -242,7 +245,7 @@ export function AdminNotificationsView() {
                     cursor: 'pointer'
                   }}
                 >
-                  Mark All Read
+                  {t('admin.markAllRead')}
                 </button>
               )}
               <button
@@ -259,7 +262,7 @@ export function AdminNotificationsView() {
                   cursor: 'pointer'
                 }}
               >
-                Clear History
+                {t('admin.clearHistory')}
               </button>
             </div>
           )}
@@ -275,7 +278,7 @@ export function AdminNotificationsView() {
             borderRadius: 12,
             border: '1px dashed rgba(255, 255, 255, 0.08)'
           }}>
-            No notifications yet. Submitted user issues and sent broadcasts will appear here.
+            {t('admin.noNotificationsFeed')}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -305,7 +308,7 @@ export function AdminNotificationsView() {
                     </div>
                   )}
                   <div style={{ fontSize: 11, color: '#64748B', marginTop: 6 }}>
-                    {item.createdAt ? new Date(item.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Recent'}
+                    {item.createdAt ? new Date(item.createdAt).toLocaleString(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }) : t('common.today')}
                   </div>
                 </div>
                 <span style={{
@@ -317,7 +320,7 @@ export function AdminNotificationsView() {
                   color: item.isRead ? '#94A3B8' : '#C7D2FE',
                   whiteSpace: 'nowrap'
                 }}>
-                  {item.isRead ? 'Read' : 'Unread'}
+                  {item.isRead ? t('notifications.readStatus') : t('notifications.unreadStatus')}
                 </span>
               </div>
             ))}

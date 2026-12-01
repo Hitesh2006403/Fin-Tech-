@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext.jsx';
+import { LanguageSwitcher } from '../components/common/LanguageSwitcher.jsx';
 import { formatINR } from '../services/financialEngine.js';
 import {
   ShieldCheck,
@@ -27,6 +29,7 @@ import { navigationTracker } from '../services/navigationTracker.js';
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '261321779368-ruajq5gea9jtv1lkrqqa2cupa6jsim9a.apps.googleusercontent.com';
 
 export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -524,15 +527,15 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
 
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(5, 150, 105, 0.1)', border: '1px solid rgba(5, 150, 105, 0.25)', borderRadius: 20, padding: '6px 14px', color: '#059669', fontSize: 12.5, fontWeight: 600, marginBottom: 20 }}>
             <Sparkles size={14} color="#059669" />
-            <span>Built for Freelancers, Creators & Milestone Professionals</span>
+            <span>{t('common.tagline')}</span>
           </div>
 
           <h1 style={{ fontSize: 42, fontWeight: 800, lineHeight: 1.16, letterSpacing: -0.8, marginBottom: 18, maxWidth: 520, color: '#172033' }}>
-            Make smarter decisions with irregular money.
+            {t('auth.signInTitle')}
           </h1>
 
           <p style={{ fontSize: 15, lineHeight: 1.6, color: '#64748B', maxWidth: 480, marginBottom: 36 }}>
-            Never wonder if you can afford rent before an invoice clears. Model payment delays, calculate pure Safe-to-Spend, and protect your cash buffer.
+            {t('auth.subtitleLogin')}
           </p>
 
           {/* Feature Highlights */}
@@ -542,8 +545,8 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                 <ShieldCheck size={18} />
               </div>
               <div>
-                <div style={{ fontWeight: 600, fontSize: 14, color: '#172033' }}>True Safe-to-Spend Engine</div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Separates actual bank cash from unreceived promises.</div>
+                <div style={{ fontWeight: 600, fontSize: 14, color: '#172033' }}>{t('safeToSpend.title')}</div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>{t('income.confidenceHelp')}</div>
               </div>
             </div>
 
@@ -552,8 +555,8 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                 <Sliders size={18} />
               </div>
               <div>
-                <div style={{ fontWeight: 600, fontSize: 14, color: '#172033' }}>Payment Delay Stress-Tester</div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Simulate 10–30 day invoice delays before they trigger panic.</div>
+                <div style={{ fontWeight: 600, fontSize: 14, color: '#172033' }}>{t('simulator.title')}</div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>{t('simulator.subtitle')}</div>
               </div>
             </div>
           </div>
@@ -561,11 +564,11 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
 
         {/* Footer */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, borderTop: '1px solid #DCE4EB', paddingTop: 20, fontSize: 12, color: '#64748B' }}>
-          <span>&copy; {new Date().getFullYear()} FinSight &middot; Indian Currency Architecture (₹ INR)</span>
+          <span>&copy; {new Date().getFullYear()} {t('common.appName')} &middot; INR (₹)</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <Link to="/login" style={{ color: '#059669', textDecoration: 'none', fontWeight: 600 }}>Sign In</Link>
-            <Link to="/register" style={{ color: '#059669', textDecoration: 'none', fontWeight: 600 }}>Create Account</Link>
-            <Link to="/forgot-password" style={{ color: '#059669', textDecoration: 'none', fontWeight: 600 }}>Recovery</Link>
+            <Link to="/login" style={{ color: '#059669', textDecoration: 'none', fontWeight: 600 }}>{t('auth.signInBtn')}</Link>
+            <Link to="/register" style={{ color: '#059669', textDecoration: 'none', fontWeight: 600 }}>{t('auth.createAccountBtn')}</Link>
+            <Link to="/forgot-password" style={{ color: '#059669', textDecoration: 'none', fontWeight: 600 }}>{t('auth.forgotLink')}</Link>
           </div>
         </div>
       </div>
@@ -573,6 +576,9 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
       {/* Right Authentication & Onboarding Form Panel */}
       <div className="auth-form-panel">
         <div style={{ width: '100%', maxWidth: 440 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 14 }}>
+            <LanguageSwitcher />
+          </div>
           {/* Mobile-Only Brand Header */}
           <div className="auth-mobile-brand-header">
             <div className="auth-mobile-brand-icon">
@@ -649,12 +655,12 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                 <h2 style={{ fontSize: 26, fontWeight: 700, color: '#172033', margin: 0, letterSpacing: -0.3 }}>
-                  Welcome back
+                  {t('auth.signInTitle')}
                 </h2>
               </div>
 
               <p style={{ fontSize: 14, color: '#64748B', margin: '0 0 20px 0' }}>
-                Sign in to continue to your financial dashboard.
+                {t('auth.subtitleLogin')}
               </p>
 
               {/* Google SSO Button Container (Natively rendered GIS button + resilient mobile touch fallback) */}
@@ -719,7 +725,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                         </svg>
                       )}
                       <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#172033' }}>
-                        {loading ? 'Authenticating with Google...' : 'Continue with Google'}
+                        {loading ? t('auth.signingIn') : t('auth.continueWithGoogle')}
                       </span>
                     </div>
                   </button>
@@ -730,21 +736,21 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
               <div style={{ display: 'flex', alignItems: 'center', margin: '20px 0', gap: '12px' }}>
                 <div style={{ flex: 1, height: '1px', background: '#DCE4EB' }} />
                 <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', color: '#64748B', textTransform: 'uppercase' }}>
-                  OR CONTINUE WITH EMAIL
+                  {t('auth.orContinueWithEmail')}
                 </span>
                 <div style={{ flex: 1, height: '1px', background: '#DCE4EB' }} />
               </div>
 
               <form onSubmit={handleLoginSubmit}>
                 <div className="form-group-item">
-                  <label className="form-label-title" style={{ color: '#172033' }}>Email Address</label>
+                  <label className="form-label-title" style={{ color: '#172033' }}>{t('auth.emailLabel')}</label>
                   <div style={{ position: 'relative' }}>
                     <input
                       type="email"
                       className="form-input-control"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="Enter your email address"
+                      placeholder={t('auth.emailPlaceholder')}
                       required
                       disabled={loading}
                     />
@@ -753,13 +759,13 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
 
                 <div className="form-group-item">
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                    <label className="form-label-title" style={{ margin: 0, color: '#172033' }}>Password</label>
+                    <label className="form-label-title" style={{ margin: 0, color: '#172033' }}>{t('auth.passwordLabel')}</label>
                     <button
                       type="button"
                       style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, color: '#059669', cursor: 'pointer', fontWeight: 600 }}
                       onClick={() => navigateToMode('forgot')}
                     >
-                      Forgot password?
+                      {t('auth.forgotLink')}
                     </button>
                   </div>
                   <div style={{ position: 'relative' }}>
@@ -797,10 +803,10 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   style={{ width: '100%', justifyContent: 'center', padding: '12px', fontSize: 14.5 }}
                 >
                   {loading ? (
-                    <span>Signing In...</span>
+                    <span>{t('auth.signingIn')}</span>
                   ) : (
                     <>
-                      <span>Sign In</span>
+                      <span>{t('auth.signInBtn')}</span>
                       <ArrowRight size={16} />
                     </>
                   )}
@@ -841,18 +847,18 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   }}
                 >
                   <User size={16} />
-                  <span>Explore as Guest (Instant Access)</span>
+                  <span>{t('auth.guestExplore')}</span>
                 </button>
               </div>
 
               <div style={{ marginTop: 20, textAlign: 'center', fontSize: 13, color: '#64748B' }}>
-                Don't have an account?{' '}
+                {t('auth.noAccount')}{' '}
                 <a
                   href="#register"
                   style={{ color: '#059669', fontWeight: 600, textDecoration: 'none' }}
                   onClick={(e) => { e.preventDefault(); navigateToMode('register'); }}
                 >
-                  Create account
+                  {t('auth.registerNow')}
                 </a>
               </div>
             </div>
@@ -866,30 +872,30 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   type="button"
                   className="auth-back-btn"
                   onClick={() => navigateToMode('login')}
-                  aria-label="Back to Sign In"
+                  aria-label={t('auth.backToLogin')}
                   id="register-back-button"
                 >
                   <ArrowLeft size={15} />
-                  <span>Back to Sign In</span>
+                  <span>{t('auth.backToLogin')}</span>
                 </button>
               </div>
 
               <h2 style={{ fontSize: 26, fontWeight: 700, color: '#172033', margin: '0 0 6px 0', letterSpacing: '-0.3px' }}>
-                Create Your Account
+                {t('auth.signUpTitle')}
               </h2>
               <p style={{ fontSize: 14, color: '#64748B', margin: '0 0 22px 0' }}>
-                Set up your uncertain income workspace in 60 seconds.
+                {t('auth.subtitleRegister')}
               </p>
 
               <form onSubmit={handleRegisterSubmit}>
                 {/* 1. Personal Information Section */}
                 <div style={{ marginBottom: 16 }}>
                   <div className="form-group-item">
-                    <label className="form-label-title" style={{ color: '#172033' }}>Full Name</label>
+                    <label className="form-label-title" style={{ color: '#172033' }}>{t('auth.nameLabel')}</label>
                     <input
                       type="text"
                       className="form-input-control"
-                      placeholder="Enter your full name"
+                      placeholder={t('auth.namePlaceholder')}
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       required
@@ -898,11 +904,11 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   </div>
 
                   <div className="form-group-item">
-                    <label className="form-label-title" style={{ color: '#172033' }}>Email Address</label>
+                    <label className="form-label-title" style={{ color: '#172033' }}>{t('auth.emailLabel')}</label>
                     <input
                       type="email"
                       className="form-input-control"
-                      placeholder="Enter your email address"
+                      placeholder={t('auth.emailPlaceholder')}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -915,7 +921,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                 <div style={{ marginBottom: 12 }}>
                   <div className="form-group-item">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <label className="form-label-title" style={{ margin: 0, color: '#172033' }}>Create Password</label>
+                      <label className="form-label-title" style={{ margin: 0, color: '#172033' }}>{t('auth.passwordLabel')}</label>
                       {password && (
                         <span style={{ fontSize: 11.5, fontWeight: 600, color: passwordStrength.color }}>
                           {passwordStrength.label}
@@ -926,7 +932,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                       <input
                         type={showPassword ? 'text' : 'password'}
                         className="form-input-control"
-                        placeholder="Minimum 8 characters"
+                        placeholder={t('auth.minPasswordLen')}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         required
@@ -947,7 +953,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                           padding: 4
                         }}
                         onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-label="Toggle password"
                       >
                         {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
@@ -975,7 +981,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   {/* Confirm Password Field */}
                   <div className="form-group-item">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <label className="form-label-title" style={{ margin: 0, color: '#172033' }}>Confirm Password</label>
+                      <label className="form-label-title" style={{ margin: 0, color: '#172033' }}>{t('auth.confirmPasswordLabel')}</label>
                       {confirmPassword && (
                         <span style={{
                           fontSize: 11.5,
@@ -988,10 +994,10 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                           {passwordsMatch ? (
                             <>
                               <Check size={12} strokeWidth={3} />
-                              <span>Passwords match</span>
+                              <span>✓</span>
                             </>
                           ) : (
-                            <span>Passwords do not match</span>
+                            <span>{t('auth.passwordMismatch')}</span>
                           )}
                         </span>
                       )}
@@ -1000,7 +1006,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                       <input
                         type={showConfirmPassword ? 'text' : 'password'}
                         className="form-input-control"
-                        placeholder="Re-enter your password"
+                        placeholder={t('auth.confirmPasswordLabel')}
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         required
@@ -1025,7 +1031,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                           padding: 4
                         }}
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                        aria-label="Toggle confirm password"
                       >
                         {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
@@ -1043,7 +1049,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                     id="agreeTerms"
                   />
                   <label htmlFor="agreeTerms" style={{ cursor: 'pointer', userSelect: 'none' }}>
-                    I agree to the <span style={{ color: '#059669', fontWeight: 600 }}>Terms of Service</span> & <span style={{ color: '#059669', fontWeight: 600 }}>Privacy Policy</span>
+                    {t('auth.privacyNote')}
                   </label>
                 </div>
 
@@ -1060,10 +1066,10 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   }}
                 >
                   {loading ? (
-                    <span>Creating Account...</span>
+                    <span>{t('auth.creatingAccount')}</span>
                   ) : (
                     <>
-                      <span>Continue to Financial Setup</span>
+                      <span>{t('auth.createAccountBtn')}</span>
                       <ArrowRight size={16} />
                     </>
                   )}
@@ -1094,30 +1100,29 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   }}
                 >
                   <User size={15} />
-                  <span>Skip and Explore as Guest</span>
+                  <span>{t('auth.guestExplore')}</span>
                 </button>
               </div>
 
               {/* 6. Footer Navigation Links */}
               <div style={{ marginTop: 20, textAlign: 'center', fontSize: 13, color: '#64748B', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div>
-                  Already registered?{' '}
+                  {t('auth.haveAccount')}{' '}
                   <a
                     href="#login"
                     style={{ color: '#059669', fontWeight: 600, textDecoration: 'none' }}
                     onClick={(e) => { e.preventDefault(); setAuthError(null); navigateToMode('login'); }}
                   >
-                    Sign in
+                    {t('auth.signInNow')}
                   </a>
                 </div>
                 <div style={{ fontSize: 12, color: '#64748B' }}>
-                  Trouble logging in?{' '}
                   <a
                     href="#forgot"
                     style={{ color: '#059669', fontWeight: 500, textDecoration: 'none' }}
                     onClick={(e) => { e.preventDefault(); setAuthError(null); navigateToMode('forgot'); }}
                   >
-                    Forgot password
+                    {t('auth.forgotLink')}
                   </a>
                 </div>
               </div>
@@ -1132,29 +1137,29 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   type="button"
                   className="auth-back-btn"
                   onClick={() => navigateToMode('login')}
-                  aria-label="Return to Sign In"
+                  aria-label={t('auth.backToLogin')}
                   id="link-account-back-button"
                 >
                   <ArrowLeft size={15} />
-                  <span>Return to Sign In</span>
+                  <span>{t('auth.backToLogin')}</span>
                 </button>
               </div>
 
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(5, 150, 105, 0.15)', border: '1px solid rgba(5, 150, 105, 0.3)', color: '#059669', padding: '4px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600, marginBottom: 12 }}>
                 <Link2 size={14} />
-                <span>Account Linking Required</span>
+                <span>{t('auth.linkAccountBadge')}</span>
               </div>
 
               <h2 style={{ fontSize: 24, fontWeight: 700, color: '#172033', margin: '0 0 6px 0' }}>
-                Link Google Account
+                {t('auth.linkAccountTitle')}
               </h2>
               <p style={{ fontSize: 13.5, color: '#64748B', margin: '0 0 20px 0', lineHeight: 1.5 }}>
-                An existing account with <strong>{conflictData?.email}</strong> already exists. To securely connect your Google credentials and prevent unauthorized access, please confirm your account password.
+                {t('auth.linkAccountDesc', { email: conflictData?.email || '' })}
               </p>
 
               <form onSubmit={handleAccountLinkSubmit}>
                 <div className="form-group-item">
-                  <label className="form-label-title" style={{ color: '#172033' }}>Account Email</label>
+                  <label className="form-label-title" style={{ color: '#172033' }}>{t('auth.accountEmailLabel')}</label>
                   <input
                     type="email"
                     className="form-input-control"
@@ -1165,14 +1170,14 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                 </div>
 
                 <div className="form-group-item">
-                  <label className="form-label-title" style={{ color: '#172033' }}>Existing Account Password</label>
+                  <label className="form-label-title" style={{ color: '#172033' }}>{t('auth.existingPasswordLabel')}</label>
                   <div style={{ position: 'relative' }}>
                     <input
                       type={showLinkPassword ? 'text' : 'password'}
                       className="form-input-control"
                       value={linkPassword}
                       onChange={(e) => setLinkPassword(e.target.value)}
-                      placeholder="Enter your existing password"
+                      placeholder={t('auth.existingPasswordPlaceholder')}
                       required
                       disabled={linkLoading}
                       autoFocus
@@ -1194,10 +1199,10 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   style={{ width: '100%', justifyContent: 'center', padding: '12px', fontSize: 14.5, marginTop: 10 }}
                 >
                   {linkLoading ? (
-                    <span>Verifying & Linking...</span>
+                    <span>{t('auth.verifyingLinking')}</span>
                   ) : (
                     <>
-                      <span>Verify & Link Google Account</span>
+                      <span>{t('auth.verifyLinkBtn')}</span>
                       <ArrowRight size={16} />
                     </>
                   )}
@@ -1212,7 +1217,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                     setLinkPassword('');
                   }}
                 >
-                  ← Cancel and return to Sign In
+                  {t('auth.cancelReturnSignIn')}
                 </button>
               </form>
             </div>
@@ -1226,19 +1231,19 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   type="button"
                   className="auth-back-btn"
                   onClick={() => navigateToMode('login')}
-                  aria-label="Back to Sign In"
+                  aria-label={t('auth.backToLogin')}
                   id="forgot-back-button"
                 >
                   <ArrowLeft size={15} />
-                  <span>Back to Sign In</span>
+                  <span>{t('auth.backToLogin')}</span>
                 </button>
               </div>
 
               <h2 style={{ fontSize: 26, fontWeight: 700, color: '#172033', margin: '0 0 6px 0', letterSpacing: '-0.3px' }}>
-                Reset Password
+                {t('auth.forgotTitle')}
               </h2>
               <p style={{ fontSize: 14, color: '#64748B', margin: '0 0 20px 0', lineHeight: 1.5 }}>
-                Enter your account email address and we'll dispatch a secure, time-limited recovery link.
+                {t('auth.subtitleForgot')}
               </p>
 
               {/* Error Notice */}
@@ -1267,13 +1272,10 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                     <CheckCircle2 size={26} />
                   </div>
                   <h3 style={{ fontSize: 17, fontWeight: 700, color: '#172033', margin: '0 0 8px 0' }}>
-                    Recovery Link Dispatched
+                    {t('auth.forgotTitle')}
                   </h3>
                   <p style={{ fontSize: 13.5, color: '#334155', margin: '0 0 12px 0', lineHeight: 1.55 }}>
-                    {forgotSuccessNotice}
-                  </p>
-                  <p style={{ fontSize: 12.5, color: '#64748B', margin: '0 0 20px 0', lineHeight: 1.5 }}>
-                    Please check your inbox (including your spam or junk folder). The link expires in 15 minutes and can only be used once.
+                    {forgotSuccessNotice || t('auth.checkEmailNotice', { email: forgotEmail || email })}
                   </p>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <button
@@ -1282,26 +1284,26 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                       style={{ width: '100%', justifyContent: 'center', padding: '12px', fontSize: 13.5 }}
                       onClick={() => { setForgotSubmitted(false); setForgotError(null); navigateToMode('login'); }}
                     >
-                      <span>Return to Sign In</span>
+                      <span>{t('auth.backToLogin')}</span>
                     </button>
                     <button
                       type="button"
                       style={{ background: 'none', border: 'none', color: '#059669', fontSize: 12.5, cursor: 'pointer', padding: 6, fontWeight: 600 }}
                       onClick={() => { setForgotSubmitted(false); setForgotError(null); }}
                     >
-                      Did not receive link? Try again
+                      {t('common.retry')}
                     </button>
                   </div>
                 </div>
               ) : (
                 <form onSubmit={handleForgotSubmit}>
                   <div className="form-group-item">
-                    <label className="form-label-title" style={{ color: '#172033' }}>Email Address</label>
+                    <label className="form-label-title" style={{ color: '#172033' }}>{t('auth.emailLabel')}</label>
                     <div style={{ position: 'relative' }}>
                       <input
                         type="email"
                         className="form-input-control"
-                        placeholder="Enter your email address"
+                        placeholder={t('auth.emailPlaceholder')}
                         value={forgotEmail || email}
                         onChange={(e) => {
                           setForgotEmail(e.target.value);
@@ -1332,11 +1334,11 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                     {forgotLoading ? (
                       <>
                         <Loader2 size={16} style={{ animation: 'spin 0.8s linear infinite' }} />
-                        <span>Sending Recovery Link...</span>
+                        <span>{t('auth.sending')}</span>
                       </>
                     ) : (
                       <>
-                        <span>Send Recovery Link</span>
+                        <span>{t('auth.sendResetLinkBtn')}</span>
                         <ArrowRight size={16} />
                       </>
                     )}
@@ -1347,35 +1349,22 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                     <div>
                       <button
                         type="button"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          background: 'rgba(15, 23, 42, 0.65)',
-                          border: '1px solid rgba(255, 255, 255, 0.1)',
-                          color: '#172033',
-                          fontSize: 13,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          padding: '7px 14px',
-                          borderRadius: 6,
-                          transition: 'all 0.15s ease'
-                        }}
+                        className="btn-secondary"
                         onClick={() => { setForgotError(null); navigateToMode('login'); }}
                       >
                         <ArrowLeft size={14} />
-                        <span>Return to Sign In</span>
+                        <span>{t('auth.backToLogin')}</span>
                       </button>
                     </div>
 
                     <div style={{ fontSize: 12.5, color: '#64748B' }}>
-                      Don't have an account yet?{' '}
+                      {t('auth.noAccount')}{' '}
                       <a
                         href="#register"
                         style={{ color: '#059669', fontWeight: 600, textDecoration: 'none' }}
                         onClick={(e) => { e.preventDefault(); setForgotError(null); navigateToMode('register'); }}
                       >
-                        Create an account
+                        {t('auth.registerNow')}
                       </a>
                     </div>
                   </div>
@@ -1393,34 +1382,34 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   type="button"
                   className="wizard-back-btn"
                   onClick={onboardingStep === 2 ? handleStep2Back : handleStep1Back}
-                  aria-label={onboardingStep === 2 ? 'Return to Step 1: Baseline Cash & Safety Buffer' : 'Back to previous screen'}
+                  aria-label={t('common.back')}
                   id="wizard-back-button"
                 >
                   <ArrowLeft size={16} />
                   <span className="wizard-back-btn-text">
-                    {onboardingStep === 2 ? 'Back to Step 1' : 'Back'}
+                    {t('common.back')}
                   </span>
                 </button>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <span className="wizard-step-badge" style={{ fontSize: 12, fontWeight: 700, color: '#059669', textTransform: 'uppercase', background: 'rgba(5, 150, 105, 0.12)', padding: '4px 10px', borderRadius: 6, border: '1px solid rgba(5, 150, 105, 0.25)' }}>
-                    Setup Wizard • Step {onboardingStep} of 2
+                    {t('auth.setupTitle')} ({onboardingStep}/2)
                   </span>
-                  <span style={{ fontSize: 12, color: '#64748B' }}>Currency: INR (₹)</span>
+                  <span style={{ fontSize: 12, color: '#64748B' }}>INR (₹)</span>
                 </div>
               </div>
 
               {onboardingStep === 1 ? (
                 <div>
                   <h3 style={{ fontSize: 20, fontWeight: 700, color: '#172033', marginBottom: 6 }}>
-                    Baseline Cash & Safety Buffer
+                    {t('auth.setupTitle')}
                   </h3>
                   <p style={{ fontSize: 13, color: '#64748B', marginBottom: 18 }}>
-                    Establish your true recorded available balance and minimum comfort reserve.
+                    {t('auth.subtitleSetup')}
                   </p>
 
                   <div className="form-group-item">
-                    <label className="form-label-title" style={{ color: '#172033' }}>Current Recorded Bank Balance (₹ INR) *</label>
+                    <label className="form-label-title" style={{ color: '#172033' }}>{t('auth.startingBalancePrompt')} *</label>
                     <input
                       type="number"
                       className="form-input-control"
@@ -1432,7 +1421,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   </div>
 
                   <div className="form-group-item">
-                    <label className="form-label-title" style={{ color: '#172033' }}>Minimum Safety Buffer Target (₹ INR) *</label>
+                    <label className="form-label-title" style={{ color: '#172033' }}>{t('auth.safetyBufferPrompt')} *</label>
                     <input
                       type="number"
                       className="form-input-control"
@@ -1443,21 +1432,6 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                     />
                   </div>
 
-                  <div className="form-group-item">
-                    <label className="form-label-title" style={{ color: '#172033' }}>Typical Income Frequency</label>
-                    <select
-                      className="form-input-control"
-                      value={obFrequency}
-                      onChange={(e) => setObFrequency(e.target.value)}
-                      id="wizard-frequency-select"
-                    >
-                      <option value="Irregular / Milestone-based">Irregular / Milestone-based</option>
-                      <option value="Gig / Weekly Variable">Gig / Weekly Variable</option>
-                      <option value="Commission-based">Commission-based</option>
-                      <option value="Monthly Retainer with Delays">Monthly Retainer with Delays</option>
-                    </select>
-                  </div>
-
                   <button
                     type="button"
                     className="btn-primary"
@@ -1465,7 +1439,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                     onClick={handleStep1Next}
                     id="wizard-next-btn"
                   >
-                    <span>Next: Set Alerts & Finish</span>
+                    <span>{t('auth.finishSetup')}</span>
                     <ArrowRight size={15} />
                   </button>
 
@@ -1473,44 +1447,27 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   <div style={{ marginTop: 14, textAlign: 'center' }}>
                     <button
                       type="button"
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: '#64748B',
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        transition: 'all 0.15s ease'
-                      }}
-                      onMouseEnter={(e) => { e.currentTarget.style.color = '#059669'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.color = '#64748B'; }}
+                      className="btn-secondary"
                       onClick={handleStep1Back}
-                      aria-label="Return to previous screen"
+                      aria-label={t('common.back')}
                       id="wizard-step1-return-btn"
                     >
                       <ArrowLeft size={13} />
-                      <span>
-                        {navigationTracker.canGoBack() ? 'Return to Previous Screen' : (user?.isAuthenticated ? 'Return to Dashboard' : 'Return to Sign In')}
-                      </span>
+                      <span>{t('auth.skipForNow')}</span>
                     </button>
                   </div>
                 </div>
               ) : (
                 <div>
                   <h3 style={{ fontSize: 20, fontWeight: 700, color: '#172033', marginBottom: 6 }}>
-                    Alert Thresholds & Review
+                    {t('settings.notificationsSectionTitle')}
                   </h3>
                   <p style={{ fontSize: 13, color: '#64748B', marginBottom: 18 }}>
-                    Configure automated notifications when liquidity drops below safe levels.
+                    {t('auth.subtitleSetup')}
                   </p>
 
                   <div className="form-group-item">
-                    <label className="form-label-title" style={{ color: '#172033' }}>Low Balance Warning Trigger (₹ INR)</label>
+                    <label className="form-label-title" style={{ color: '#172033' }}>{t('settings.lowBalanceThreshold')}</label>
                     <input
                       type="number"
                       className="form-input-control"
@@ -1520,10 +1477,9 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                     />
                   </div>
 
-                  <div style={{ background: 'rgba(15, 23, 42, 0.65)', padding: 16, borderRadius: 10, border: '1px solid #DCE4EB', marginBottom: 20, fontSize: 12.5, color: '#64748B', lineHeight: 1.5 }}>
-                    <div style={{ fontWeight: 700, color: '#172033', marginBottom: 6 }}>Ready to calculate Safe-to-Spend!</div>
-                    Starting Balance: <strong style={{ color: '#172033' }}>{formatINR(Number(obBalance))}</strong><br />
-                    Protected Safety Buffer: <strong style={{ color: '#059669' }}>{formatINR(Number(obBuffer))}</strong>
+                  <div style={{ background: 'rgba(15, 23, 42, 0.06)', padding: 16, borderRadius: 10, border: '1px solid #DCE4EB', marginBottom: 20, fontSize: 12.5, color: '#64748B', lineHeight: 1.5 }}>
+                    {t('settings.startingBalance')}: <strong style={{ color: '#172033' }}>{formatINR(Number(obBalance))}</strong><br />
+                    {t('settings.safetyBuffer')}: <strong style={{ color: '#059669' }}>{formatINR(Number(obBuffer))}</strong>
                   </div>
 
                   <div style={{ display: 'flex', gap: 10 }}>
@@ -1532,11 +1488,11 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                       className="btn-secondary"
                       style={{ flex: 1, justifyContent: 'center' }}
                       onClick={handleStep2Back}
-                      aria-label="Back to Step 1"
+                      aria-label={t('common.back')}
                       id="wizard-step2-back-btn"
                     >
                       <ArrowLeft size={15} />
-                      <span>Back</span>
+                      <span>{t('common.back')}</span>
                     </button>
                     <button
                       type="button"
@@ -1547,7 +1503,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                       id="wizard-finish-btn"
                     >
                       <CheckCircle2 size={16} />
-                      <span>{loading ? 'Launching...' : 'Launch Planner Workspace'}</span>
+                      <span>{loading ? t('common.loading') : t('auth.finishSetup')}</span>
                     </button>
                   </div>
                 </div>

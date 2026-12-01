@@ -1,21 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext.jsx';
 import { Background3D } from '../components/common/Background3D.jsx';
 import { ShieldCheck, AlertCircle, RefreshCw } from 'lucide-react';
 
-/**
- * OAuth Callback Handler Component
- * Catches all OAuth redirect flows (/auth/callback, /callback, /login/callback, etc.)
- * Extracts Google credentials, tokens, or session claims, verifies authentication state,
- * and navigates reliably to the appropriate role dashboard (/admin or /dashboard).
- * Eliminates "HTTP 404 — Route Unresolved" on OAuth redirect returns.
- */
 export function OAuthCallbackHandler() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const { user, loginWithGoogle, authLoading } = useApp();
-  const [statusMessage, setStatusMessage] = useState('Completing secure Google sign-in...');
+  const [statusMessage, setStatusMessage] = useState(t('oauth.completingSignIn'));
   const [errorMessage, setErrorMessage] = useState(null);
   const [timedOut, setTimedOut] = useState(false);
 
@@ -135,30 +130,21 @@ export function OAuthCallbackHandler() {
               <AlertCircle size={28} color="#F87171" />
             </div>
 
-            <h2 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 8px 0', color: '#F8FAFC' }}>
-              Sign-In Failed
+            <h2 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 8px 0', color: '#172033' }}>
+              {t('oauth.failedTitle')}
             </h2>
 
-            <p style={{ fontSize: 13.5, color: '#94A3B8', margin: '0 0 24px 0', lineHeight: 1.5 }}>
+            <p style={{ fontSize: 13.5, color: '#64748B', margin: '0 0 24px 0', lineHeight: 1.5 }}>
               {errorMessage}
             </p>
 
             <button
               type="button"
               onClick={() => navigate('/login', { replace: true })}
-              style={{
-                width: '100%',
-                padding: '12px 18px',
-                borderRadius: 12,
-                background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
-                border: '1px solid rgba(56, 189, 248, 0.45)',
-                color: '#FFFFFF',
-                fontSize: 13.5,
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
+              className="btn-primary"
+              style={{ width: '100%' }}
             >
-              Return to Login
+              {t('oauth.returnToLogin')}
             </button>
           </>
         ) : (
@@ -167,19 +153,18 @@ export function OAuthCallbackHandler() {
               width: 44,
               height: 44,
               margin: '0 auto 18px',
-              border: '3px solid rgba(56, 189, 248, 0.25)',
-              borderTopColor: '#38BDF8',
+              border: '3px solid rgba(5, 150, 105, 0.2)',
+              borderTopColor: '#059669',
               borderRadius: '50%',
-              animation: 'spin 0.8s linear infinite',
-              boxShadow: '0 0 20px rgba(56, 189, 248, 0.35)'
+              animation: 'spin 0.8s linear infinite'
             }} />
 
-            <div style={{ fontSize: 14, color: '#F8FAFC', fontWeight: 600, marginBottom: 8 }}>
+            <div style={{ fontSize: 14, color: '#172033', fontWeight: 600, marginBottom: 8 }}>
               {statusMessage}
             </div>
 
-            <div style={{ fontSize: 12, color: '#94A3B8' }}>
-              Validating cryptographic Google Identity token...
+            <div style={{ fontSize: 12, color: '#64748B' }}>
+              {t('oauth.pleaseWait')}
             </div>
 
             {timedOut && (
@@ -187,17 +172,9 @@ export function OAuthCallbackHandler() {
                 <button
                   type="button"
                   onClick={() => navigate('/login', { replace: true })}
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: 8,
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
-                    color: '#94A3B8',
-                    fontSize: 12.5,
-                    cursor: 'pointer'
-                  }}
+                  className="btn-secondary"
                 >
-                  Taking longer than expected? Return to Login
+                  {t('oauth.returnToLogin')}
                 </button>
               </div>
             )}

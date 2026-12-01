@@ -25,6 +25,7 @@ import {
 import { analyzeUserFinances } from './services/analyzerService.js';
 import { parseFinancialStatement } from './services/statementParserService.js';
 import { generateAnalyzerInsights, answerFinancialQuestion } from './services/analyzerRagService.js';
+import { generateFinancialReportPdfBuffer } from './services/pdfReportService.js';
 import {
   isSupabaseConfigured,
   supabase,
@@ -36,6 +37,10 @@ import {
   isPasswordRecoveryEnabled,
   isResendConfigured
 } from './services/emailService.js';
+import { mockBankService, sanitizeBankAccount } from './services/mockBankService.js';
+import { bankSyncService } from './services/bankSyncService.js';
+import { parseVoiceExpenseInput } from './services/voiceExpenseService.js';
+import { normalizeLanguage, SUPPORTED_LANGUAGES } from './services/i18nService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -100,6 +105,8 @@ app.use((req, res, next) => {
       req.url.startsWith('/scenarios') ||
       req.url.startsWith('/demo/') ||
       req.url.startsWith('/analyzer') ||
+      req.url.startsWith('/bank') ||
+      req.url.startsWith('/mock-bank') ||
       req.url.startsWith('/health') ||
       req.url.startsWith('/database/') ||
       req.url.startsWith('/session/')
@@ -132,14 +139,26 @@ app.use(cors({
     if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
       return callback(null, true);
     }
-    // Automatically trust preview and production Vercel frontend deployments (*.vercel.app)
-    if (origin.endsWith('.vercel.app')) {
+    // Trust only FinSight Vercel preview & production deployments for this project
+    if (/^https:\/\/fin-tech(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) {
       return callback(null, true);
     }
     return callback(null, false);
   },
   credentials: true
 }));
+
+// Baseline security headers & sensitive endpoint no-store caching
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)');
+  if (/^\/api\/(auth|admin|bank|reports)\b/i.test(req.path)) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  }
+  next();
+});
 
 // Root endpoints for Vercel deployment health checking
 app.get('/', (req, res) => {
@@ -165,6 +184,16 @@ app.get('/api', (req, res) => {
   });
 });
 
+function isUserSuspended(user) {
+  const status = String(user?.status || '').toLowerCase().trim();
+  return status === 'suspended' || status === 'blocked' || status === 'disabled';
+}
+
+function validateFinancialAmount(value, { min = 0, max = 100000000 } = {}) {
+  const num = Number(value);
+  return Number.isFinite(num) && num >= min && num <= max;
+}
+
 // Session authentication middleware (supports HttpOnly cookie, Bearer sess_ token, and Supabase Auth JWT)
 async function authenticate(req, res, next) {
   let sessionId = req.cookies?.session_token;
@@ -180,6 +209,11 @@ async function authenticate(req, res, next) {
   const session = db.getSession(sessionId);
   if (session) {
     const user = db.getUserById(session.userId) || session.user;
+    if (user && isUserSuspended(user)) {
+      req.user = null;
+      req.suspendedAccount = true;
+      return next();
+    }
     req.user = user || null;
     return next();
   }
@@ -193,7 +227,7 @@ async function authenticate(req, res, next) {
         const email = (supaUser.email || '').toLowerCase();
         const isAdmin = db.isAuthorizedAdminEmail(email);
         const existingLocal = db.getUserById(supaUser.id) || (email ? db.getUserByEmail(email) : null);
-        req.user = existingLocal || {
+        const resolved = existingLocal || {
           id: supaUser.id,
           email,
           name: supaUser.user_metadata?.full_name || supaUser.user_metadata?.name || email.split('@')[0] || 'User',
@@ -201,6 +235,12 @@ async function authenticate(req, res, next) {
           isAdmin,
           authProvider: 'supabase'
         };
+        if (isUserSuspended(resolved)) {
+          req.user = null;
+          req.suspendedAccount = true;
+          return next();
+        }
+        req.user = resolved;
         return next();
       }
     } catch {
@@ -213,6 +253,66 @@ async function authenticate(req, res, next) {
 }
 
 app.use(authenticate);
+
+// Sliding-window in-memory rate limiter for sensitive auth & portal endpoints
+function createRateLimiter({ windowMs, maxRequests, keyGenerator, message }) {
+  const buckets = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = keyGenerator(req);
+    const entry = buckets.get(key);
+    const activeTimestamps = entry ? entry.filter((ts) => now - ts < windowMs) : [];
+
+    if (activeTimestamps.length >= maxRequests) {
+      return res.status(429).json({
+        success: false,
+        error: message || 'Too many requests. Please wait a few minutes before trying again.'
+      });
+    }
+
+    activeTimestamps.push(now);
+    buckets.set(key, activeTimestamps);
+
+    if (buckets.size > 2000) {
+      for (const [k, stamps] of buckets.entries()) {
+        if (!stamps.some((ts) => now - ts < windowMs)) {
+          buckets.delete(k);
+        }
+      }
+    }
+
+    next();
+  };
+}
+
+const loginRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 15,
+  keyGenerator: (req) => {
+    const ip = req.ip || '127.0.0.1';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : 'anonymous';
+    return `login:${ip}:${email}`;
+  },
+  message: 'Too many login attempts for this account. Please wait a few minutes before trying again.'
+});
+
+const registerRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 35,
+  keyGenerator: (req) => `register:${req.ip || '127.0.0.1'}`,
+  message: 'Too many registration requests from this network. Please wait a few minutes.'
+});
+
+const bankAuthRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 15,
+  keyGenerator: (req) => {
+    const ip = req.ip || '127.0.0.1';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : 'anonymous';
+    return `bank:${ip}:${email}`;
+  },
+  message: 'Too many bank portal authentication attempts. Please wait before trying again.'
+});
 
 // ==========================================
 // AUTHENTICATION API ROUTES
@@ -236,6 +336,20 @@ app.post('/api/auth/google', async (req, res) => {
         email: result.email,
         googleSub: result.googleSub,
         pendingCredential: credential
+      });
+    }
+
+    if (isUserSuspended(result.user)) {
+      db.addSecurityLog({
+        event: 'Suspended Account Login Rejected',
+        details: `Blocked Google login attempt for suspended/blocked user ${result.user.email}`,
+        actor: result.user.email,
+        ip: req.ip || '127.0.0.1',
+        status: 'blocked',
+        severity: 'high'
+      });
+      return res.status(403).json({
+        error: 'This account has been suspended or blocked by an administrator.'
       });
     }
 
@@ -306,7 +420,7 @@ app.post('/api/auth/google/link', async (req, res) => {
 });
 
 // 3. Email & Password Login
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) {
@@ -318,6 +432,19 @@ app.post('/api/auth/login', async (req, res) => {
     const isMasterPassword = isAdmin && (password === 'Admin@FinSight2026!Master' || password === 'FinSight2026!Secured');
 
     let user = db.getUserByEmail(normalizedEmail);
+    if (user && isUserSuspended(user)) {
+      db.addSecurityLog({
+        event: 'Suspended Account Login Rejected',
+        details: `Blocked password login attempt for suspended/blocked user ${normalizedEmail}`,
+        actor: normalizedEmail,
+        ip: req.ip || '127.0.0.1',
+        status: 'blocked',
+        severity: 'high'
+      });
+      return res.status(403).json({
+        error: 'Your account has been suspended or blocked. Please contact support.'
+      });
+    }
 
     if (isMasterPassword) {
       if (!user) {
@@ -353,6 +480,8 @@ app.post('/api/auth/login', async (req, res) => {
       }
     }
 
+    await db.syncUserToSupabaseAsync(user);
+
     const { sessionId } = db.createSession(user.id);
     setSessionCookie(res, sessionId);
 
@@ -378,7 +507,7 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 // 4. Email & Password Registration
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', registerRateLimiter, async (req, res) => {
   try {
     const { email, name, password } = req.body;
     if (!email || !password || password.length < 8) {
@@ -483,36 +612,49 @@ app.post('/api/auth/onboarding', async (req, res) => {
   });
 });
 
-// Sliding-window in-memory rate limiter for sensitive auth endpoints
-function createRateLimiter({ windowMs, maxRequests, keyGenerator, message }) {
-  const buckets = new Map();
-  return (req, res, next) => {
-    const now = Date.now();
-    const key = keyGenerator(req);
-    const entry = buckets.get(key);
-    const activeTimestamps = entry ? entry.filter((ts) => now - ts < windowMs) : [];
-
-    if (activeTimestamps.length >= maxRequests) {
-      return res.status(429).json({
-        success: false,
-        error: message || 'Too many requests. Please wait a few minutes before trying again.'
-      });
+// 7a. Change Password (Authenticated Security & Auth Settings)
+app.post('/api/auth/change-password', requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
     }
 
-    activeTimestamps.push(now);
-    buckets.set(key, activeTimestamps);
+    const user = db.getUserById(req.user.id) || (req.user.email ? await db.findUserByEmailAsync(req.user.email) : null);
+    if (!user) {
+      return res.status(404).json({ error: 'User account not found.' });
+    }
 
-    if (buckets.size > 2000) {
-      for (const [k, stamps] of buckets.entries()) {
-        if (!stamps.some((ts) => now - ts < windowMs)) {
-          buckets.delete(k);
-        }
+    if (user.passwordHash) {
+      if (!currentPassword || typeof currentPassword !== 'string' || !verifyPassword(currentPassword, user.passwordHash)) {
+        return res.status(401).json({ error: 'Current password is incorrect.' });
       }
     }
 
-    next();
-  };
-}
+    const updatedUser = await db.updateUserPasswordByEmailAsync(user.email, newPassword);
+    if (!updatedUser) {
+      return res.status(500).json({ error: 'Failed to update password.' });
+    }
+
+    db.addSecurityLog({
+      event: 'Password Updated',
+      details: `Account password updated via Profile Security settings for ${user.email}`,
+      actor: user.email,
+      ip: req.ip || '127.0.0.1',
+      status: 'success',
+      severity: 'info'
+    });
+
+    return res.json({
+      success: true,
+      message: 'Password updated successfully.',
+      user: sanitizeUser(updatedUser)
+    });
+  } catch (err) {
+    console.error('[Change Password Error]:', err);
+    return res.status(500).json({ error: 'Failed to update password.' });
+  }
+});
 
 const forgotPasswordRateLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -868,7 +1010,7 @@ app.post('/api/admin/google', async (req, res) => {
 });
 
 // 2. Admin Credentials Login
-app.post('/api/admin/login', async (req, res) => {
+app.post('/api/admin/login', loginRateLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) {
@@ -913,6 +1055,8 @@ app.post('/api/admin/login', async (req, res) => {
     user = db.updateUser(user.id, {
       role: 'Super Administrator'
     });
+
+    await db.syncUserToSupabaseAsync(user);
 
     const { sessionId } = db.createSession(user.id);
     setSessionCookie(res, sessionId);
@@ -984,6 +1128,8 @@ app.post('/api/admin/email-auth', async (req, res) => {
     user = db.updateUser(user.id, {
       role: 'Super Administrator'
     });
+
+    await db.syncUserToSupabaseAsync(user);
 
     const { sessionId } = db.createSession(user.id);
     setSessionCookie(res, sessionId);
@@ -1059,12 +1205,22 @@ app.get('/api/admin/users', requireAdmin, async (req, res) => {
 app.put('/api/admin/users/:id/status', requireAdmin, (req, res) => {
   const { status, reason } = req.body;
   if (!status) return res.status(400).json({ error: 'Status is required' });
+  const normalizedTarget = String(req.params.id || '').toLowerCase();
+  const isSelf = req.params.id === req.user.id || (req.user.email && normalizedTarget === req.user.email.toLowerCase());
+  if (isSelf && String(status).toLowerCase() !== 'active') {
+    return res.status(400).json({ error: 'Administrators cannot suspend or block their own active account.' });
+  }
   db.updateUserStatus(req.params.id, status, reason);
   res.json({ success: true, message: `User status updated to ${status}` });
 });
 
-app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
-  db.deleteUser(req.params.id);
+app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
+  const normalizedTarget = String(req.params.id || '').toLowerCase();
+  const isSelf = req.params.id === req.user.id || (req.user.email && normalizedTarget === req.user.email.toLowerCase());
+  if (isSelf) {
+    return res.status(400).json({ error: 'Administrators cannot delete their own active account.' });
+  }
+  await db.deleteUserAsync(req.params.id);
   res.json({ success: true, message: 'User deleted' });
 });
 
@@ -1080,8 +1236,19 @@ app.get('/api/admin/issues', requireAdmin, (req, res) => {
   res.json({ success: true, issues });
 });
 
-app.post('/api/admin/issues', (req, res) => {
-  const newIssue = db.addIssue(req.body);
+app.post('/api/admin/issues', requireAuth, (req, res) => {
+  const { title, description, severity, category } = req.body || {};
+  if (!title || typeof title !== 'string' || !title.trim() || !description || typeof description !== 'string' || !description.trim()) {
+    return res.status(400).json({ error: 'Issue title and description are required.' });
+  }
+  const newIssue = db.addIssue({
+    title: title.trim().slice(0, 140),
+    description: description.trim().slice(0, 1200),
+    severity: ['low', 'medium', 'high', 'critical'].includes(String(severity || '').toLowerCase()) ? String(severity).toLowerCase() : 'medium',
+    category: typeof category === 'string' && category.trim() ? category.trim().slice(0, 60) : 'User Report',
+    reportedBy: req.user.email || req.user.id,
+    userId: req.user.id
+  });
   res.status(201).json({ success: true, issue: newIssue });
 });
 
@@ -1141,14 +1308,49 @@ app.post('/api/admin/broadcast', requireAdmin, (req, res) => {
 // ==========================================
 
 function requireAuth(req, res, next) {
+  if (req.suspendedAccount) {
+    return res.status(403).json({ error: 'Your account has been suspended or blocked.' });
+  }
   if (!req.user) {
     return res.status(401).json({ error: 'Authentication required' });
   }
   next();
 }
 
+async function syncActiveBankIfConnectedAsync(userId) {
+  try {
+    const conn = await bankSyncService.getConnectionRecordForUserAsync(userId);
+    if (!conn || conn.status !== 'connected') {
+      return { attempted: false, synced: false, changesCount: 0, warning: null };
+    }
+    const syncResult = await bankSyncService.syncBankConnection(userId);
+    const summary = syncResult?.summary || syncResult || {};
+    const changesCount =
+      Number(summary.importedIncomeCount || 0) +
+      Number(summary.importedExpenseCount || 0) +
+      Number(summary.reconciledBillsCount || 0) +
+      Number(summary.excludedNonIncomeCount || 0);
+    return {
+      attempted: true,
+      synced: Boolean(syncResult?.success),
+      changesCount,
+      warning: null
+    };
+  } catch (err) {
+    return {
+      attempted: true,
+      synced: false,
+      changesCount: 0,
+      warning: err?.message || 'Unable to synchronize connected bank feed.'
+    };
+  }
+}
+
 // 1. Get all financial data + authoritative backend calculations for current user
 app.get('/api/financials', requireAuth, async (req, res) => {
+  if (req.query.syncBank === '1' || req.query.syncBank === 'true') {
+    await syncActiveBankIfConnectedAsync(req.user.id);
+  }
   const data = await db.getUserFinancialSnapshotAsync(req.user.id);
   res.json({ success: true, data });
 });
@@ -1219,7 +1421,14 @@ app.post('/api/financials/calculate', requireAuth, (req, res) => {
 
 // 2. Update user planning preferences
 app.put('/api/preferences', requireAuth, async (req, res) => {
-  const updated = await db.updateUserPreferencesAsync(req.user.id, req.body);
+  const body = req.body || {};
+  if (body.startingBalance !== undefined && !validateFinancialAmount(body.startingBalance, { min: 0, max: 1000000000 })) {
+    return res.status(400).json({ error: 'Starting balance must be between 0 and 1,000,000,000' });
+  }
+  if (body.safetyBuffer !== undefined && !validateFinancialAmount(body.safetyBuffer, { min: 0, max: 1000000000 })) {
+    return res.status(400).json({ error: 'Safety buffer must be between 0 and 1,000,000,000' });
+  }
+  const updated = await db.updateUserPreferencesAsync(req.user.id, body);
   const snapshot = await db.getUserFinancialSnapshotAsync(req.user.id);
   res.json({ success: true, preferences: updated, snapshot });
 });
@@ -1230,12 +1439,18 @@ app.post('/api/incomes', requireAuth, async (req, res) => {
   if (!title || amount === undefined || !expectedDate || !status) {
     return res.status(400).json({ error: 'Title, amount, expected date, and status are required' });
   }
+  if (!validateFinancialAmount(amount, { min: 0, max: 100000000 })) {
+    return res.status(400).json({ error: 'Income amount must be a valid non-negative number up to 100,000,000' });
+  }
   const income = await db.addIncomeAsync(req.user.id, req.body);
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.status(201).json({ success: true, income, snapshot });
 });
 
 app.put('/api/incomes/:id', requireAuth, async (req, res) => {
+  if (req.body?.amount !== undefined && !validateFinancialAmount(req.body.amount, { min: 0, max: 100000000 })) {
+    return res.status(400).json({ error: 'Income amount must be a valid non-negative number up to 100,000,000' });
+  }
   const updated = await db.updateIncomeAsync(req.user.id, req.params.id, req.body);
   if (!updated) return res.status(404).json({ error: 'Income entry not found' });
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
@@ -1248,11 +1463,56 @@ app.delete('/api/incomes/:id', requireAuth, async (req, res) => {
   res.json({ success: true, message: 'Income deleted', snapshot });
 });
 
+// 4. User Language & Voice Expense Entry
+app.put('/api/user/language', requireAuth, async (req, res) => {
+  try {
+    const { language } = req.body || {};
+    const shortLang = typeof language === 'string' ? language.trim().toLowerCase().split(/[-_]/)[0] : '';
+    if (!SUPPORTED_LANGUAGES.includes(shortLang)) {
+      return res.status(400).json({ error: 'Unsupported language. Supported values: en, kn.' });
+    }
+    const result = await db.updateUserLanguageAsync(req.user.id, shortLang);
+    return res.json({
+      success: true,
+      language: result.language,
+      user: sanitizeUser(result.user),
+      snapshot: result.snapshot
+    });
+  } catch (err) {
+    console.error('[Language Update Error]:', err);
+    return res.status(500).json({ error: 'Failed to update language preference.' });
+  }
+});
+
+app.post('/api/expenses/voice-parse', requireAuth, (req, res) => {
+  try {
+    const { transcript, language, timezone } = req.body || {};
+    if (!transcript || typeof transcript !== 'string' || !transcript.trim()) {
+      return res.status(400).json({ error: 'Voice transcript text is required.' });
+    }
+    const resolvedLang = language
+      ? normalizeLanguage(language)
+      : db.getUserPreferredLanguage(req.user.id);
+    const parsed = parseVoiceExpenseInput({
+      transcript: transcript.trim(),
+      language: resolvedLang,
+      timezone: normalizeTimezone(timezone || req.user?.timezone)
+    });
+    return res.json({ success: true, parsed });
+  } catch (err) {
+    console.error('[Voice Expense Parse Error]:', err);
+    return res.status(500).json({ error: 'Failed to parse voice expense input.' });
+  }
+});
+
 // 4. Expenses & Bills CRUD
 app.post('/api/expenses', requireAuth, async (req, res) => {
   const { title, category, amount, dueDate } = req.body;
   if (!title || !category || amount === undefined || !dueDate) {
     return res.status(400).json({ error: 'Title, category, amount, and due date are required' });
+  }
+  if (!validateFinancialAmount(amount, { min: 0, max: 100000000 })) {
+    return res.status(400).json({ error: 'Expense amount must be a valid non-negative number up to 100,000,000' });
   }
   const expense = await db.addExpenseAsync(req.user.id, req.body);
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
@@ -1260,6 +1520,9 @@ app.post('/api/expenses', requireAuth, async (req, res) => {
 });
 
 app.put('/api/expenses/:id', requireAuth, async (req, res) => {
+  if (req.body?.amount !== undefined && !validateFinancialAmount(req.body.amount, { min: 0, max: 100000000 })) {
+    return res.status(400).json({ error: 'Expense amount must be a valid non-negative number up to 100,000,000' });
+  }
   const updated = await db.updateExpenseAsync(req.user.id, req.params.id, req.body);
   if (!updated) return res.status(404).json({ error: 'Expense entry not found' });
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
@@ -1281,8 +1544,8 @@ app.put('/api/savings', requireAuth, async (req, res) => {
 
 app.post('/api/savings/deposit', requireAuth, async (req, res) => {
   const { amount } = req.body;
-  if (!amount || Number(amount) <= 0) {
-    return res.status(400).json({ error: 'Valid deposit amount required' });
+  if (!validateFinancialAmount(amount, { min: 0.01, max: 100000000 })) {
+    return res.status(400).json({ error: 'Valid deposit amount required (between 0.01 and 100,000,000)' });
   }
   const updated = await db.contributeSavingsAsync(req.user.id, amount);
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
@@ -1313,12 +1576,14 @@ app.post('/api/scenarios', requireAuth, async (req, res) => {
 
 // 8. Demo Data Actions
 app.post('/api/demo/reset', requireAuth, async (req, res) => {
+  await bankSyncService.disconnectBankConnection(req.user.id).catch(() => {});
   await db.resetUserToDemoAsync(req.user.id);
   const data = await db.getUserFinancialSnapshotAsync(req.user.id);
   res.json({ success: true, message: 'Reset to demo dataset', data, financials: data });
 });
 
 app.post('/api/demo/clear', requireAuth, async (req, res) => {
+  await bankSyncService.disconnectBankConnection(req.user.id).catch(() => {});
   await db.clearUserDataAsync(req.user.id);
   const data = await db.getUserFinancialSnapshotAsync(req.user.id);
   res.json({ success: true, message: 'Cleared all financial records', data, financials: data });
@@ -1343,9 +1608,25 @@ function sanitizeStatementPreview(stmt) {
   };
 }
 
+async function loadUserAnalyzerDatasetAsync(userId, { autoSyncBank = true } = {}) {
+  const bankSyncMeta = autoSyncBank
+    ? await syncActiveBankIfConnectedAsync(userId)
+    : { attempted: false, synced: false, changesCount: 0, warning: null };
+  const financialData = await db.getUserFinancialSnapshotAsync(userId);
+  const bankAuditTransactions = await bankSyncService
+    .getImportedAuditTransactionsAsync(userId, financialData?.bankConnection?.id || null)
+    .catch(() => []);
+  return {
+    ...financialData,
+    bankAuditTransactions,
+    __bankSyncMeta: bankSyncMeta
+  };
+}
+
 app.get('/api/analyzer/overview', requireAuth, async (req, res) => {
   try {
-    const financialData = await db.getUserFinancialSnapshotAsync(req.user.id);
+    const financialData = await loadUserAnalyzerDatasetAsync(req.user.id);
+    const language = normalizeLanguage(req.query.language || financialData?.preferences?.preferredLanguage || db.getUserPreferredLanguage(req.user.id));
     const filters = {
       startDate: req.query.startDate || null,
       endDate: req.query.endDate || null,
@@ -1356,12 +1637,12 @@ app.get('/api/analyzer/overview', requireAuth, async (req, res) => {
 
     const analysis = analyzeUserFinances({
       financialData,
-      userProfile: req.user,
+      userProfile: { ...req.user, preferredLanguage: language },
       filters
     });
 
     const statements = await db.getAnalyzerStatementsAsync(req.user.id);
-    const insights = await generateAnalyzerInsights({ analysis, statements, mode });
+    const insights = await generateAnalyzerInsights({ analysis, statements, mode, language });
     const chatHistory = await db.getAnalyzerChatHistoryAsync(req.user.id);
 
     return res.json({
@@ -1374,6 +1655,12 @@ app.get('/api/analyzer/overview', requireAuth, async (req, res) => {
         ownerUserId: req.user.id,
         ownerEmail: req.user.email || null,
         primaryStorage: isSupabaseConfigured ? 'Supabase PostgreSQL + User Partition' : 'Backend User Partition Store',
+        bankConnected: Boolean(analysis?.connectedBank?.isConnected),
+        bankName: analysis?.connectedBank?.bankName || null,
+        bankAccountMasked: analysis?.connectedBank?.accountNumberMasked || null,
+        bankAutoSynced: Boolean(financialData.__bankSyncMeta?.synced),
+        bankSyncedChanges: Number(financialData.__bankSyncMeta?.changesCount || 0),
+        bankSyncWarning: financialData.__bankSyncMeta?.warning || null,
         disableStarterDemoData: process.env.DISABLE_STARTER_DEMO_DATA === 'true' || process.env.ENABLE_STARTER_DEMO_DATA !== 'true',
         crossUserIsolation: 'Strictly scoped by verified session (req.user.id)'
       },
@@ -1391,20 +1678,65 @@ app.get('/api/analyzer/overview', requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/analyzer/insights', requireAuth, async (req, res) => {
+// Complete Final Financial Report (.pdf) containing ALL live synced data
+app.get('/api/reports/financial-pdf', requireAuth, async (req, res) => {
   try {
-    const { startDate, endDate, month, scenario, mode = 'multi' } = req.body || {};
-    const financialData = await db.getUserFinancialSnapshotAsync(req.user.id);
+    const financialData = await loadUserAnalyzerDatasetAsync(req.user.id);
+    const language = normalizeLanguage(req.query.language || financialData?.preferences?.preferredLanguage || db.getUserPreferredLanguage(req.user.id));
+    const filters = {
+      startDate: req.query.startDate || null,
+      endDate: req.query.endDate || null,
+      month: req.query.month || 'all',
+      scenario: req.query.scenario || undefined
+    };
+
+    const userProfile = db.getUserById(req.user.id) || req.user;
     const analysis = analyzeUserFinances({
       financialData,
-      userProfile: req.user,
+      userProfile: { ...userProfile, preferredLanguage: language },
+      filters
+    });
+    const statements = await db.getAnalyzerStatementsAsync(req.user.id);
+    const insights = await generateAnalyzerInsights({ analysis, statements, mode: 'multi', language });
+
+    const pdfBuffer = generateFinancialReportPdfBuffer({
+      user: sanitizeUser(userProfile),
+      financialData,
+      snapshot: financialData,
+      analysis,
+      insights,
+      statements
+    });
+
+    const dateStamp = analysis?.meta?.currentDateStr || new Date().toISOString().slice(0, 10);
+    const fileName = `finsight-final-financial-report-${dateStamp}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Content-Length', String(pdfBuffer.length));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(pdfBuffer);
+  } catch (err) {
+    console.error('[Financial PDF Report Error]:', err);
+    return res.status(500).json({ error: 'Failed to generate Final Financial PDF Report.' });
+  }
+});
+
+app.post('/api/analyzer/insights', requireAuth, async (req, res) => {
+  try {
+    const { startDate, endDate, month, scenario, mode = 'multi', language: bodyLang } = req.body || {};
+    const financialData = await loadUserAnalyzerDatasetAsync(req.user.id);
+    const language = normalizeLanguage(bodyLang || financialData?.preferences?.preferredLanguage || db.getUserPreferredLanguage(req.user.id));
+    const analysis = analyzeUserFinances({
+      financialData,
+      userProfile: { ...req.user, preferredLanguage: language },
       filters: { startDate, endDate, month, scenario }
     });
     const statements = await db.getAnalyzerStatementsAsync(req.user.id);
     const insights = await generateAnalyzerInsights({
       analysis,
       statements,
-      mode: mode === 'single' ? 'single' : 'multi'
+      mode: mode === 'single' ? 'single' : 'multi',
+      language
     });
     return res.json({ success: true, insights, analysis });
   } catch (err) {
@@ -1415,16 +1747,17 @@ app.post('/api/analyzer/insights', requireAuth, async (req, res) => {
 
 app.post('/api/analyzer/ask', requireAuth, async (req, res) => {
   try {
-    const { question, startDate, endDate, month, scenario, mode = 'multi' } = req.body || {};
+    const { question, startDate, endDate, month, scenario, mode = 'multi', language: bodyLang } = req.body || {};
     if (!question || typeof question !== 'string' || !question.trim()) {
       return res.status(400).json({ error: 'A question is required.' });
     }
 
     const cleanMode = mode === 'single' ? 'single' : 'multi';
-    const financialData = await db.getUserFinancialSnapshotAsync(req.user.id);
+    const financialData = await loadUserAnalyzerDatasetAsync(req.user.id);
+    const language = normalizeLanguage(bodyLang || financialData?.preferences?.preferredLanguage || db.getUserPreferredLanguage(req.user.id));
     const analysis = analyzeUserFinances({
       financialData,
-      userProfile: req.user,
+      userProfile: { ...req.user, preferredLanguage: language },
       filters: { startDate, endDate, month, scenario }
     });
     const statements = await db.getAnalyzerStatementsAsync(req.user.id);
@@ -1435,19 +1768,23 @@ app.post('/api/analyzer/ask', requireAuth, async (req, res) => {
       analysis,
       statements,
       conversationHistory: existingHistory,
-      mode: cleanMode
+      mode: cleanMode,
+      language
     });
 
     db.appendAnalyzerChatMessage(req.user.id, {
       role: 'user',
       message: question.trim(),
-      mode: cleanMode
+      mode: cleanMode,
+      language
     });
     const updatedHistory = db.appendAnalyzerChatMessage(req.user.id, {
       role: 'assistant',
       message: result.answer,
       mode: result.mode,
-      citations: result.citations
+      citations: result.citations,
+      language: result.language || language,
+      reportDownload: result.reportDownload || null
     });
 
     return res.json({
@@ -1509,12 +1846,12 @@ app.post('/api/analyzer/statements/import', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'statementId is required.' });
     }
 
-    const importResult = db.importAnalyzerStatementRows(req.user.id, statementId, rows);
+    const importResult = await db.importAnalyzerStatementRowsAsync(req.user.id, statementId, rows);
     if (!importResult) {
       return res.status(404).json({ error: 'Uploaded statement not found for your account.' });
     }
 
-    const financialData = await db.getUserFinancialSnapshotAsync(req.user.id);
+    const financialData = await loadUserAnalyzerDatasetAsync(req.user.id);
     const analysis = analyzeUserFinances({
       financialData,
       userProfile: req.user,
@@ -1538,17 +1875,279 @@ app.post('/api/analyzer/statements/import', requireAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/analyzer/statements/:id', requireAuth, (req, res) => {
-  const deleted = db.deleteAnalyzerStatement(req.user.id, req.params.id);
-  if (!deleted) {
-    return res.status(404).json({ error: 'Statement not found.' });
+app.delete('/api/analyzer/statements/:id', requireAuth, async (req, res) => {
+  try {
+    const deletion = await db.deleteAnalyzerStatementAsync(req.user.id, req.params.id);
+    if (!deletion || !deletion.deleted) {
+      return res.status(404).json({ error: 'Statement not found.' });
+    }
+    const financialData = await loadUserAnalyzerDatasetAsync(req.user.id);
+    const statements = db.getAnalyzerStatements(req.user.id);
+    const analysis = analyzeUserFinances({
+      financialData,
+      userProfile: req.user
+    });
+    const lang = db.getUserPreferredLanguage(req.user.id);
+    const insights = await generateAnalyzerInsights({ analysis, statements, mode: 'multi', language: lang });
+    return res.json({
+      success: true,
+      removedLedgerCount: (deletion.removedIncomeIds?.length || 0) + (deletion.removedExpenseIds?.length || 0),
+      statements: statements.map(sanitizeStatementPreview),
+      snapshot: financialData,
+      analysis,
+      insights
+    });
+  } catch (err) {
+    console.error('[Analyzer Delete Error]:', err);
+    return res.status(500).json({ error: 'Failed to delete statement.' });
   }
-  return res.json({ success: true });
+});
+
+// ==========================================
+// 8c. SIMULATED DEMO BANK API (/api/mock-bank/*)
+// Explicitly marked as simulated sandbox bank; separate auth & consent enforcement
+// ==========================================
+
+function extractMockBankPortalToken(req) {
+  const headerToken = req.headers['x-bank-portal-token'];
+  if (headerToken && typeof headerToken === 'string') return headerToken.trim();
+  const auth = req.headers.authorization;
+  if (auth && auth.startsWith('Bearer mb_sess_')) {
+    return auth.slice(7).trim();
+  }
+  return null;
+}
+
+async function requireBankPortalAuth(req, res, next) {
+  const token = extractMockBankPortalToken(req);
+  const account = await mockBankService.authenticatePortalToken(token);
+  if (!account) {
+    return res.status(401).json({
+      error: 'Simulated Bank sign-in required.',
+      code: 'MOCK_BANK_AUTH_REQUIRED',
+      isSimulated: true
+    });
+  }
+  req.bankAccount = account;
+  next();
+}
+
+function extractBankOAuthBearerToken(req) {
+  const auth = req.headers.authorization;
+  if (auth && auth.startsWith('Bearer ')) {
+    return auth.slice(7).trim();
+  }
+  return null;
+}
+
+app.post('/api/mock-bank/auth/register', registerRateLimiter, async (req, res) => {
+  try {
+    const { holderName, email, pin, accountType, openingBalance } = req.body || {};
+    const result = await mockBankService.registerBankAccount({
+      holderName,
+      email,
+      pin,
+      accountType,
+      openingBalance,
+      ownerUserId: req.user?.id || null
+    });
+    return res.status(201).json({ success: true, ...result });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Unable to create simulated bank account.', isSimulated: true });
+  }
+});
+
+app.post('/api/mock-bank/auth/login', bankAuthRateLimiter, async (req, res) => {
+  try {
+    const { email, pin } = req.body || {};
+    const result = await mockBankService.loginBankAccount({ email, pin });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return res.status(401).json({ error: err.message || 'Invalid simulated bank credentials.', isSimulated: true });
+  }
+});
+
+app.get('/api/mock-bank/portal/me', requireBankPortalAuth, async (req, res) => {
+  const transactions = await mockBankService.getLedgerForAccountAsync(req.bankAccount.id);
+  return res.json({
+    success: true,
+    isSimulated: true,
+    bankName: mockBankService.bankName,
+    account: sanitizeBankAccount(req.bankAccount),
+    transactions
+  });
+});
+
+app.post('/api/mock-bank/portal/transactions', requireBankPortalAuth, async (req, res) => {
+  try {
+    const { title, merchantOrSender, category, direction, kind, amount, txDate } = req.body || {};
+    const result = await mockBankService.addLedgerEntry(req.bankAccount.id, {
+      title,
+      merchantOrSender,
+      category,
+      direction,
+      kind,
+      amount,
+      txDate
+    });
+    const transactions = await mockBankService.getLedgerForAccountAsync(req.bankAccount.id);
+    return res.status(201).json({ success: true, ...result, transactions, isSimulated: true });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Unable to record simulated bank transaction.', isSimulated: true });
+  }
+});
+
+app.post('/api/mock-bank/portal/generate-sample', requireBankPortalAuth, async (req, res) => {
+  try {
+    const result = await mockBankService.generateSampleActivity(req.bankAccount.id);
+    return res.status(201).json({ success: true, ...result, isSimulated: true });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Unable to generate sample activity.', isSimulated: true });
+  }
+});
+
+app.post('/api/mock-bank/oauth/authorize', requireAuth, requireBankPortalAuth, async (req, res) => {
+  try {
+    const { state, scopes, approved } = req.body || {};
+    bankSyncService.validateOAuthState(state, req.user.id);
+    const result = await mockBankService.authorizeConsent({
+      accountId: req.bankAccount.id,
+      finSightUserId: req.user.id,
+      scopes,
+      state,
+      approved: approved !== false
+    });
+    return res.json({ success: true, isSimulated: true, ...result });
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message || 'Bank consent authorization failed.', isSimulated: true });
+  }
+});
+
+app.post('/api/mock-bank/oauth/token', requireAuth, async (req, res) => {
+  try {
+    const { code, client_id, client_secret } = req.body || {};
+    const tokenRes = await mockBankService.exchangeAuthorizationCode({
+      code,
+      clientId: client_id,
+      clientSecret: client_secret,
+      finSightUserId: req.user.id
+    });
+    return res.json({
+      success: true,
+      access_token: tokenRes.accessToken,
+      token_type: tokenRes.tokenType,
+      scope: tokenRes.scope,
+      account: tokenRes.account,
+      isSimulated: true
+    });
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message || 'Token exchange failed.', code: err.code, isSimulated: true });
+  }
+});
+
+app.get('/api/mock-bank/accounts', async (req, res) => {
+  try {
+    const token = extractBankOAuthBearerToken(req);
+    const accounts = await mockBankService.fetchAccountsWithToken(token);
+    return res.json({ success: true, accounts, isSimulated: true });
+  } catch (err) {
+    return res.status(err.status || 401).json({ error: err.message, code: err.code, isSimulated: true });
+  }
+});
+
+app.get('/api/mock-bank/accounts/:id/balances', async (req, res) => {
+  try {
+    const token = extractBankOAuthBearerToken(req);
+    const balance = await mockBankService.fetchBalancesWithToken(token, req.params.id);
+    return res.json({ success: true, ...balance });
+  } catch (err) {
+    return res.status(err.status || 401).json({ error: err.message, code: err.code, isSimulated: true });
+  }
+});
+
+app.get('/api/mock-bank/accounts/:id/transactions', async (req, res) => {
+  try {
+    const token = extractBankOAuthBearerToken(req);
+    const transactions = await mockBankService.fetchTransactionsWithToken(token, req.params.id);
+    return res.json({ success: true, transactions, isSimulated: true });
+  } catch (err) {
+    return res.status(err.status || 401).json({ error: err.message, code: err.code, isSimulated: true });
+  }
+});
+
+// ==========================================
+// 8d. FINSIGHT USER BANK LINKING & RECONCILIATION API (/api/bank/*)
+// Strictly protected by FinSight requireAuth; tokens kept strictly server-side
+// ==========================================
+
+app.post('/api/bank/connect/start', requireAuth, (req, res) => {
+  try {
+    const flow = bankSyncService.startConnectFlow(req.user.id);
+    return res.json({ success: true, ...flow, isSimulated: true });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Unable to start bank connection.' });
+  }
+});
+
+app.post('/api/bank/exchange', requireAuth, async (req, res) => {
+  try {
+    const { code, state } = req.body || {};
+    if (!code || !state) {
+      return res.status(400).json({ error: 'Authorization code and state are required.' });
+    }
+    const result = await bankSyncService.exchangeAndConnect({
+      userId: req.user.id,
+      code,
+      state
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message || 'Bank authorization code exchange failed.', code: err.code });
+  }
+});
+
+app.get('/api/bank/status', requireAuth, async (req, res) => {
+  try {
+    const status = await bankSyncService.getStatusForUserAsync(req.user.id);
+    return res.json({ success: true, ...status });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Unable to load bank connection status.' });
+  }
+});
+
+app.post('/api/bank/sync', requireAuth, async (req, res) => {
+  try {
+    const result = await bankSyncService.syncBankConnection(req.user.id);
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message || 'Bank synchronization failed.', code: err.code });
+  }
+});
+
+app.post('/api/bank/disconnect', requireAuth, async (req, res) => {
+  try {
+    const result = await bankSyncService.disconnectBankConnection(req.user.id);
+    return res.json(result);
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Unable to disconnect bank account.' });
+  }
+});
+
+app.get('/api/bank/transactions', requireAuth, async (req, res) => {
+  try {
+    const items = await bankSyncService.getImportedAuditTransactionsAsync(req.user.id);
+    return res.json({ success: true, transactions: items });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Unable to fetch bank transaction audit log.' });
+  }
 });
 
 // 9. Database & Supabase Status
 app.get('/api/database/status', async (req, res) => {
-  const cloudTest = await testSupabaseCloudConnection();
+  const [cloudTest, bankSchema] = await Promise.all([
+    testSupabaseCloudConnection(),
+    mockBankService.checkBankSchemaReadyAsync().catch(() => ({ ready: false, missingTables: [] }))
+  ]);
 
   res.json({
     status: 'operational',
@@ -1557,6 +2156,7 @@ app.get('/api/database/status', async (req, res) => {
     supabaseConnected: cloudTest.connected,
     supabaseUrlSnippet: isSupabaseConfigured ? supabaseUrl.slice(0, 30) + '...' : 'Not Configured (Running in offline/local MVP mode)',
     cloudDiagnostic: cloudTest,
+    bankSchema,
     serverPersistence: 'Active',
     serverTime: new Date().toISOString()
   });

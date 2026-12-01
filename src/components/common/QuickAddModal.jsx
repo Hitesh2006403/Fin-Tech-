@@ -1,11 +1,41 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../../context/AppContext.jsx';
-import { X, TrendingUp, Receipt, AlertCircle } from 'lucide-react';
+import { X, TrendingUp, Receipt, Mic, AlertCircle } from 'lucide-react';
 import { toISODate } from '../../services/financialEngine.js';
+import { localizeCategory } from '../../i18n/helpers.js';
+import { VoiceExpensePanel } from './VoiceExpensePanel.jsx';
+
+const CATEGORY_KEYS = [
+  'Rent',
+  'Utilities',
+  'Groceries',
+  'Food',
+  'Transport',
+  'Shopping',
+  'Insurance',
+  'EMI or loan',
+  'Medical',
+  'Subscriptions',
+  'Education',
+  'Other'
+];
 
 export function QuickAddModal() {
-  const { quickAddModalOpen, setQuickAddModalOpen, addIncome, addExpense } = useApp();
-  const [tab, setTab] = useState('income'); // 'income' | 'expense'
+  const { t } = useTranslation();
+  const {
+    user,
+    language,
+    currentDateStr,
+    quickAddModalOpen,
+    setQuickAddModalOpen,
+    quickAddInitialTab,
+    addIncome,
+    addExpense,
+    showToast
+  } = useApp();
+
+  const [tab, setTab] = useState('income'); // 'income' | 'expense' | 'voice'
   const [formError, setFormError] = useState('');
 
   // Income fields
@@ -26,6 +56,13 @@ export function QuickAddModal() {
   const [expenseLateFee, setExpenseLateFee] = useState('');
   const [expenseGrace, setExpenseGrace] = useState('0');
 
+  useEffect(() => {
+    if (quickAddModalOpen) {
+      setTab(quickAddInitialTab || 'income');
+      setFormError('');
+    }
+  }, [quickAddModalOpen, quickAddInitialTab]);
+
   if (!quickAddModalOpen) return null;
 
   const handleIncomeSubmit = (e) => {
@@ -33,11 +70,11 @@ export function QuickAddModal() {
     setFormError('');
     const amt = Number(incomeAmount);
     if (!incomeTitle.trim()) {
-      setFormError('Please enter a title for this income stream.');
+      setFormError(t('errors.validation'));
       return;
     }
     if (!Number.isFinite(amt) || amt <= 0) {
-      setFormError('Please enter a positive income amount greater than ₹0.');
+      setFormError(t('errors.validation'));
       return;
     }
 
@@ -51,7 +88,6 @@ export function QuickAddModal() {
       notes: incomeNotes.trim()
     });
 
-    // Reset & close
     setIncomeTitle('');
     setIncomeAmount('');
     setIncomeSource('');
@@ -65,11 +101,11 @@ export function QuickAddModal() {
     setFormError('');
     const amt = Number(expenseAmount);
     if (!expenseTitle.trim()) {
-      setFormError('Please enter a bill or expense title.');
+      setFormError(t('errors.validation'));
       return;
     }
     if (!Number.isFinite(amt) || amt <= 0) {
-      setFormError('Please enter a positive bill amount greater than ₹0.');
+      setFormError(t('errors.validation'));
       return;
     }
 
@@ -86,7 +122,6 @@ export function QuickAddModal() {
       status: expenseIsPaid ? 'paid' : 'unpaid'
     });
 
-    // Reset & close
     setExpenseTitle('');
     setExpenseAmount('');
     setExpenseLateFee('');
@@ -95,56 +130,60 @@ export function QuickAddModal() {
     setQuickAddModalOpen(false);
   };
 
+  const handleVoiceExpenseSave = (expensePayload) => {
+    const confirmMsg = t('voice.confirmSuccess', { title: expensePayload.title, amount: `₹${expensePayload.amount}` });
+    addExpense(expensePayload, { successMessage: confirmMsg });
+    setQuickAddModalOpen(false);
+  };
+
+  const tabButtonStyle = (isActive) => ({
+    border: 'none',
+    background: isActive ? '#059669' : 'transparent',
+    color: isActive ? '#FFFFFF' : '#64748B',
+    fontWeight: isActive ? 700 : 600,
+    fontSize: 12.5,
+    padding: '7px 12px',
+    borderRadius: 8,
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    boxShadow: isActive ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none',
+    transition: 'all 0.15s ease'
+  });
+
   return (
     <div className="modal-backdrop" onClick={() => setQuickAddModalOpen(false)}>
-      <div className="modal-content-card" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-content-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: tab === 'voice' ? 620 : 540 }}>
         {/* Modal Header */}
         <div className="modal-header-bar">
-          <div className="modal-tab-group" style={{ display: 'flex', gap: 6, background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
+          <div className="modal-tab-group" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
             <button
               type="button"
-              style={{
-                border: 'none',
-                background: tab === 'income' ? '#059669' : 'transparent',
-                color: tab === 'income' ? '#FFFFFF' : '#64748B',
-                fontWeight: tab === 'income' ? 700 : 600,
-                fontSize: 12.5,
-                padding: '7px 14px',
-                borderRadius: 8,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                boxShadow: tab === 'income' ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none',
-                transition: 'all 0.15s ease'
-              }}
+              style={tabButtonStyle(tab === 'income')}
               onClick={() => setTab('income')}
             >
               <TrendingUp size={14} />
-              <span>Income</span>
+              <span>{t('nav.income')}</span>
             </button>
 
             <button
               type="button"
-              style={{
-                border: 'none',
-                background: tab === 'expense' ? '#059669' : 'transparent',
-                color: tab === 'expense' ? '#FFFFFF' : '#64748B',
-                fontWeight: tab === 'expense' ? 700 : 600,
-                fontSize: 12.5,
-                padding: '7px 14px',
-                borderRadius: 8,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                boxShadow: tab === 'expense' ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none',
-                transition: 'all 0.15s ease'
-              }}
+              style={tabButtonStyle(tab === 'expense')}
               onClick={() => setTab('expense')}
             >
               <Receipt size={14} />
-              <span>Bill / Expense</span>
+              <span>{t('nav.bills')}</span>
+            </button>
+
+            <button
+              type="button"
+              style={tabButtonStyle(tab === 'voice')}
+              onClick={() => setTab('voice')}
+              data-testid="quickadd-voice-tab"
+            >
+              <Mic size={14} />
+              <span>{t('nav.voiceExpense')}</span>
             </button>
           </div>
 
@@ -152,7 +191,7 @@ export function QuickAddModal() {
             type="button"
             style={{ background: '#E9EEF3', border: '1px solid #DCE4EB', color: '#64748B', cursor: 'pointer', padding: 8, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '3px 3px 7px rgba(163, 177, 198, 0.28), -3px -3px 7px rgba(255, 255, 255, 0.85)' }}
             onClick={() => setQuickAddModalOpen(false)}
-            aria-label="Close modal"
+            aria-label={t('common.close')}
           >
             <X size={20} />
           </button>
@@ -166,14 +205,23 @@ export function QuickAddModal() {
               <span>{formError}</span>
             </div>
           )}
-          {tab === 'income' ? (
+
+          {tab === 'voice' ? (
+            <VoiceExpensePanel
+              userId={user?.id}
+              defaultLanguage={language}
+              currentDateStr={currentDateStr}
+              onSaveConfirmed={handleVoiceExpenseSave}
+              onCancel={() => setQuickAddModalOpen(false)}
+            />
+          ) : tab === 'income' ? (
             <form onSubmit={handleIncomeSubmit}>
               <div className="form-group-item">
-                <label className="form-label-title">Income Description / Milestone Title *</label>
+                <label className="form-label-title">{t('common.title')} *</label>
                 <input
                   type="text"
                   className="form-input-control"
-                  placeholder="e.g. Website Redesign Milestone 1"
+                  placeholder={t('income.titlePlaceholder')}
                   value={incomeTitle}
                   onChange={(e) => setIncomeTitle(e.target.value)}
                   required
@@ -182,12 +230,12 @@ export function QuickAddModal() {
 
               <div className="form-grid-2">
                 <div className="form-group-item">
-                  <label className="form-label-title">Amount (₹ INR) *</label>
+                  <label className="form-label-title">{t('common.amount')} (₹) *</label>
                   <input
                     type="number"
                     min="1"
                     className="form-input-control"
-                    placeholder="Enter amount in ₹"
+                    placeholder="5000"
                     value={incomeAmount}
                     onChange={(e) => setIncomeAmount(e.target.value)}
                     required
@@ -195,11 +243,11 @@ export function QuickAddModal() {
                 </div>
 
                 <div className="form-group-item">
-                  <label className="form-label-title">Client / Source</label>
+                  <label className="form-label-title">{t('income.sourceLabel')}</label>
                   <input
                     type="text"
                     className="form-input-control"
-                    placeholder="e.g. Acme Corp"
+                    placeholder={t('income.sourcePlaceholder')}
                     value={incomeSource}
                     onChange={(e) => setIncomeSource(e.target.value)}
                   />
@@ -208,7 +256,7 @@ export function QuickAddModal() {
 
               <div className="form-grid-2">
                 <div className="form-group-item">
-                  <label className="form-label-title">Expected Payment Date *</label>
+                  <label className="form-label-title">{t('income.expectedDate')} *</label>
                   <input
                     type="date"
                     className="form-input-control"
@@ -219,25 +267,25 @@ export function QuickAddModal() {
                 </div>
 
                 <div className="form-group-item">
-                  <label className="form-label-title">Income Reliability Status *</label>
+                  <label className="form-label-title">{t('common.status')} *</label>
                   <select
                     className="form-input-control"
                     value={incomeStatus}
                     onChange={(e) => setIncomeStatus(e.target.value)}
                   >
-                    <option value="confirmed">Confirmed (Signed Contract / Invoice)</option>
-                    <option value="uncertain">Uncertain (Pitch / Proposal / Pipeline)</option>
-                    <option value="received">Received (Already in Bank Account)</option>
+                    <option value="confirmed">{t('statuses.confirmed')}</option>
+                    <option value="uncertain">{t('statuses.uncertain')}</option>
+                    <option value="received">{t('statuses.received')}</option>
                   </select>
                 </div>
               </div>
 
               <div className="form-group-item">
-                <label className="form-label-title">Notes / Terms</label>
+                <label className="form-label-title">{t('common.notes')}</label>
                 <input
                   type="text"
                   className="form-input-control"
-                  placeholder="e.g. Net-15 terms after approval"
+                  placeholder={t('common.notes')}
                   value={incomeNotes}
                   onChange={(e) => setIncomeNotes(e.target.value)}
                 />
@@ -249,21 +297,21 @@ export function QuickAddModal() {
                   className="btn-secondary"
                   onClick={() => setQuickAddModalOpen(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button type="submit" className="btn-primary">
-                  Save Income
+                  {t('income.addIncome')}
                 </button>
               </div>
             </form>
           ) : (
             <form onSubmit={handleExpenseSubmit}>
               <div className="form-group-item">
-                <label className="form-label-title">Bill / Obligation Name *</label>
+                <label className="form-label-title">{t('common.title')} *</label>
                 <input
                   type="text"
                   className="form-input-control"
-                  placeholder="e.g. Studio Workspace Rent"
+                  placeholder={t('common.description')}
                   value={expenseTitle}
                   onChange={(e) => setExpenseTitle(e.target.value)}
                   required
@@ -272,12 +320,12 @@ export function QuickAddModal() {
 
               <div className="form-grid-2">
                 <div className="form-group-item">
-                  <label className="form-label-title">Amount (₹ INR) *</label>
+                  <label className="form-label-title">{t('common.amount')} (₹) *</label>
                   <input
                     type="number"
                     min="1"
                     className="form-input-control"
-                    placeholder="e.g. 22000"
+                    placeholder="500"
                     value={expenseAmount}
                     onChange={(e) => setExpenseAmount(e.target.value)}
                     required
@@ -285,29 +333,22 @@ export function QuickAddModal() {
                 </div>
 
                 <div className="form-group-item">
-                  <label className="form-label-title">Category *</label>
+                  <label className="form-label-title">{t('common.category')} *</label>
                   <select
                     className="form-input-control"
                     value={expenseCategory}
                     onChange={(e) => setExpenseCategory(e.target.value)}
                   >
-                    <option value="Rent">Rent</option>
-                    <option value="Utilities">Utilities</option>
-                    <option value="Groceries">Groceries</option>
-                    <option value="Transport">Transport</option>
-                    <option value="Insurance">Insurance</option>
-                    <option value="EMI or loan">EMI or loan</option>
-                    <option value="Medical">Medical</option>
-                    <option value="Subscriptions">Subscriptions</option>
-                    <option value="Education">Education</option>
-                    <option value="Other">Other</option>
+                    {CATEGORY_KEYS.map(cat => (
+                      <option key={cat} value={cat}>{localizeCategory(t, cat)}</option>
+                    ))}
                   </select>
                 </div>
               </div>
 
               <div className="form-grid-2">
                 <div className="form-group-item">
-                  <label className="form-label-title">Due Date *</label>
+                  <label className="form-label-title">{t('expenses.dueDate')} *</label>
                   <input
                     type="date"
                     className="form-input-control"
@@ -318,7 +359,7 @@ export function QuickAddModal() {
                 </div>
 
                 <div className="form-group-item">
-                  <label className="form-label-title">Obligation Type</label>
+                  <label className="form-label-title">{t('common.priority')}</label>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
                       <input
@@ -326,7 +367,7 @@ export function QuickAddModal() {
                         checked={expenseEssential}
                         onChange={(e) => setExpenseEssential(e.target.checked)}
                       />
-                      <span>Essential Living Expense</span>
+                      <span>{t('expenses.essentialBill')}</span>
                     </label>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
                       <input
@@ -334,7 +375,7 @@ export function QuickAddModal() {
                         checked={expenseIsPaid}
                         onChange={(e) => setExpenseIsPaid(e.target.checked)}
                       />
-                      <span>Already Paid / Cash Expense (Immediate deduction)</span>
+                      <span>{t('statuses.paid')}</span>
                     </label>
                   </div>
                 </div>
@@ -342,24 +383,24 @@ export function QuickAddModal() {
 
               <div className="form-grid-2">
                 <div className="form-group-item">
-                  <label className="form-label-title">Late Fee Penalty (₹)</label>
+                  <label className="form-label-title">{t('expenses.lateFee')}</label>
                   <input
                     type="number"
                     min="0"
                     className="form-input-control"
-                    placeholder="e.g. 500"
+                    placeholder="0"
                     value={expenseLateFee}
                     onChange={(e) => setExpenseLateFee(e.target.value)}
                   />
                 </div>
 
                 <div className="form-group-item">
-                  <label className="form-label-title">Grace Period (Days)</label>
+                  <label className="form-label-title">{t('expenses.gracePeriod')}</label>
                   <input
                     type="number"
                     min="0"
                     className="form-input-control"
-                    placeholder="e.g. 3"
+                    placeholder="0"
                     value={expenseGrace}
                     onChange={(e) => setExpenseGrace(e.target.value)}
                   />
@@ -372,10 +413,10 @@ export function QuickAddModal() {
                   className="btn-secondary"
                   onClick={() => setQuickAddModalOpen(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button type="submit" className="btn-primary">
-                  Save Bill
+                  {t('common.save')}
                 </button>
               </div>
             </form>

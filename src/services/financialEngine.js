@@ -33,3 +33,5 @@ export {
   generateDeterministicInsights,
   answerFinancialQuestion
 } from '../../backend/services/analyzerRagService.js';
+export { parseVoiceExpenseInput } from '../../backend/services/voiceExpenseService.js';
+export { normalizeLanguage, SUPPORTED_LANGUAGES } from '../../backend/services/i18nService.js';

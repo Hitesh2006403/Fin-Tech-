@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Lock,
   Eye,
@@ -13,10 +14,12 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { Background3D } from '../components/common/Background3D.jsx';
+import { LanguageSwitcher } from '../components/common/LanguageSwitcher.jsx';
 import { supabase, isSupabaseConfigured } from '../services/supabaseClient.js';
 import { authService } from '../services/authService.js';
 
 export function UpdatePasswordPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -257,27 +260,30 @@ export function UpdatePasswordPage() {
       }}>
 
         {/* Brand Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-          <div style={{
-            width: 42,
-            height: 42,
-            borderRadius: 12,
-            background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '4px 4px 10px rgba(5, 150, 105, 0.25), -2px -2px 6px rgba(255, 255, 255, 0.8)'
-          }}>
-            <KeyRound size={22} color="#FFFFFF" />
-          </div>
-          <div>
-            <div style={{ fontSize: 19, fontWeight: 800, color: '#172033', letterSpacing: -0.3 }}>
-              FinSight
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 24, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{
+              width: 42,
+              height: 42,
+              borderRadius: 12,
+              background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '4px 4px 10px rgba(5, 150, 105, 0.25), -2px -2px 6px rgba(255, 255, 255, 0.8)'
+            }}>
+              <KeyRound size={22} color="#FFFFFF" />
             </div>
-            <div style={{ fontSize: 11.5, color: '#64748B', fontWeight: 500 }}>
-              Secure Password Recovery
+            <div>
+              <div style={{ fontSize: 19, fontWeight: 800, color: '#172033', letterSpacing: -0.3 }}>
+                FinSight
+              </div>
+              <div style={{ fontSize: 11.5, color: '#64748B', fontWeight: 500 }}>
+                {t('updatePassword.title')}
+              </div>
             </div>
           </div>
+          <LanguageSwitcher showIcon={false} />
         </div>
 
         {/* STATE 1: Verifying Recovery Link */}
@@ -293,10 +299,10 @@ export function UpdatePasswordPage() {
               animation: 'spin 0.8s linear infinite'
             }} />
             <h2 style={{ fontSize: 17, fontWeight: 700, color: '#172033', margin: '0 0 6px 0' }}>
-              Verifying Recovery Link
+              {t('updatePassword.verifyingToken')}
             </h2>
             <p style={{ fontSize: 13, color: '#64748B', margin: 0, lineHeight: 1.5 }}>
-              Cryptographically validating your authentication token...
+              {t('updatePassword.subtitle')}
             </p>
           </div>
         )}
@@ -305,13 +311,13 @@ export function UpdatePasswordPage() {
         {status === 'ready' && (
           <div>
             <h1 style={{ fontSize: 24, fontWeight: 800, color: '#172033', margin: '0 0 6px 0', letterSpacing: -0.4 }}>
-              Set New Password
+              {t('updatePassword.title')}
             </h1>
             <p style={{ fontSize: 13.5, color: '#64748B', margin: '0 0 22px 0', lineHeight: 1.5 }}>
               {recoveryEmail ? (
-                <>Updating password for <strong style={{ color: '#059669' }}>{recoveryEmail}</strong>.</>
+                <><strong style={{ color: '#059669' }}>{recoveryEmail}</strong> — {t('updatePassword.subtitle')}</>
               ) : (
-                'Choose a secure new password for your FinSight account.'
+                t('updatePassword.subtitle')
               )}
             </p>
 
@@ -338,7 +344,7 @@ export function UpdatePasswordPage() {
               {/* New Password Field */}
               <div>
                 <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#172033', marginBottom: 6 }}>
-                  New Password
+                  {t('updatePassword.newPassword')}
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Lock size={16} color="#64748B" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
@@ -346,7 +352,7 @@ export function UpdatePasswordPage() {
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 8 characters"
+                    placeholder={t('auth.minPasswordLen')}
                     required
                     style={{
                       width: '100%',
@@ -402,7 +408,7 @@ export function UpdatePasswordPage() {
               {/* Confirm Password Field */}
               <div>
                 <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#172033', marginBottom: 6 }}>
-                  Confirm New Password
+                  {t('updatePassword.confirmNewPassword')}
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Lock size={16} color="#64748B" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
@@ -410,7 +416,7 @@ export function UpdatePasswordPage() {
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repeat new password"
+                    placeholder={t('updatePassword.confirmNewPassword')}
                     required
                     style={{
                       width: '100%',
@@ -450,13 +456,13 @@ export function UpdatePasswordPage() {
 
                 {passwordMismatch && (
                   <div style={{ fontSize: 11.5, color: '#EF4444', marginTop: 4 }}>
-                    Passwords do not match
+                    {t('auth.passwordMismatch')}
                   </div>
                 )}
                 {passwordsMatch && (
                   <div style={{ fontSize: 11.5, color: '#10B981', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
                     <ShieldCheck size={13} />
-                    Passwords match
+                    ✓
                   </div>
                 )}
               </div>
@@ -487,12 +493,12 @@ export function UpdatePasswordPage() {
                 {submitting ? (
                   <>
                     <Loader2 size={16} style={{ animation: 'spin 0.8s linear infinite' }} />
-                    <span>Updating Password...</span>
+                    <span>{t('updatePassword.updating')}</span>
                   </>
                 ) : (
                   <>
                     <ShieldCheck size={17} />
-                    <span>Update Password</span>
+                    <span>{t('updatePassword.updateBtn')}</span>
                     <ArrowRight size={16} />
                   </>
                 )}
@@ -521,10 +527,10 @@ export function UpdatePasswordPage() {
             </div>
 
             <h2 style={{ fontSize: 22, fontWeight: 800, color: '#172033', margin: '0 0 8px 0' }}>
-              Password Updated Successfully!
+              {t('updatePassword.successTitle')}
             </h2>
             <p style={{ fontSize: 13.5, color: '#64748B', margin: '0 0 24px 0', lineHeight: 1.55 }}>
-              Your account password has been changed. You can now securely sign in to FinSight with your new credentials.
+              {t('updatePassword.successMsg')}
             </p>
 
             <button
@@ -547,7 +553,7 @@ export function UpdatePasswordPage() {
                 boxShadow: '0 4px 18px rgba(37, 99, 235, 0.35)'
               }}
             >
-              <span>Proceed to Sign In</span>
+              <span>{t('updatePassword.backToLogin')}</span>
               <ArrowRight size={16} />
             </button>
           </div>
@@ -573,10 +579,10 @@ export function UpdatePasswordPage() {
             </div>
 
             <h2 style={{ fontSize: 20, fontWeight: 800, color: '#172033', margin: '0 0 8px 0' }}>
-              Recovery Link Expired or Invalid
+              {t('updatePassword.invalidOrExpired')}
             </h2>
             <p style={{ fontSize: 13, color: '#64748B', margin: '0 0 24px 0', lineHeight: 1.55 }}>
-              {errorMessage || 'This password recovery link has either expired, already been used, or contains an invalid security token. Please request a new recovery email.'}
+              {errorMessage || t('updatePassword.invalidOrExpired')}
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -600,7 +606,7 @@ export function UpdatePasswordPage() {
                   boxShadow: '0 4px 18px rgba(37, 99, 235, 0.35)'
                 }}
               >
-                <span>Request New Recovery Link</span>
+                <span>{t('updatePassword.requestNewLink')}</span>
                 <ArrowRight size={15} />
               </button>
 
@@ -617,7 +623,7 @@ export function UpdatePasswordPage() {
                   padding: 8
                 }}
               >
-                Back to Sign In
+                {t('updatePassword.backToLogin')}
               </button>
             </div>
           </div>
@@ -649,7 +655,7 @@ export function UpdatePasswordPage() {
             }}
           >
             <ArrowLeft size={14} />
-            <span>Back to Sign In</span>
+            <span>{t('updatePassword.backToLogin')}</span>
           </button>
 
           <span style={{ fontSize: 11.5, color: '#64748B' }}>

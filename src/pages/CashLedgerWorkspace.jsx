@@ -1,5 +1,6 @@
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext.jsx';
 import { WorkspaceTabs } from '../components/common/WorkspaceTabs.jsx';
 import { IncomeManagement } from './IncomeManagement.jsx';
@@ -17,6 +18,7 @@ const TAB_ALIASES = {
 };
 
 export function CashLedgerWorkspace() {
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { incomes, expenses, billRanking } = useApp();
 
@@ -29,9 +31,9 @@ export function CashLedgerWorkspace() {
   const rankedCount = Array.isArray(billRanking?.rankedBills) ? billRanking.rankedBills.length : unpaidCount;
 
   const tabs = [
-    { id: 'income', label: 'Income', icon: TrendingUp, count: safeIncomes.length },
-    { id: 'bills', label: 'Expenses & Bills', icon: Receipt, count: unpaidCount },
-    { id: 'prioritization', label: 'Bill Prioritization', icon: ArrowDownUp, count: rankedCount }
+    { id: 'income', label: t('nav.income'), icon: TrendingUp, count: safeIncomes.length },
+    { id: 'bills', label: t('nav.bills'), icon: Receipt, count: unpaidCount },
+    { id: 'prioritization', label: t('nav.prioritization'), icon: ArrowDownUp, count: rankedCount }
   ];
 
   const handleTabChange = (nextTab) => {
@@ -42,9 +44,9 @@ export function CashLedgerWorkspace() {
     <div className="page-container">
       <div className="workspace-header-compact">
         <div>
-          <h1 className="page-title">Cash &amp; Ledger</h1>
+          <h1 className="page-title">{t('nav.ledger')}</h1>
           <p className="page-subtitle">
-            Manage irregular income streams, recurring bills, and priority obligations in one unified workspace.
+            {t('income.subtitle')}
           </p>
         </div>
       </div>
@@ -53,7 +55,7 @@ export function CashLedgerWorkspace() {
         tabs={tabs}
         activeTab={activeTab}
         onChange={handleTabChange}
-        ariaLabel="Cash and Ledger sections"
+        ariaLabel={t('nav.ledger')}
       />
 
       <div

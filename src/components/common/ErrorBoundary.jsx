@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShieldAlert, RefreshCw, LogIn, LayoutDashboard, ChevronDown, ChevronUp } from 'lucide-react';
+import i18n from '../../i18n/index.js';
 
 /**
  * Production-Grade React Error Boundary for FinSight Treasury
@@ -123,7 +124,7 @@ export class ErrorBoundary extends React.Component {
               letterSpacing: -0.4,
               color: '#F8FAFC'
             }}>
-              FinSight Interface Recovery
+              {i18n.t('common.appName')}
             </h1>
 
             <p style={{
@@ -132,7 +133,7 @@ export class ErrorBoundary extends React.Component {
               color: '#94A3B8',
               margin: '0 0 24px 0'
             }}>
-              An unexpected render issue occurred, but your financial data is safe. You can reload the page or return to your dashboard.
+              {i18n.t('errors.generic')}
             </p>
 
             {/* Action Buttons */}
@@ -159,7 +160,7 @@ export class ErrorBoundary extends React.Component {
                 }}
               >
                 <RefreshCw size={16} />
-                <span>Reload Application</span>
+                <span>{i18n.t('common.retryConnection')}</span>
               </button>
 
               <button
@@ -183,7 +184,7 @@ export class ErrorBoundary extends React.Component {
                 }}
               >
                 <LayoutDashboard size={15} color="#38BDF8" />
-                <span>Return to User Dashboard</span>
+                <span>{i18n.t('notFound.goDashboard')}</span>
               </button>
 
               <button
@@ -207,7 +208,7 @@ export class ErrorBoundary extends React.Component {
                 }}
               >
                 <LogIn size={14} />
-                <span>Reset Session &amp; Return to Login</span>
+                <span>{i18n.t('common.returnToLogin')}</span>
               </button>
             </div>
 

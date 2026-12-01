@@ -58,6 +58,11 @@ export function analyzeUserFinances({
   filters = {}
 }) {
   const timezone = normalizeTimezone(userProfile?.timezone || financialData?.preferences?.timezone || DEFAULT_TIMEZONE);
+  const language = String(userProfile?.preferredLanguage || financialData?.preferences?.preferredLanguage || 'en')
+    .toLowerCase()
+    .startsWith('kn')
+    ? 'kn'
+    : 'en';
   const currentDateStr = getTodayInTimezone(timezone);
   const preferences = financialData?.preferences || {};
   const leanSavingsRaw = financialData?.leanSavings || financialData?.savingsGoals || {};
@@ -72,6 +77,10 @@ export function analyzeUserFinances({
   const rawIncomes = Array.isArray(financialData?.incomes) ? financialData.incomes : [];
   const rawExpenses = Array.isArray(financialData?.expenses) ? financialData.expenses : [];
   const rawTransactions = Array.isArray(financialData?.transactions) ? financialData.transactions : [];
+  const bankConnection = financialData?.bankConnection || null;
+  const rawBankAudit = Array.isArray(financialData?.bankAuditTransactions) ? financialData.bankAuditTransactions : [];
+  const isBankConnected = bankConnection?.status === 'connected';
+  const bankBalanceOffset = isBankConnected ? Number(bankConnection?.openingReconciliationBalance || 0) : 0;
 
   const dataQuality = {
     missingDatesCount: 0,
@@ -229,10 +238,14 @@ export function analyzeUserFinances({
   const filteredIncomes = normalizedIncomes.filter(i => isWithinDateRange(i.effectiveDate, startDate, endDate, monthFilter));
   const filteredExpenses = normalizedExpenses.filter(e => isWithinDateRange(e.effectiveDate, startDate, endDate, monthFilter));
   const filteredRefunds = refunds.filter(r => isWithinDateRange(r.date, startDate, endDate, monthFilter));
+  const filteredBankAudit = rawBankAudit.filter(tx => {
+    const d = normalizeISODate(tx?.txDate, timezone);
+    return isWithinDateRange(d, startDate, endDate, monthFilter);
+  });
 
-  // Unfiltered live liquidity metrics (authoritative FinSight engine)
+  // Unfiltered live liquidity metrics (authoritative FinSight engine including connected bank opening reconciliation)
   const balanceDetails = calculateCurrentBalance(
-    preferences.startingBalance ?? 0,
+    Number(preferences.startingBalance ?? 0) + bankBalanceOffset,
     normalizedIncomes,
     normalizedExpenses,
     leanSavingsRaw.currentDesignatedReserve ?? 0
@@ -359,6 +372,34 @@ export function analyzeUserFinances({
         basis: categoryBasis
       }
     : null;
+
+  const currentMonthKey = currentDateStr.slice(0, 7);
+  const currentMonthCategoryMap = new Map();
+  for (const exp of normalizedExpenses) {
+    if (!exp.effectiveDate || !exp.effectiveDate.startsWith(currentMonthKey)) continue;
+    const key = exp.category || 'Uncategorized';
+    if (!currentMonthCategoryMap.has(key)) {
+      currentMonthCategoryMap.set(key, {
+        category: key,
+        paidAmount: 0,
+        unpaidAmount: 0,
+        totalAmount: 0,
+        count: 0,
+        paidCount: 0
+      });
+    }
+    const bucket = currentMonthCategoryMap.get(key);
+    bucket.count += 1;
+    bucket.totalAmount = round2(bucket.totalAmount + exp.amount);
+    if (exp.status === 'paid') {
+      bucket.paidAmount = round2(bucket.paidAmount + exp.amount);
+      bucket.paidCount += 1;
+    } else {
+      bucket.unpaidAmount = round2(bucket.unpaidAmount + exp.amount);
+    }
+  }
+  const currentMonthCategoryBreakdown = Array.from(currentMonthCategoryMap.values())
+    .sort((a, b) => b.paidAmount - a.paidAmount || b.totalAmount - a.totalAmount);
 
   // Essential vs Discretionary breakdown
   const essentialActual = round2(paidExpenses.filter(e => e.isEssential).reduce((s, e) => s + e.amount, 0));
@@ -602,7 +643,12 @@ export function analyzeUserFinances({
     ? round1((balanceDetails.availableCash / Number(preferences.safetyBuffer)) * 100)
     : null;
 
-  const hasEnoughHealthData = filteredIncomes.length > 0 || filteredExpenses.length > 0 || balanceDetails.availableCash > 0;
+  const hasEnoughHealthData =
+    filteredIncomes.length > 0 ||
+    filteredExpenses.length > 0 ||
+    balanceDetails.availableCash > 0 ||
+    isBankConnected ||
+    filteredBankAudit.length > 0;
 
   let healthScore = null;
   if (hasEnoughHealthData) {
@@ -676,10 +722,37 @@ export function analyzeUserFinances({
     }
   };
 
+  const bankImportedIncomeEntries = filteredBankAudit.filter(tx => tx.classification === 'income');
+  const bankImportedExpenseEntries = filteredBankAudit.filter(tx => tx.classification === 'expense');
+  const bankReconciledEntries = filteredBankAudit.filter(tx => tx.classification === 'reconciled_bill');
+  const bankExcludedNonIncomeEntries = filteredBankAudit.filter(tx => tx.classification === 'transfer_or_refund');
+
+  const connectedBank = {
+    isConnected: isBankConnected,
+    bankName: bankConnection?.bankName || null,
+    accountHolderName: bankConnection?.accountHolderName || null,
+    accountNumberMasked: bankConnection?.accountNumberMasked || null,
+    accountType: bankConnection?.accountType || null,
+    reportedBalance: round2(bankConnection?.reportedBalance || 0),
+    openingReconciliationBalance: round2(bankBalanceOffset),
+    lastSyncedAt: bankConnection?.lastSyncedAt || null,
+    syncedTransactionsCount: filteredBankAudit.length,
+    importedIncomeCount: bankImportedIncomeEntries.length,
+    importedExpenseCount: bankImportedExpenseEntries.length,
+    reconciledBillsCount: bankReconciledEntries.length,
+    excludedNonIncomeCount: bankExcludedNonIncomeEntries.length,
+    excludedNonIncomeTotal: round2(bankExcludedNonIncomeEntries.reduce((s, tx) => s + Number(tx.amount || 0), 0)),
+    bankInflowTotal: round2(filteredBankAudit.filter(tx => tx.direction === 'credit').reduce((s, tx) => s + Number(tx.amount || 0), 0)),
+    bankOutflowTotal: round2(filteredBankAudit.filter(tx => tx.direction === 'debit').reduce((s, tx) => s + Number(tx.amount || 0), 0)),
+    recentTransactions: filteredBankAudit.slice(0, 15)
+  };
+
   return {
     meta: {
       timezone,
+      language,
       currentDateStr,
+      currentMonthKey,
       currency: 'INR',
       filters: {
         startDate,
@@ -695,11 +768,13 @@ export function analyzeUserFinances({
         paidExpenses: paidExpenses.length,
         unpaidExpenses: unpaidExpenses.length,
         overdueExpenses: overdueExpenses.length,
-        refunds: filteredRefunds.length
+        refunds: filteredRefunds.length,
+        bankAuditTransactions: filteredBankAudit.length
       },
-      hasRecords: filteredIncomes.length > 0 || filteredExpenses.length > 0,
+      hasRecords: filteredIncomes.length > 0 || filteredExpenses.length > 0 || isBankConnected || filteredBankAudit.length > 0,
       dataQuality
     },
+    connectedBank,
     overview: {
       // Actual verified cash flows
       totalIncomeActual,
@@ -722,6 +797,7 @@ export function analyzeUserFinances({
       totalCommittedExpenses,
       // Live authoritative FinSight liquidity metrics
       startingBalance: Number(preferences.startingBalance ?? 0),
+      bankBalanceOffset: round2(bankBalanceOffset),
       availableCash: balanceDetails.availableCash,
       designatedSavings: balanceDetails.designatedSavings,
       safetyBuffer: Number(preferences.safetyBuffer ?? 25000),
@@ -731,6 +807,7 @@ export function analyzeUserFinances({
     spendingIntelligence: {
       categoryBasis,
       categoryBreakdown,
+      currentMonthCategoryBreakdown,
       monthlyTrends,
       essentialVsDiscretionary,
       spendingChanges,

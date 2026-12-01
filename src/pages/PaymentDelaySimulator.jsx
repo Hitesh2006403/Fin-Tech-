@@ -1,36 +1,51 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext.jsx';
 import { formatINR, simulatePaymentDelay, toISODate, addDays } from '../services/financialEngine.js';
-import { CashFlowChart } from '../components/charts/CashFlowChart.jsx';
+import { CashFlowChart, BufferImpactChart } from '../components/charts/CashFlowChart.jsx';
 import {
-  Sliders,
-  AlertTriangle,
   RotateCcw,
   Save,
   CheckCircle2,
-  TrendingDown,
-  ShieldAlert,
-  ArrowRight,
-  Info,
-  Calendar,
-  Sparkles,
   Zap
 } from 'lucide-react';
 
 export function PaymentDelaySimulator({ embedded = false }) {
+  const { t } = useTranslation();
   const { balanceDetails, incomes, expenses, preferences, currentDateStr } = useApp();
 
   // Find candidate confirmed / expected incomes to simulate
   const upcomingIncomes = incomes.filter(i => i.status !== 'received');
   const defaultIncomeId = upcomingIncomes[0]?.id || '';
+  const profileBuffer = Number(preferences?.safetyBuffer ?? 25000);
 
   // Simulator Controls State
   const [selectedIncomeId, setSelectedIncomeId] = useState(defaultIncomeId);
   const [delayDays, setDelayDays] = useState(10);
   const [unexpectedExpense, setUnexpectedExpense] = useState(0);
+  const [simSafetyBuffer, setSimSafetyBuffer] = useState(profileBuffer);
+  const [bufferOverridden, setBufferOverridden] = useState(false);
   const [incomeReductionPct, setIncomeReductionPct] = useState(0);
   const [savedScenarios, setSavedScenarios] = useState([]);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState('');
+
+  useEffect(() => {
+    if (upcomingIncomes.length === 0) {
+      if (selectedIncomeId) setSelectedIncomeId('');
+      return;
+    }
+    if (!upcomingIncomes.some(i => i.id === selectedIncomeId)) {
+      setSelectedIncomeId(upcomingIncomes[0].id);
+    }
+  }, [upcomingIncomes, selectedIncomeId]);
+
+  useEffect(() => {
+    if (!bufferOverridden) {
+      setSimSafetyBuffer(profileBuffer);
+    }
+  }, [profileBuffer, bufferOverridden]);
+
+  const effectiveBuffer = Math.max(0, Number(simSafetyBuffer || 0));
 
   // Selected income object
   const targetIncome = incomes.find(i => i.id === selectedIncomeId) || upcomingIncomes[0];
@@ -40,7 +55,7 @@ export function PaymentDelaySimulator({ embedded = false }) {
     availableCash: balanceDetails.availableCash,
     incomes,
     expenses,
-    safetyBuffer: preferences.safetyBuffer,
+    safetyBuffer: effectiveBuffer,
     delayConfig: {
       incomeId: selectedIncomeId,
       delayDays: Number(delayDays),
@@ -53,11 +68,13 @@ export function PaymentDelaySimulator({ embedded = false }) {
 
   const { baseline, simulated, contributingBills, recommendations } = simResult;
 
-  // Reset simulation to 0 delay
+  // Reset simulation to 0 delay & profile buffer
   const handleReset = () => {
     setDelayDays(0);
     setUnexpectedExpense(0);
     setIncomeReductionPct(0);
+    setBufferOverridden(false);
+    setSimSafetyBuffer(profileBuffer);
   };
 
   // Save scenario (isolated in local simulator state without touching real DB)
@@ -87,11 +104,8 @@ export function PaymentDelaySimulator({ embedded = false }) {
       {embedded ? (
         <div className="workspace-subbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--accent-primary)', background: 'rgba(5, 150, 105, 0.1)', border: '1px solid rgba(5, 150, 105, 0.25)', padding: '3px 9px', borderRadius: 9999 }}>
-              Key Feature
-            </span>
             <p className="workspace-subbar-desc">
-              Stress-test your 45-day liquidity runway when client payments arrive late.
+              {t('simulator.subtitle')}
             </p>
           </div>
           <div className="page-actions-group">
@@ -101,7 +115,7 @@ export function PaymentDelaySimulator({ embedded = false }) {
               onClick={handleReset}
             >
               <RotateCcw size={15} />
-              <span>Reset Baseline</span>
+              <span>{t('common.reset')}</span>
             </button>
 
             <button
@@ -110,23 +124,16 @@ export function PaymentDelaySimulator({ embedded = false }) {
               onClick={handleSaveScenario}
             >
               <Save size={15} />
-              <span>Save Scenario</span>
+              <span>{t('common.save')}</span>
             </button>
           </div>
         </div>
       ) : (
         <div className="page-header-row">
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px', color: 'var(--accent-primary)', background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.3)', padding: '4px 10px', borderRadius: 8, boxShadow: '0 0 12px rgba(56, 189, 248, 0.15)' }}>
-                Key Feature
-              </span>
-              <span style={{ color: 'var(--border-color)' }}>•</span>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Zero-Risk Sandboxed Simulation</span>
-            </div>
-            <h1 className="page-title">Payment Delay Simulator</h1>
+            <h1 className="page-title">{t('simulator.title')}</h1>
             <p className="page-subtitle">
-              What happens if your client pays 10, 15, or 25 days late? Stress-test your liquidity runway before shocks happen.
+              {t('simulator.subtitle')}
             </p>
           </div>
 
@@ -137,7 +144,7 @@ export function PaymentDelaySimulator({ embedded = false }) {
               onClick={handleReset}
             >
               <RotateCcw size={15} />
-              <span>Reset Baseline</span>
+              <span>{t('common.reset')}</span>
             </button>
 
             <button
@@ -146,7 +153,7 @@ export function PaymentDelaySimulator({ embedded = false }) {
               onClick={handleSaveScenario}
             >
               <Save size={15} />
-              <span>Save Scenario</span>
+              <span>{t('common.save')}</span>
             </button>
           </div>
         </div>
@@ -155,7 +162,7 @@ export function PaymentDelaySimulator({ embedded = false }) {
       {saveSuccessMsg && (
         <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={16} />
-          <span style={{ fontWeight: 600 }}>{saveSuccessMsg}</span>
+          <span style={{ fontWeight: 600 }}>{t('settings.settingsSaved')}</span>
         </div>
       )}
 
@@ -164,19 +171,22 @@ export function PaymentDelaySimulator({ embedded = false }) {
         
         {/* Left Panel: Simulator Controls */}
         <div className="sim-control-panel card">
-          <h3 className="card-title-h3" style={{ marginBottom: 18 }}>Simulation Controls</h3>
+          <h3 className="card-title-h3" style={{ marginBottom: 18 }}>{t('simulator.runSimulation')}</h3>
 
           {/* 1. Target Income Selector */}
           <div className="form-group-item">
-            <label className="form-label-title">Select Scheduled Income to Stress-Test</label>
+            <label className="form-label-title">{t('simulator.selectIncomeSource')}</label>
             <select
               className="form-input-control"
               value={selectedIncomeId}
               onChange={(e) => setSelectedIncomeId(e.target.value)}
             >
+              {upcomingIncomes.length === 0 && (
+                <option value="">{t('simulator.noIncomeToSimulate')}</option>
+              )}
               {upcomingIncomes.map(inc => (
                 <option key={inc.id} value={inc.id}>
-                  {inc.title} (+{formatINR(inc.amount)}) — Due {inc.expectedDate}
+                  {inc.title} (+{formatINR(inc.amount)}) — {inc.expectedDate}
                 </option>
               ))}
             </select>
@@ -186,10 +196,10 @@ export function PaymentDelaySimulator({ embedded = false }) {
           <div className="sim-slider-container">
             <div className="sim-slider-header" style={{ marginBottom: 10 }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-                Payment Delay Duration:
+                {t('simulator.selectDelayDays')}:
               </span>
               <strong style={{ fontSize: 17, color: 'var(--accent-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                {delayDays} Days
+                {t('simulator.daysOption', { days: delayDays })}
               </strong>
             </div>
 
@@ -204,10 +214,10 @@ export function PaymentDelaySimulator({ embedded = false }) {
             />
 
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>
-              <span>On Time (0d)</span>
-              <span>10 Days</span>
-              <span>20 Days</span>
-              <span>30 Days (Critical)</span>
+              <span>0{t('common.daysShort')}</span>
+              <span>10{t('common.daysShort')}</span>
+              <span>20{t('common.daysShort')}</span>
+              <span>30{t('common.daysShort')}</span>
             </div>
 
             <div style={{
@@ -224,30 +234,58 @@ export function PaymentDelaySimulator({ embedded = false }) {
               flexWrap: 'wrap',
               gap: 8
             }}>
-              <div>Original: <strong style={{ color: 'var(--text-primary)' }}>{originalDate}</strong></div>
-              <div>Simulated: <strong style={{ color: delayDays > 0 ? '#B91C1C' : '#047857' }}>{simulatedDate}</strong></div>
+              <div>{t('income.expectedDate')}: <strong style={{ color: 'var(--text-primary)' }}>{originalDate}</strong></div>
+              <div>{t('common.estimated')}: <strong style={{ color: delayDays > 0 ? '#B91C1C' : '#047857' }}>{simulatedDate}</strong></div>
             </div>
           </div>
 
           {/* 3. Unexpected Expense Input */}
           <div className="form-group-item" style={{ marginTop: 16 }}>
-            <label className="form-label-title">Simulate Immediate Emergency Expense (₹)</label>
+            <label className="form-label-title">{t('simulator.unexpectedExpenseLabel')}</label>
             <input
               type="number"
               min="0"
               step="1000"
               className="form-input-control"
-              placeholder="e.g. 5000 (Medical / Vehicle repair)"
+              placeholder="5000"
+              data-testid="sim-unexpected-expense-input"
               value={unexpectedExpense || ''}
               onChange={(e) => setUnexpectedExpense(e.target.value)}
             />
-            <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4, display: 'block' }}>Deducts immediately on Day 1 to test buffer resilience.</span>
           </div>
 
-          {/* 4. Client Payment Deduction / Withholding */}
+          {/* 4. Safety Buffer Amount Based Simulation Control */}
+          <div className="form-group-item">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8 }}>
+              <label className="form-label-title" style={{ margin: 0 }}>{t('simulator.bufferTargetLabel')}</label>
+              {bufferOverridden && (
+                <button
+                  type="button"
+                  style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                  onClick={() => { setBufferOverridden(false); setSimSafetyBuffer(profileBuffer); }}
+                >
+                  {t('simulator.resetBufferBtn')}
+                </button>
+              )}
+            </div>
+            <input
+              type="number"
+              min="0"
+              step="5000"
+              className="form-input-control"
+              data-testid="sim-buffer-amount-input"
+              value={simSafetyBuffer}
+              onChange={(e) => {
+                setBufferOverridden(true);
+                setSimSafetyBuffer(e.target.value);
+              }}
+            />
+          </div>
+
+          {/* 5. Client Payment Deduction / Withholding */}
           <div className="form-group-item">
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-              <label className="form-label-title" style={{ margin: 0 }}>Client Scope Deduction / TDS</label>
+              <label className="form-label-title" style={{ margin: 0 }}>{t('common.amount')} (%)</label>
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--accent-primary)' }}>{incomeReductionPct}%</span>
             </div>
             <input
@@ -265,17 +303,17 @@ export function PaymentDelaySimulator({ embedded = false }) {
           {savedScenarios.length > 0 && (
             <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid #DCE4EB' }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 12 }}>
-                Saved Sandboxes ({savedScenarios.length})
+                {t('simulator.comparisonTitle')} ({savedScenarios.length})
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {savedScenarios.map(sc => (
                   <div key={sc.id} style={{ padding: '10px 14px', background: '#F1F5F9', borderRadius: 10, border: '1px solid #DCE4EB', fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{sc.title}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>Saved at {sc.savedAt}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{sc.savedAt}</div>
                     </div>
                     <strong style={{ color: sc.maxShortfall > 0 ? '#B91C1C' : '#047857', fontVariantNumeric: 'tabular-nums' }}>
-                      {sc.maxShortfall > 0 ? `Deficit -${formatINR(sc.maxShortfall)}` : 'Solvent'}
+                      {sc.maxShortfall > 0 ? `-${formatINR(sc.maxShortfall)}` : t('simulator.impactLow')}
                     </strong>
                   </div>
                 ))}
@@ -292,37 +330,37 @@ export function PaymentDelaySimulator({ embedded = false }) {
           <div className="sim-impact-kpi-grid">
             <div className={`sim-impact-card ${simulated.maxShortfall > 0 ? 'danger' : ''}`}>
               <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: simulated.maxShortfall > 0 ? '#B91C1C' : 'var(--text-muted)', marginBottom: 6 }}>
-                Peak Shortfall
+                {t('simulator.delayedShortfall')}
               </div>
               <div style={{ fontSize: 22, fontWeight: 800, color: simulated.maxShortfall > 0 ? '#B91C1C' : '#047857', fontVariantNumeric: 'tabular-nums' }}>
-                {simulated.maxShortfall > 0 ? `-${formatINR(simulated.maxShortfall)}` : '₹0 (Solvent)'}
+                {simulated.maxShortfall > 0 ? `-${formatINR(simulated.maxShortfall)}` : '₹0'}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                {simulated.firstNegativeDate ? `First negative on ${simulated.firstNegativeDate}` : 'No negative balance'}
+                {simulated.firstNegativeDate || t('simulator.impactLow')}
               </div>
             </div>
 
             <div className={`sim-impact-card ${simulated.daysBelowBuffer > 0 ? 'warning' : ''}`}>
               <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: simulated.daysBelowBuffer > 0 ? '#B45309' : 'var(--text-muted)', marginBottom: 6 }}>
-                Days Below Buffer
+                {t('forecast.chartBuffer')}
               </div>
               <div style={{ fontSize: 22, fontWeight: 800, color: simulated.daysBelowBuffer > 0 ? '#B45309' : 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                {simulated.daysBelowBuffer} Days
+                {simulated.daysBelowBuffer} {t('common.daysShort')}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                Buffer: {formatINR(preferences.safetyBuffer)}
+                {formatINR(effectiveBuffer)}
               </div>
             </div>
 
             <div className="sim-impact-card">
               <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 6 }}>
-                Lowest Balance
+                {t('simulator.delayedMinCash')}
               </div>
               <div style={{ fontSize: 22, fontWeight: 800, color: simulated.minimumBalance < 0 ? '#B91C1C' : 'var(--accent-primary)', fontVariantNumeric: 'tabular-nums' }}>
                 {formatINR(simulated.minimumBalance)}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                Baseline was {formatINR(baseline.minimumBalance)}
+                {t('simulator.baselineMinCash')}: {formatINR(baseline.minimumBalance)}
               </div>
             </div>
           </div>
@@ -331,29 +369,37 @@ export function PaymentDelaySimulator({ embedded = false }) {
           <div className="card">
             <div className="card-header-flex">
               <div>
-                <h3 className="card-title-h3">Liquidity Trajectory Under Delay</h3>
+                <h3 className="card-title-h3">{t('simulator.comparisonTitle')}</h3>
                 <p className="card-subtitle-p">
-                  Simulating {delayDays}-day delay on {targetIncome?.title || 'selected income'}.
+                  {targetIncome?.title || t('nav.income')} (+{delayDays}{t('common.daysShort')})
                 </p>
               </div>
               <span className={`badge ${simulated.maxShortfall > 0 ? 'badge-danger' : simulated.daysBelowBuffer > 0 ? 'badge-warning' : 'badge-success'}`}>
-                {simulated.maxShortfall > 0 ? 'Cash Deficit Triggered' : simulated.daysBelowBuffer > 0 ? 'Safety Cushion Strained' : 'Safe to Absorb'}
+                {simulated.maxShortfall > 0 ? t('simulator.impactSevere') : simulated.daysBelowBuffer > 0 ? t('simulator.impactModerate') : t('simulator.impactLow')}
               </span>
             </div>
 
             <CashFlowChart
               forecastData={simulated.forecast}
-              safetyBuffer={preferences.safetyBuffer}
+              baselineForecastData={baseline.forecast}
+              safetyBuffer={effectiveBuffer}
               startingBalance={balanceDetails.availableCash}
-              height={260}
+              height={265}
               showControls={false}
+              showComparisonLines={false}
             />
           </div>
+
+          {/* Dedicated Unexpected Payment & Delay Buffer Impact Graph */}
+          <BufferImpactChart
+            simResult={simResult}
+            unexpectedExpense={Number(unexpectedExpense || 0)}
+          />
 
           {/* Actionable Recommendations & Bill Mitigation */}
           <div className="card">
             <h3 className="card-title-h3" style={{ marginBottom: 14 }}>
-              Intelligent Mitigation Strategy
+              {t('analyzer.recommendations')}
             </h3>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
@@ -383,7 +429,7 @@ export function PaymentDelaySimulator({ embedded = false }) {
             {contributingBills.length > 0 && (
               <div>
                 <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 10 }}>
-                  Obligations Due During Delay Window ({contributingBills.length})
+                  {t('nav.bills')} ({contributingBills.length})
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {contributingBills.map(bill => (
@@ -404,11 +450,11 @@ export function PaymentDelaySimulator({ embedded = false }) {
                     >
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{bill.title}</div>
-                        <div style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 2 }}>Due {bill.dueDate}</div>
+                        <div style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 2 }}>{bill.dueDate}</div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                         <span className={`badge ${bill.isEssential ? 'badge-danger' : 'badge-neutral'}`} style={{ fontSize: 10.5 }}>
-                          {bill.isEssential ? 'Essential' : 'Can Defer'}
+                          {bill.isEssential ? t('common.essential') : t('common.discretionary')}
                         </span>
                         <strong style={{ fontFeatureSettings: 'tnum', color: 'var(--text-primary)' }}>{formatINR(bill.amount)}</strong>
                       </div>

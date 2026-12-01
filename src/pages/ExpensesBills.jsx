@@ -1,22 +1,38 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext.jsx';
 import { formatINR, getTodayInTimezone, diffInDays } from '../services/financialEngine.js';
+import { localizeCategory } from '../i18n/helpers.js';
 import {
   Receipt,
   Plus,
+  Mic,
   Search,
-  Filter,
   CheckCircle2,
   AlertTriangle,
   Clock,
   Trash2,
-  Edit3,
-  Calendar,
-  Layers
+  Edit3
 } from 'lucide-react';
 
+const EXPENSE_CATEGORIES = [
+  'Rent',
+  'EMI or loan',
+  'Utilities',
+  'Food',
+  'Groceries',
+  'Transport',
+  'Shopping',
+  'Subscriptions',
+  'Insurance',
+  'Medical',
+  'Education',
+  'Other'
+];
+
 export function ExpensesBills({ embedded = false }) {
-  const { expenses, currentDateStr, addExpense, editExpense, deleteExpense, markExpensePaid, setQuickAddModalOpen } = useApp();
+  const { t } = useTranslation();
+  const { expenses, preferences, currentDateStr, editExpense, deleteExpense, markExpensePaid, openQuickAdd, setQuickAddModalOpen } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('unpaid'); // 'all' | 'unpaid' | 'overdue' | 'paid'
@@ -45,6 +61,16 @@ export function ExpensesBills({ embedded = false }) {
 
   const essentialUnpaid = unpaidBills.filter(e => e && e.isEssential);
   const totalEssentialUnpaid = essentialUnpaid.reduce((s, e) => s + Number(e.amount || 0), 0);
+
+  const todaySpend = safeExpenses
+    .filter(e => e && e.status === 'paid' && (e.paidDate || e.dueDate) === todayStr)
+    .reduce((s, e) => s + Number(e.amount || 0), 0);
+  const currentMonth = (todayStr || '').slice(0, 7);
+  const monthSpend = safeExpenses
+    .filter(e => e && e.status === 'paid' && String(e.paidDate || e.dueDate || '').startsWith(currentMonth))
+    .reduce((s, e) => s + Number(e.amount || 0), 0);
+  const dailyLimit = Number(preferences?.dailySpendingLimit || 0);
+  const monthlyBudget = Number(preferences?.monthlyBudgetLimit || 0);
 
   // Filtered List
   const filteredExpenses = safeExpenses.filter(exp => {
@@ -82,34 +108,71 @@ export function ExpensesBills({ embedded = false }) {
       {embedded ? (
         <div className="workspace-subbar">
           <p className="workspace-subbar-desc">
-            Manage upcoming obligations, loan EMIs, rent deadlines, and late fee consequences.
+            {t('expenses.subtitle')}
           </p>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => setQuickAddModalOpen(true)}
-          >
-            <Plus size={16} />
-            <span>Add New Bill</span>
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => openQuickAdd && openQuickAdd('voice')}
+              data-testid="expenses-voice-entry-btn"
+            >
+              <Mic size={15} />
+              <span>{t('expenses.voiceEntry')}</span>
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => (openQuickAdd ? openQuickAdd('expense') : setQuickAddModalOpen(true))}
+            >
+              <Plus size={16} />
+              <span>{t('expenses.addExpense')}</span>
+            </button>
+          </div>
         </div>
       ) : (
         <div className="page-header-row">
           <div>
-            <h1 className="page-title">Expenses & Bills Management</h1>
+            <h1 className="page-title">{t('expenses.title')}</h1>
             <p className="page-subtitle">
-              Manage upcoming obligations, loan EMIs, rent deadlines, and late fee consequences.
+              {t('expenses.subtitle')}
             </p>
           </div>
 
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => setQuickAddModalOpen(true)}
-          >
-            <Plus size={16} />
-            <span>Add New Bill</span>
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => openQuickAdd && openQuickAdd('voice')}
+              data-testid="expenses-voice-entry-btn"
+            >
+              <Mic size={15} />
+              <span>{t('expenses.voiceEntry')}</span>
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => (openQuickAdd ? openQuickAdd('expense') : setQuickAddModalOpen(true))}
+            >
+              <Plus size={16} />
+              <span>{t('expenses.addExpense')}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {(dailyLimit > 0 || monthlyBudget > 0) && (
+        <div className="card-inset" style={{ marginBottom: 16, padding: '10px 14px', display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', fontSize: 12.5 }}>
+          {dailyLimit > 0 && (
+            <span>
+              <strong>{t('expenses.todaySpendLabel')}:</strong> {formatINR(todaySpend)} / {t('expenses.dailyLimitTag', { limit: formatINR(dailyLimit) })}
+            </span>
+          )}
+          {monthlyBudget > 0 && (
+            <span>
+              <strong>{t('expenses.monthSpendLabel')}:</strong> {formatINR(monthSpend)} / {t('expenses.monthlyLimitTag', { limit: formatINR(monthlyBudget) })}
+            </span>
+          )}
         </div>
       )}
 
@@ -117,53 +180,53 @@ export function ExpensesBills({ embedded = false }) {
       <div className="kpi-strip-grid">
         <div className="card" style={{ padding: '18px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Unpaid</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('expenses.unpaidTotal')}</span>
             <Receipt size={16} color="var(--accent-primary)" />
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-primary)', fontFeatureSettings: 'tnum' }}>
             {formatINR(totalUnpaid)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-            {unpaidBills.length} active bills scheduled
+            {unpaidBills.length} · {t('statuses.unpaid')}
           </div>
         </div>
 
         <div className="card" style={{ padding: '18px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Due in 7 Days</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>7 {t('common.daysShort')}</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B', boxShadow: '0 0 8px rgba(245, 158, 11, 0.7)' }}></span>
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#B45309', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalDue7Days)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-            {due7Days.length} urgent upcoming commitments
+            {due7Days.length} · {t('statuses.upcoming')}
           </div>
         </div>
 
         <div className="card" style={{ padding: '18px 20px', borderColor: overdueBills.length > 0 ? 'rgba(239, 68, 68, 0.4)' : 'var(--border-color)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: overdueBills.length > 0 ? '#B91C1C' : 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Overdue Bills</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: overdueBills.length > 0 ? '#B91C1C' : 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('expenses.overdueTotal')}</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444' }}></span>
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#B91C1C', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalOverdue)}
           </div>
           <div style={{ fontSize: 11.5, color: overdueBills.length > 0 ? '#B91C1C' : 'var(--text-secondary)', marginTop: 4 }}>
-            {overdueBills.length > 0 ? `${overdueBills.length} past due (penalty risk)` : 'Zero overdue payments'}
+            {overdueBills.length} · {t('statuses.overdue')}
           </div>
         </div>
 
         <div className="card" style={{ padding: '18px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Essential Commitments</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('expenses.essentialBill')}</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent-secondary)', boxShadow: '0 0 8px rgba(167, 139, 250, 0.7)' }}></span>
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#172033', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalEssentialUnpaid)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-            Housing, EMI & utilities protected
+            {t('common.essential')}
           </div>
         </div>
       </div>
@@ -175,7 +238,7 @@ export function ExpensesBills({ embedded = false }) {
           <input
             type="text"
             className="search-input-field"
-            placeholder="Search bills by name or category..."
+            placeholder={t('expenses.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -189,38 +252,24 @@ export function ExpensesBills({ embedded = false }) {
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
           >
-            <option value="all">All Categories</option>
-            <option value="Rent">Rent</option>
-            <option value="EMI or loan">EMI or loan</option>
-            <option value="Utilities">Utilities</option>
-            <option value="Subscriptions">Subscriptions</option>
-            <option value="Insurance">Insurance</option>
-            <option value="Groceries">Groceries</option>
+            <option value="all">{t('expenses.allCategories')}</option>
+            {EXPENSE_CATEGORIES.map(cat => (
+              <option key={cat} value={cat}>{localizeCategory(t, cat)}</option>
+            ))}
           </select>
 
           {/* Status Tabs */}
-          <div style={{ display: 'flex', background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', gap: 4, boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
+          <div className="filter-chips-row status-segmented-bar">
             {[
-              { id: 'unpaid', label: 'Unpaid' },
-              { id: 'overdue', label: 'Overdue' },
-              { id: 'paid', label: 'Paid' },
-              { id: 'all', label: 'All Bills' }
+              { id: 'unpaid', label: t('statuses.unpaid') },
+              { id: 'overdue', label: t('statuses.overdue') },
+              { id: 'paid', label: t('statuses.paid') },
+              { id: 'all', label: t('expenses.allStatuses') }
             ].map(tab => (
               <button
                 key={tab.id}
                 type="button"
-                style={{
-                  border: 'none',
-                  background: statusFilter === tab.id ? '#059669' : 'transparent',
-                  color: statusFilter === tab.id ? '#FFFFFF' : '#64748B',
-                  fontWeight: statusFilter === tab.id ? 700 : 600,
-                  fontSize: 12.5,
-                  padding: '7px 14px',
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  transition: 'all 0.18s ease',
-                  boxShadow: statusFilter === tab.id ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none'
-                }}
+                className={`status-segmented-btn ${statusFilter === tab.id ? 'active' : ''}`}
                 onClick={() => setStatusFilter(tab.id)}
               >
                 {tab.label}
@@ -236,21 +285,21 @@ export function ExpensesBills({ embedded = false }) {
           <table className="custom-table">
             <thead>
               <tr>
-                <th>Bill / Commitment</th>
-                <th>Category</th>
-                <th>Amount (INR)</th>
-                <th>Due Date</th>
-                <th>Essential / Discretionary</th>
-                <th>Penalties / Grace</th>
-                <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
+                <th>{t('common.title')}</th>
+                <th>{t('common.category')}</th>
+                <th>{t('common.amount')}</th>
+                <th>{t('expenses.dueDate')}</th>
+                <th>{t('common.essential')}</th>
+                <th>{t('expenses.lateFee')}</th>
+                <th>{t('common.status')}</th>
+                <th style={{ textAlign: 'right' }}>{t('common.edit')}</th>
               </tr>
             </thead>
             <tbody>
               {filteredExpenses.length === 0 ? (
                 <tr>
                   <td colSpan={8} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                    No expense records found matching your filters.
+                    {t('expenses.emptyTitle')}
                   </td>
                 </tr>
               ) : (
@@ -264,7 +313,7 @@ export function ExpensesBills({ embedded = false }) {
                         </div>
                         {exp.emiDetails && (
                           <div style={{ fontSize: 11.5, color: 'var(--accent-primary)', fontWeight: 600, marginTop: 2 }}>
-                            EMI: {exp.emiDetails.remainingInstallments} installments remaining
+                            EMI: {exp.emiDetails.remainingInstallments}
                           </div>
                         )}
                         {exp.notes && (
@@ -272,7 +321,7 @@ export function ExpensesBills({ embedded = false }) {
                         )}
                       </td>
 
-                      <td style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{exp.category}</td>
+                      <td style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{localizeCategory(t, exp.category)}</td>
 
                       <td className="num-val" style={{ color: 'var(--text-primary)', fontSize: 14, fontWeight: 700 }}>
                         {formatINR(exp.amount)}
@@ -283,18 +332,18 @@ export function ExpensesBills({ embedded = false }) {
                           {exp.dueDate}
                         </span>
                         {isOverdue && (
-                          <div style={{ fontSize: 11, color: '#EF4444', fontWeight: 600 }}>Past Due</div>
+                          <div style={{ fontSize: 11, color: '#EF4444', fontWeight: 600 }}>{t('statuses.overdue')}</div>
                         )}
                       </td>
 
                       <td>
                         {exp.isEssential ? (
                           <span className="badge badge-danger">
-                            <span>Essential</span>
+                            <span>{t('common.essential')}</span>
                           </span>
                         ) : (
                           <span className="badge badge-neutral">
-                            <span>Discretionary</span>
+                            <span>{t('common.discretionary')}</span>
                           </span>
                         )}
                       </td>
@@ -302,13 +351,13 @@ export function ExpensesBills({ embedded = false }) {
                       <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                         {exp.lateFee > 0 ? (
                           <span style={{ color: '#EF4444', fontWeight: 600 }}>
-                            {formatINR(exp.lateFee)} penalty
+                            {formatINR(exp.lateFee)}
                           </span>
                         ) : (
-                          <span style={{ color: 'var(--text-muted)' }}>No penalty</span>
+                          <span style={{ color: 'var(--text-muted)' }}>—</span>
                         )}
                         {exp.gracePeriod > 0 && (
-                          <div style={{ color: 'var(--text-secondary)' }}>{exp.gracePeriod}d grace</div>
+                          <div style={{ color: 'var(--text-secondary)' }}>{exp.gracePeriod}{t('common.daysShort')}</div>
                         )}
                       </td>
 
@@ -316,17 +365,17 @@ export function ExpensesBills({ embedded = false }) {
                         {exp.status === 'paid' ? (
                           <span className="badge badge-success">
                             <CheckCircle2 size={12} />
-                            <span>Paid</span>
+                            <span>{t('statuses.paid')}</span>
                           </span>
                         ) : isOverdue ? (
                           <span className="badge badge-danger">
                             <AlertTriangle size={12} />
-                            <span>Overdue</span>
+                            <span>{t('statuses.overdue')}</span>
                           </span>
                         ) : (
                           <span className="badge badge-warning">
                             <Clock size={12} />
-                            <span>Unpaid</span>
+                            <span>{t('statuses.unpaid')}</span>
                           </span>
                         )}
                       </td>
@@ -338,11 +387,11 @@ export function ExpensesBills({ embedded = false }) {
                               type="button"
                               className="btn-secondary"
                               style={{ fontSize: 11.5, padding: '5px 10px', color: '#10B981', borderColor: 'rgba(16, 185, 129, 0.4)', background: 'rgba(16, 185, 129, 0.1)' }}
-                              title="Record payment of this bill"
+                              title={t('expenses.markPaid')}
                               onClick={() => setPayModalExpense(exp)}
                             >
                               <CheckCircle2 size={12} />
-                              <span>Mark Paid</span>
+                              <span>{t('expenses.markPaid')}</span>
                             </button>
                           )}
 
@@ -351,7 +400,7 @@ export function ExpensesBills({ embedded = false }) {
                             className="btn-secondary"
                             style={{ fontSize: 11.5, padding: '6px 9px' }}
                             onClick={() => setEditingExpense(exp)}
-                            title="Edit bill"
+                            title={t('common.edit')}
                           >
                             <Edit3 size={13} />
                           </button>
@@ -361,7 +410,7 @@ export function ExpensesBills({ embedded = false }) {
                             className="btn-secondary"
                             style={{ fontSize: 11.5, padding: '6px 9px', color: '#EF4444' }}
                             onClick={() => setDeleteConfirmId(exp.id)}
-                            title="Delete bill"
+                            title={t('common.delete')}
                           >
                             <Trash2 size={13} />
                           </button>
@@ -381,15 +430,15 @@ export function ExpensesBills({ embedded = false }) {
         <div className="modal-backdrop" onClick={() => setPayModalExpense(null)}>
           <div className="modal-content-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header-bar">
-              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: '#10B981' }}>Record Bill Payment</h3>
+              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: '#10B981' }}>{t('expenses.markPaid')}</h3>
             </div>
             <div className="modal-body-area">
               <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginBottom: 16 }}>
-                Record payment of <strong style={{ color: 'var(--text-primary)' }}>{formatINR(payModalExpense.amount)}</strong> for <strong style={{ color: 'var(--text-primary)' }}>{payModalExpense.title}</strong>. This will deduct the payment from your live available cash balance exactly once.
+                <strong style={{ color: 'var(--text-primary)' }}>{payModalExpense.title}</strong> ({formatINR(payModalExpense.amount)})
               </p>
 
               <div className="form-group-item">
-                <label className="form-label-title">Actual Payment Date</label>
+                <label className="form-label-title">{t('expenses.paidDate')}</label>
                 <input
                   type="date"
                   className="form-input-control"
@@ -400,10 +449,10 @@ export function ExpensesBills({ embedded = false }) {
             </div>
             <div className="modal-footer-bar">
               <button type="button" className="btn-secondary" onClick={() => setPayModalExpense(null)}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button type="button" className="btn-primary" style={{ background: '#10B981', border: '1px solid rgba(16, 185, 129, 0.5)', boxShadow: '0 0 16px rgba(16, 185, 129, 0.3)' }} onClick={handleConfirmPay}>
-                Confirm Paid
+                {t('common.confirm')}
               </button>
             </div>
           </div>
@@ -415,16 +464,16 @@ export function ExpensesBills({ embedded = false }) {
         <div className="modal-backdrop" onClick={() => setDeleteConfirmId(null)}>
           <div className="modal-content-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header-bar">
-              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: '#EF4444' }}>Delete Bill</h3>
+              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: '#EF4444' }}>{t('common.delete')}</h3>
             </div>
             <div className="modal-body-area">
               <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
-                Are you sure you want to remove this bill? This will adjust your upcoming obligation forecast.
+                {t('expenses.deleteConfirm')}
               </p>
             </div>
             <div className="modal-footer-bar">
               <button type="button" className="btn-secondary" onClick={() => setDeleteConfirmId(null)}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -434,7 +483,7 @@ export function ExpensesBills({ embedded = false }) {
                   setDeleteConfirmId(null);
                 }}
               >
-                Delete Bill
+                {t('common.delete')}
               </button>
             </div>
           </div>
@@ -446,12 +495,12 @@ export function ExpensesBills({ embedded = false }) {
         <div className="modal-backdrop" onClick={() => setEditingExpense(null)}>
           <div className="modal-content-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header-bar">
-              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Edit Bill Details</h3>
+              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{t('expenses.editExpense')}</h3>
             </div>
             <form onSubmit={handleSaveEdit}>
               <div className="modal-body-area">
                 <div className="form-group-item">
-                  <label className="form-label-title">Bill / Obligation Name</label>
+                  <label className="form-label-title">{t('common.title')}</label>
                   <input
                     type="text"
                     className="form-input-control"
@@ -463,7 +512,7 @@ export function ExpensesBills({ embedded = false }) {
 
                 <div className="form-grid-2">
                   <div className="form-group-item">
-                    <label className="form-label-title">Amount (₹)</label>
+                    <label className="form-label-title">{t('common.amount')} (₹)</label>
                     <input
                       type="number"
                       className="form-input-control"
@@ -474,29 +523,22 @@ export function ExpensesBills({ embedded = false }) {
                   </div>
 
                   <div className="form-group-item">
-                    <label className="form-label-title">Category</label>
+                    <label className="form-label-title">{t('common.category')}</label>
                     <select
                       className="form-input-control"
                       value={editingExpense.category}
                       onChange={(e) => setEditingExpense({ ...editingExpense, category: e.target.value })}
                     >
-                      <option value="Rent">Rent</option>
-                      <option value="EMI or loan">EMI or loan</option>
-                      <option value="Utilities">Utilities</option>
-                      <option value="Subscriptions">Subscriptions</option>
-                      <option value="Insurance">Insurance</option>
-                      <option value="Groceries">Groceries</option>
-                      <option value="Medical">Medical</option>
-                      <option value="Transport">Transport</option>
-                      <option value="Education">Education</option>
-                      <option value="Other">Other</option>
+                      {EXPENSE_CATEGORIES.map(cat => (
+                        <option key={cat} value={cat}>{localizeCategory(t, cat)}</option>
+                      ))}
                     </select>
                   </div>
                 </div>
 
                 <div className="form-grid-2">
                   <div className="form-group-item">
-                    <label className="form-label-title">Due Date</label>
+                    <label className="form-label-title">{t('expenses.dueDate')}</label>
                     <input
                       type="date"
                       className="form-input-control"
@@ -507,21 +549,21 @@ export function ExpensesBills({ embedded = false }) {
                   </div>
 
                   <div className="form-group-item">
-                    <label className="form-label-title">Essential Status</label>
+                    <label className="form-label-title">{t('common.essential')}</label>
                     <select
                       className="form-input-control"
                       value={editingExpense.isEssential ? 'true' : 'false'}
                       onChange={(e) => setEditingExpense({ ...editingExpense, isEssential: e.target.value === 'true' })}
                     >
-                      <option value="true">Essential Living Expense</option>
-                      <option value="false">Discretionary / Can Defer</option>
+                      <option value="true">{t('expenses.essentialBill')}</option>
+                      <option value="false">{t('expenses.discretionarySpend')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="form-grid-2">
                   <div className="form-group-item">
-                    <label className="form-label-title">Late Fee Penalty (₹)</label>
+                    <label className="form-label-title">{t('expenses.lateFee')}</label>
                     <input
                       type="number"
                       className="form-input-control"
@@ -531,7 +573,7 @@ export function ExpensesBills({ embedded = false }) {
                   </div>
 
                   <div className="form-group-item">
-                    <label className="form-label-title">Grace Period (Days)</label>
+                    <label className="form-label-title">{t('expenses.gracePeriod')}</label>
                     <input
                       type="number"
                       className="form-input-control"
@@ -544,10 +586,10 @@ export function ExpensesBills({ embedded = false }) {
 
               <div className="modal-footer-bar">
                 <button type="button" className="btn-secondary" onClick={() => setEditingExpense(null)}>
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button type="submit" className="btn-primary">
-                  Update Bill
+                  {t('common.saveChanges')}
                 </button>
               </div>
             </form>

@@ -1,22 +1,23 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext.jsx';
 import { formatINR, getTodayInTimezone, classifyIncomeStatus } from '../services/financialEngine.js';
+import { localizeRecurring, localizeStatus } from '../i18n/helpers.js';
 import {
   TrendingUp,
   Plus,
   Search,
-  Filter,
   CheckCircle2,
   Clock,
   HelpCircle,
   Trash2,
   Edit3,
-  Calendar,
   AlertCircle
 } from 'lucide-react';
 
 export function IncomeManagement({ embedded = false }) {
-  const { incomes, currentDateStr, addIncome, editIncome, deleteIncome, markIncomeReceived, setQuickAddModalOpen } = useApp();
+  const { t } = useTranslation();
+  const { incomes, currentDateStr, editIncome, deleteIncome, markIncomeReceived, openQuickAdd, setQuickAddModalOpen } = useApp();
 
   const todayStr = currentDateStr || getTodayInTimezone();
   const [searchQuery, setSearchQuery] = useState('');
@@ -78,33 +79,33 @@ export function IncomeManagement({ embedded = false }) {
       {embedded ? (
         <div className="workspace-subbar">
           <p className="workspace-subbar-desc">
-            Track irregular client retainers, milestone payments, and uncertain project proposals.
+            {t('income.subtitle')}
           </p>
           <button
             type="button"
             className="btn-primary"
-            onClick={() => setQuickAddModalOpen(true)}
+            onClick={() => (openQuickAdd ? openQuickAdd('income') : setQuickAddModalOpen(true))}
           >
             <Plus size={16} />
-            <span>Add New Income</span>
+            <span>{t('income.addIncome')}</span>
           </button>
         </div>
       ) : (
         <div className="page-header-row">
           <div>
-            <h1 className="page-title">Income Management</h1>
+            <h1 className="page-title">{t('income.title')}</h1>
             <p className="page-subtitle">
-              Track irregular client retainers, milestone payments, and uncertain project proposals.
+              {t('income.subtitle')}
             </p>
           </div>
 
           <button
             type="button"
             className="btn-primary"
-            onClick={() => setQuickAddModalOpen(true)}
+            onClick={() => (openQuickAdd ? openQuickAdd('income') : setQuickAddModalOpen(true))}
           >
             <Plus size={16} />
-            <span>Add New Income</span>
+            <span>{t('income.addIncome')}</span>
           </button>
         </div>
       )}
@@ -113,46 +114,46 @@ export function IncomeManagement({ embedded = false }) {
       <div className="kpi-strip-grid">
         <div className="card" style={{ padding: '18px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Received in Bank</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('income.receivedTotal')}</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981', boxShadow: '0 0 8px rgba(16, 185, 129, 0.7)' }}></span>
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#047857', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalReceived)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-            In hand, affects available cash.
+            {t('common.actual')}
           </div>
         </div>
 
         <div className="card" style={{ padding: '18px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Confirmed Invoices</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('income.confirmedTotal')}</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent-primary)', boxShadow: '0 0 8px var(--accent-primary)' }}></span>
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#1D4ED8', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalConfirmed)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-            Expected; included in forecast.
+            {t('common.estimated')}
           </div>
         </div>
 
         <div className="card" style={{ padding: '18px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Uncertain Pitches</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('income.uncertainTotal')}</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B', boxShadow: '0 0 8px rgba(245, 158, 11, 0.7)' }}></span>
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#B45309', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalUncertain)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-            Excluded from conservative safety.
+            {t('common.estimated')}
           </div>
         </div>
 
         <div className="card" style={{ padding: '18px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Pipeline</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('income.totalPipeline')}</span>
             <TrendingUp size={15} color="var(--accent-primary)" />
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-primary)', fontFeatureSettings: 'tnum' }}>
@@ -160,8 +161,8 @@ export function IncomeManagement({ embedded = false }) {
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
             {overdueIncomes.length > 0
-              ? `${overdueIncomes.length} overdue unreceived (${formatINR(totalOverdueIncome)})`
-              : 'All active freelance revenue streams.'}
+              ? `${overdueIncomes.length} ${t('statuses.overdue')} (${formatINR(totalOverdueIncome)})`
+              : t('income.confidenceHelp')}
           </div>
         </div>
       </div>
@@ -173,35 +174,24 @@ export function IncomeManagement({ embedded = false }) {
           <input
             type="text"
             className="search-input-field"
-            placeholder="Search by client or milestone..."
+            placeholder={t('income.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
 
-        <div className="filter-chips-row" style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
+        <div className="filter-chips-row status-segmented-bar">
           {[
-            { id: 'all', label: 'All Streams' },
-            { id: 'received', label: 'Received' },
-            { id: 'confirmed', label: 'Confirmed' },
-            { id: 'uncertain', label: 'Uncertain' },
-            { id: 'overdue', label: `Overdue (${overdueIncomes.length})` }
+            { id: 'all', label: t('income.allStatuses') },
+            { id: 'received', label: t('statuses.received') },
+            { id: 'confirmed', label: t('statuses.confirmed') },
+            { id: 'uncertain', label: t('statuses.uncertain') },
+            { id: 'overdue', label: `${t('statuses.overdue')} (${overdueIncomes.length})` }
           ].map(tab => (
             <button
               key={tab.id}
               type="button"
-              style={{
-                border: 'none',
-                background: statusFilter === tab.id ? '#059669' : 'transparent',
-                color: statusFilter === tab.id ? '#FFFFFF' : '#64748B',
-                fontWeight: statusFilter === tab.id ? 700 : 600,
-                fontSize: 12.5,
-                padding: '7px 14px',
-                borderRadius: 8,
-                cursor: 'pointer',
-                transition: 'all 0.18s ease',
-                boxShadow: statusFilter === tab.id ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none'
-              }}
+              className={`status-segmented-btn ${statusFilter === tab.id ? 'active' : ''}`}
               onClick={() => setStatusFilter(tab.id)}
             >
               {tab.label}
@@ -216,20 +206,20 @@ export function IncomeManagement({ embedded = false }) {
           <table className="custom-table">
             <thead>
               <tr>
-                <th>Income Milestone</th>
-                <th>Client / Source</th>
-                <th>Amount (INR)</th>
-                <th>Scheduled Date</th>
-                <th>Status</th>
-                <th>Schedule</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
+                <th>{t('common.title')}</th>
+                <th>{t('income.sourceLabel')}</th>
+                <th>{t('common.amount')}</th>
+                <th>{t('common.date')}</th>
+                <th>{t('common.status')}</th>
+                <th>{t('income.recurringFreq')}</th>
+                <th style={{ textAlign: 'right' }}>{t('common.edit')}</th>
               </tr>
             </thead>
             <tbody>
               {filteredIncomes.length === 0 ? (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                    No income records found matching your filters.
+                    {t('income.emptyTitle')}
                   </td>
                 </tr>
               ) : (
@@ -244,7 +234,7 @@ export function IncomeManagement({ embedded = false }) {
                       )}
                     </td>
 
-                    <td style={{ color: 'var(--text-secondary)' }}>{inc.source || 'Direct Client'}</td>
+                    <td style={{ color: 'var(--text-secondary)' }}>{inc.source || '—'}</td>
 
                     <td className="num-val" style={{ color: inc.status === 'received' ? '#047857' : '#1D4ED8', fontSize: 14, fontWeight: 700 }}>
                       +{formatINR(inc.amount)}
@@ -252,9 +242,9 @@ export function IncomeManagement({ embedded = false }) {
 
                     <td style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
                       {inc.status === 'received' ? (
-                        <span>Received {inc.actualDate || inc.expectedDate}</span>
+                        <span>{inc.actualDate || inc.expectedDate}</span>
                       ) : (
-                        <span>Expected {inc.expectedDate}</span>
+                        <span>{inc.expectedDate}</span>
                       )}
                     </td>
 
@@ -262,28 +252,28 @@ export function IncomeManagement({ embedded = false }) {
                       {inc.status === 'received' ? (
                         <span className="badge badge-success">
                           <CheckCircle2 size={12} />
-                          <span>Received</span>
+                          <span>{t('statuses.received')}</span>
                         </span>
                       ) : inc.isOverdue ? (
                         <span className="badge badge-danger">
                           <AlertCircle size={12} />
-                          <span>Overdue ({inc.daysOverdue}d)</span>
+                          <span>{t('statuses.overdue')} ({inc.daysOverdue}{t('common.daysShort')})</span>
                         </span>
                       ) : inc.status === 'confirmed' ? (
                         <span className="badge badge-purple">
                           <Clock size={12} />
-                          <span>Confirmed</span>
+                          <span>{t('statuses.confirmed')}</span>
                         </span>
                       ) : (
                         <span className="badge badge-warning">
                           <HelpCircle size={12} />
-                          <span>Uncertain</span>
+                          <span>{t('statuses.uncertain')}</span>
                         </span>
                       )}
                     </td>
 
                     <td style={{ textTransform: 'capitalize', color: 'var(--text-secondary)', fontSize: 12.5 }}>
-                      {inc.recurring || 'Milestone'}
+                      {localizeRecurring(t, inc.recurring || 'one-time')}
                     </td>
 
                     <td style={{ textAlign: 'right' }}>
@@ -293,11 +283,11 @@ export function IncomeManagement({ embedded = false }) {
                             type="button"
                             className="btn-secondary"
                             style={{ fontSize: 11.5, padding: '5px 10px', color: '#10B981', borderColor: 'rgba(16, 185, 129, 0.4)', background: 'rgba(16, 185, 129, 0.1)' }}
-                            title="Mark money arrived into bank account"
+                            title={t('income.markReceived')}
                             onClick={() => setReceiveModalIncome(inc)}
                           >
                             <CheckCircle2 size={12} />
-                            <span>Mark Received</span>
+                            <span>{t('income.markReceived')}</span>
                           </button>
                         )}
 
@@ -306,7 +296,7 @@ export function IncomeManagement({ embedded = false }) {
                           className="btn-secondary"
                           style={{ fontSize: 11.5, padding: '6px 9px' }}
                           onClick={() => setEditingIncome(inc)}
-                          title="Edit income entry"
+                          title={t('common.edit')}
                         >
                           <Edit3 size={13} />
                         </button>
@@ -316,7 +306,7 @@ export function IncomeManagement({ embedded = false }) {
                           className="btn-secondary"
                           style={{ fontSize: 11.5, padding: '6px 9px', color: '#EF4444' }}
                           onClick={() => setDeleteConfirmId(inc.id)}
-                          title="Delete entry"
+                          title={t('common.delete')}
                         >
                           <Trash2 size={13} />
                         </button>
@@ -335,16 +325,16 @@ export function IncomeManagement({ embedded = false }) {
         <div className="modal-backdrop" onClick={() => setDeleteConfirmId(null)}>
           <div className="modal-content-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header-bar">
-              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: '#EF4444' }}>Delete Income Stream</h3>
+              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: '#EF4444' }}>{t('common.delete')}</h3>
             </div>
             <div className="modal-body-area">
               <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
-                Are you sure you want to remove this income entry? If it was marked received, it will adjust your calculated cash balance.
+                {t('income.deleteConfirm')}
               </p>
             </div>
             <div className="modal-footer-bar">
               <button type="button" className="btn-secondary" onClick={() => setDeleteConfirmId(null)}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -354,7 +344,7 @@ export function IncomeManagement({ embedded = false }) {
                   setDeleteConfirmId(null);
                 }}
               >
-                Delete Record
+                {t('common.delete')}
               </button>
             </div>
           </div>
@@ -366,15 +356,15 @@ export function IncomeManagement({ embedded = false }) {
         <div className="modal-backdrop" onClick={() => setReceiveModalIncome(null)}>
           <div className="modal-content-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header-bar">
-              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: '#10B981' }}>Record Cash Receipt</h3>
+              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: '#10B981' }}>{t('income.markReceived')}</h3>
             </div>
             <div className="modal-body-area">
               <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginBottom: 16 }}>
-                Record the arrival of <strong style={{ color: 'var(--text-primary)' }}>{formatINR(receiveModalIncome.amount)}</strong> from <strong style={{ color: 'var(--text-primary)' }}>{receiveModalIncome.title}</strong>. This will add the funds to your live available cash balance exactly once.
+                <strong style={{ color: 'var(--text-primary)' }}>{receiveModalIncome.title}</strong> ({formatINR(receiveModalIncome.amount)})
               </p>
 
               <div className="form-group-item">
-                <label className="form-label-title">Actual Receipt Date</label>
+                <label className="form-label-title">{t('income.actualDate')}</label>
                 <input
                   type="date"
                   className="form-input-control"
@@ -385,10 +375,10 @@ export function IncomeManagement({ embedded = false }) {
             </div>
             <div className="modal-footer-bar">
               <button type="button" className="btn-secondary" onClick={() => setReceiveModalIncome(null)}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button type="button" className="btn-primary" style={{ background: '#10B981', border: '1px solid rgba(16, 185, 129, 0.5)', boxShadow: '0 0 16px rgba(16, 185, 129, 0.3)' }} onClick={handleConfirmReceive}>
-                Confirm Cash Received
+                {t('common.confirm')}
               </button>
             </div>
           </div>
@@ -400,12 +390,12 @@ export function IncomeManagement({ embedded = false }) {
         <div className="modal-backdrop" onClick={() => setEditingIncome(null)}>
           <div className="modal-content-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header-bar">
-              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Edit Income Stream</h3>
+              <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{t('income.editIncome')}</h3>
             </div>
             <form onSubmit={handleSaveEdit}>
               <div className="modal-body-area">
                 <div className="form-group-item">
-                  <label className="form-label-title">Title / Milestone</label>
+                  <label className="form-label-title">{t('common.title')}</label>
                   <input
                     type="text"
                     className="form-input-control"
@@ -417,7 +407,7 @@ export function IncomeManagement({ embedded = false }) {
 
                 <div className="form-grid-2">
                   <div className="form-group-item">
-                    <label className="form-label-title">Amount (₹)</label>
+                    <label className="form-label-title">{t('common.amount')} (₹)</label>
                     <input
                       type="number"
                       className="form-input-control"
@@ -428,7 +418,7 @@ export function IncomeManagement({ embedded = false }) {
                   </div>
 
                   <div className="form-group-item">
-                    <label className="form-label-title">Client / Source</label>
+                    <label className="form-label-title">{t('income.sourceLabel')}</label>
                     <input
                       type="text"
                       className="form-input-control"
@@ -440,7 +430,7 @@ export function IncomeManagement({ embedded = false }) {
 
                 <div className="form-grid-2">
                   <div className="form-group-item">
-                    <label className="form-label-title">Scheduled / Received Date</label>
+                    <label className="form-label-title">{t('income.expectedDate')}</label>
                     <input
                       type="date"
                       className="form-input-control"
@@ -451,21 +441,21 @@ export function IncomeManagement({ embedded = false }) {
                   </div>
 
                   <div className="form-group-item">
-                    <label className="form-label-title">Reliability Status</label>
+                    <label className="form-label-title">{t('common.status')}</label>
                     <select
                       className="form-input-control"
                       value={editingIncome.status}
                       onChange={(e) => setEditingIncome({ ...editingIncome, status: e.target.value })}
                     >
-                      <option value="confirmed">Confirmed</option>
-                      <option value="uncertain">Uncertain</option>
-                      <option value="received">Received (In Bank)</option>
+                      <option value="confirmed">{t('statuses.confirmed')}</option>
+                      <option value="uncertain">{t('statuses.uncertain')}</option>
+                      <option value="received">{t('statuses.received')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="form-group-item">
-                  <label className="form-label-title">Notes</label>
+                  <label className="form-label-title">{t('common.notes')}</label>
                   <input
                     type="text"
                     className="form-input-control"
@@ -477,10 +467,10 @@ export function IncomeManagement({ embedded = false }) {
 
               <div className="modal-footer-bar">
                 <button type="button" className="btn-secondary" onClick={() => setEditingIncome(null)}>
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button type="submit" className="btn-primary">
-                  Update Income
+                  {t('common.saveChanges')}
                 </button>
               </div>
             </form>

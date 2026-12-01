@@ -1,9 +1,11 @@
 import React, { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../../context/AppContext.jsx';
 import { NotificationsPage } from '../../pages/NotificationsPage.jsx';
 import { Bell, X } from 'lucide-react';
 
 export function NotificationsDrawer() {
+  const { t } = useTranslation();
   const { notificationsDrawerOpen, setNotificationsDrawerOpen, unreadNotificationCount } = useApp();
 
   useEffect(() => {
@@ -29,7 +31,7 @@ export function NotificationsDrawer() {
         className="notifications-drawer-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="Notification Center"
+        aria-label={t('notifications.title')}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="notifications-drawer-header">
@@ -40,16 +42,16 @@ export function NotificationsDrawer() {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#172033' }}>
-                  Notifications
+                  {t('nav.notificationsShort')}
                 </h2>
                 {unreadNotificationCount > 0 && (
                   <span className="drawer-unread-pill" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {unreadNotificationCount} unread
+                    {t('notifications.unreadCount', { count: unreadNotificationCount })}
                   </span>
                 )}
               </div>
               <div style={{ fontSize: 11.5, color: '#64748B', fontWeight: 500, marginTop: 1 }}>
-                Real-time treasury alerts & due-date reminders
+                {t('notifications.subtitle')}
               </div>
             </div>
           </div>
@@ -59,7 +61,7 @@ export function NotificationsDrawer() {
             className="btn-header-action"
             style={{ width: 34, height: 34 }}
             onClick={() => setNotificationsDrawerOpen(false)}
-            aria-label="Close notifications drawer"
+            aria-label={t('common.close')}
           >
             <X size={16} />
           </button>

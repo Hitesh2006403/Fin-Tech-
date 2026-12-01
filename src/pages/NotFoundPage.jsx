@@ -1,12 +1,15 @@
 import React from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Background3D } from '../components/common/Background3D.jsx';
+import { LanguageSwitcher } from '../components/common/LanguageSwitcher.jsx';
 import { Compass, Home, LogIn, ArrowLeft, ShieldAlert, Wallet, LineChart, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { checkIsAdmin } from '../App.jsx';
 import { navigationTracker } from '../services/navigationTracker.js';
 
 export function NotFoundPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useApp();
@@ -28,9 +31,12 @@ export function NotFoundPage() {
       padding: '24px',
       overflowX: 'clip',
       color: '#172033',
-      fontFamily: "'Inter', sans-serif"
+      fontFamily: "'Inter', 'Noto Sans Kannada', sans-serif"
     }}>
       <Background3D />
+      <div style={{ position: 'relative', zIndex: 10, marginBottom: 14 }}>
+        <LanguageSwitcher />
+      </div>
 
       <div style={{
         position: 'relative',
@@ -70,7 +76,7 @@ export function NotFoundPage() {
           letterSpacing: -0.5,
           color: '#172033'
         }}>
-          Page Not Found
+          {t('notFound.title')}
         </h1>
 
         <p style={{
@@ -79,7 +85,7 @@ export function NotFoundPage() {
           color: '#64748B',
           margin: '0 0 22px 0'
         }}>
-          We could not find <code style={{ background: '#F1F5F9', padding: '2px 7px', borderRadius: 6, color: '#172033', fontSize: 12.5 }}>{location.pathname}</code>. It may have moved to one of the consolidated FinSight workspaces below.
+          {t('notFound.message')} (<code style={{ background: '#F1F5F9', padding: '2px 7px', borderRadius: 6, color: '#172033', fontSize: 12.5 }}>{location.pathname}</code>)
         </p>
 
         {/* Primary Action Buttons */}
@@ -92,7 +98,7 @@ export function NotFoundPage() {
               style={{ width: '100%', padding: '12px 18px' }}
             >
               {isAdmin ? <ShieldAlert size={16} /> : <Home size={16} />}
-              <span>{isAdmin ? 'Return to Admin Portal' : 'Return to Overview'}</span>
+              <span>{isAdmin ? t('nav.adminPortal') : t('notFound.goDashboard')}</span>
             </button>
           ) : (
             <button
@@ -102,7 +108,7 @@ export function NotFoundPage() {
               style={{ width: '100%', padding: '12px 18px' }}
             >
               <LogIn size={16} />
-              <span>Go to Sign In</span>
+              <span>{t('notFound.goLogin')}</span>
             </button>
           )}
 
@@ -113,7 +119,7 @@ export function NotFoundPage() {
             style={{ width: '100%', padding: '11px 18px' }}
           >
             <ArrowLeft size={16} />
-            <span>Go Back</span>
+            <span>{t('common.back')}</span>
           </button>
         </div>
 
@@ -130,32 +136,32 @@ export function NotFoundPage() {
             <>
               <Link to="/dashboard" className="btn-secondary" style={{ textDecoration: 'none', padding: '7px 12px', fontSize: 12.5 }}>
                 <Home size={13} />
-                <span>Overview</span>
+                <span>{t('nav.dashboardShort')}</span>
               </Link>
               <Link to="/ledger" className="btn-secondary" style={{ textDecoration: 'none', padding: '7px 12px', fontSize: 12.5 }}>
                 <Wallet size={13} />
-                <span>Cash &amp; Ledger</span>
+                <span>{t('nav.ledger')}</span>
               </Link>
               <Link to="/forecast" className="btn-secondary" style={{ textDecoration: 'none', padding: '7px 12px', fontSize: 12.5 }}>
                 <LineChart size={13} />
-                <span>Forecast &amp; Simulator</span>
+                <span>{t('nav.forecast')}</span>
               </Link>
               <Link to="/analyzer" className="btn-secondary" style={{ textDecoration: 'none', padding: '7px 12px', fontSize: 12.5 }}>
                 <Sparkles size={13} />
-                <span>AI Advisor</span>
+                <span>{t('nav.analyzerShort')}</span>
               </Link>
             </>
           ) : (
             <>
-              <Link to="/login" className="btn-secondary" style={{ textDecoration: 'none', padding: '7px 12px', fontSize: 12.5 }}>Sign In</Link>
-              <Link to="/register" className="btn-secondary" style={{ textDecoration: 'none', padding: '7px 12px', fontSize: 12.5 }}>Create Account</Link>
-              <Link to="/forgot-password" className="btn-secondary" style={{ textDecoration: 'none', padding: '7px 12px', fontSize: 12.5 }}>Forgot Password</Link>
+              <Link to="/login" className="btn-secondary" style={{ textDecoration: 'none', padding: '7px 12px', fontSize: 12.5 }}>{t('auth.signInBtn')}</Link>
+              <Link to="/register" className="btn-secondary" style={{ textDecoration: 'none', padding: '7px 12px', fontSize: 12.5 }}>{t('auth.createAccountBtn')}</Link>
+              <Link to="/forgot-password" className="btn-secondary" style={{ textDecoration: 'none', padding: '7px 12px', fontSize: 12.5 }}>{t('auth.forgotLink')}</Link>
             </>
           )}
         </div>
 
         <div style={{ marginTop: 18, fontSize: 11.5, color: '#64748B' }}>
-          &copy; {currentYear} FinSight Treasury
+          &copy; {currentYear} FinSight
         </div>
       </div>
     </div>

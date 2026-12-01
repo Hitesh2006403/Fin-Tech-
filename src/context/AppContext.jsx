@@ -14,6 +14,8 @@ import {
 import { authService, clearAllAuthStorage, getAuthHeaders } from '../services/authService.js';
 import { adminService } from '../services/adminService.js';
 import { apiService } from '../services/apiService.js';
+import { bankService } from '../services/bankService.js';
+import i18n, { getStoredLanguage, normalizeAppLanguage, persistStoredLanguage } from '../i18n/index.js';
 
 const AppContext = createContext(null);
 
@@ -60,13 +62,37 @@ export function AppProvider({ children }) {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickAddModalOpen, setQuickAddModalOpen] = useState(false);
+  const [quickAddInitialTab, setQuickAddInitialTab] = useState('income');
   const [notificationsDrawerOpen, setNotificationsDrawerOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [language, setLanguageState] = useState(() => getStoredLanguage());
+  const languageMutationRef = useRef(0);
   const [isSyncing, setIsSyncing] = useState(false);
   const [backendComputed, setBackendComputed] = useState(null);
+  const [bankConnection, setBankConnection] = useState(null);
+  const [recentBankTransactions, setRecentBankTransactions] = useState([]);
+  const [bankSyncLoading, setBankSyncLoading] = useState(false);
   const [statusToast, setStatusToast] = useState(null);
   const toastTimerRef = useRef(null);
   const sessionEpochRef = useRef(0);
+
+  const openQuickAdd = useCallback((tab = 'income') => {
+    setQuickAddInitialTab(tab || 'income');
+    setQuickAddModalOpen(true);
+  }, []);
+
+  const syncUiLanguage = useCallback((nextLang) => {
+    const normalized = persistStoredLanguage(nextLang);
+    setLanguageState(normalized);
+    if (i18n.language !== normalized) {
+      i18n.changeLanguage(normalized);
+    }
+    return normalized;
+  }, []);
+
+  useEffect(() => {
+    syncUiLanguage(language);
+  }, [language, syncUiLanguage]);
 
   const dismissToast = useCallback(() => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -135,6 +161,9 @@ export function AppProvider({ children }) {
             ...sessionUser,
             isAuthenticated: true
           };
+          if (sessionUser.preferredLanguage) {
+            syncUiLanguage(sessionUser.preferredLanguage);
+          }
           setUser(prev => ({
             ...prev,
             ...authUser
@@ -169,6 +198,8 @@ export function AppProvider({ children }) {
         setIsBreakdownFallback(false);
         setFallbackReason(null);
         setBackendComputed(null);
+        setBankConnection(null);
+        setRecentBankTransactions([]);
         setPreferencesState(EMPTY_PREFERENCES);
         setIncomes([]);
         setExpenses([]);
@@ -181,14 +212,26 @@ export function AppProvider({ children }) {
       setIsBreakdownFallback(false);
       setFallbackReason(null);
       setBackendComputed(null);
+      setBankConnection(null);
+      setRecentBankTransactions([]);
       setPreferencesState(EMPTY_PREFERENCES);
       setIncomes([]);
       setExpenses([]);
       setLeanSavings(EMPTY_LEAN_SAVINGS);
       setNotifications([]);
+      const startLangEpoch = languageMutationRef.current;
       try {
-        const data = await apiService.getFinancials(user.id);
+        const [data, bankRes] = await Promise.all([
+          apiService.getFinancials(user.id, { syncBank: true }),
+          user?.isGuest ? Promise.resolve(null) : bankService.getStatus().catch(() => null)
+        ]);
         if (isCancelled || !data) return;
+        if (!data.isBreakdownFallback && !user?.isGuest && languageMutationRef.current === startLangEpoch) {
+          const serverLang = data.preferences?.preferredLanguage || data.computed?.language || user?.preferredLanguage;
+          if (serverLang) {
+            syncUiLanguage(serverLang);
+          }
+        }
         if (data.preferences) setPreferencesState(prev => ({ ...prev, ...data.preferences }));
         if (Array.isArray(data.incomes)) setIncomes(data.incomes);
         if (Array.isArray(data.expenses)) setExpenses(data.expenses);
@@ -197,6 +240,12 @@ export function AppProvider({ children }) {
         }
         if (Array.isArray(data.notifications)) setNotifications(data.notifications);
         if (data.computed) setBackendComputed(data.computed);
+        if (bankRes?.connection) {
+          setBankConnection(bankRes.connection);
+          setRecentBankTransactions(Array.isArray(bankRes.recentBankTransactions) ? bankRes.recentBankTransactions : []);
+        } else if ('bankConnection' in data) {
+          setBankConnection(data.bankConnection || null);
+        }
         setIsBreakdownFallback(Boolean(data.isBreakdownFallback));
         setFallbackReason(data.fallbackReason || null);
         setHasLoadedFinancials(true);
@@ -223,6 +272,7 @@ export function AppProvider({ children }) {
             }
             if (Array.isArray(data.notifications)) setNotifications(data.notifications);
             if (data.computed) setBackendComputed(data.computed);
+            if ('bankConnection' in data) setBankConnection(data.bankConnection || null);
             setIsBreakdownFallback(false);
             setFallbackReason(null);
           })
@@ -257,10 +307,11 @@ export function AppProvider({ children }) {
         expenses,
         leanSavings,
         savingsGoals: leanSavings,
-        notifications
+        notifications,
+        bankConnection
       }));
     } catch {}
-  }, [user?.id, hasLoadedFinancials, isBreakdownFallback, preferences, incomes, expenses, leanSavings, notifications]);
+  }, [user?.id, hasLoadedFinancials, isBreakdownFallback, preferences, incomes, expenses, leanSavings, notifications, bankConnection]);
 
   // 2. Authoritative Financial Calculations (Backend snapshot primary, shared engine fallback for offline/guest)
   const safeIncomes = useMemo(() => Array.isArray(incomes) ? incomes : [], [incomes]);
@@ -272,15 +323,16 @@ export function AppProvider({ children }) {
     if (backendComputed) return null;
     return computeFinancialSnapshot(
       {
-        preferences: safePrefs,
+        preferences: { ...safePrefs, preferredLanguage: language },
         incomes: safeIncomes,
         expenses: safeExpenses,
         leanSavings: safeSavings,
-        notifications
+        notifications,
+        bankConnection
       },
-      user
+      { ...(user || {}), preferredLanguage: language }
     );
-  }, [backendComputed, safePrefs, safeIncomes, safeExpenses, safeSavings, notifications, user]);
+  }, [backendComputed, safePrefs, safeIncomes, safeExpenses, safeSavings, notifications, bankConnection, user, language]);
 
   const activeSnapshot = backendComputed || fallbackSnapshot;
   const currentDateStr = activeSnapshot?.currentDateStr || getTodayInTimezone(normalizeTimezone(user?.timezone));
@@ -323,6 +375,7 @@ export function AppProvider({ children }) {
     }
     if (Array.isArray(snapshot.notifications)) setNotifications(snapshot.notifications);
     if (snapshot.computed) setBackendComputed(snapshot.computed);
+    if ('bankConnection' in snapshot) setBankConnection(snapshot.bankConnection || null);
     setIsBreakdownFallback(Boolean(snapshot.isBreakdownFallback));
     setFallbackReason(snapshot.fallbackReason || null);
   }, []);
@@ -357,10 +410,10 @@ export function AppProvider({ children }) {
     setBackendComputed(null);
     setIncomes(prev => [newIncome, ...prev]);
     apiService.addIncome(userId, newIncome)
-      .then(res => handleMutationSync(res, `Added income "${newIncome.title}".`))
+      .then(res => handleMutationSync(res, i18n.t('toasts.addedIncome', { title: newIncome.title })))
       .catch(e => {
         console.warn('Sync addIncome error:', e);
-        showToast('Failed to save income entry to server.', 'error');
+        showToast(i18n.t('toasts.saveIncomeError'), 'error');
       });
   }, [userId, handleMutationSync, showToast]);
 
@@ -368,10 +421,10 @@ export function AppProvider({ children }) {
     setBackendComputed(null);
     setIncomes(prev => prev.map(inc => inc.id === id ? { ...inc, ...updatedData, amount: Number(updatedData.amount || 0) } : inc));
     apiService.updateIncome(userId, id, updatedData)
-      .then(res => handleMutationSync(res, 'Income record updated.'))
+      .then(res => handleMutationSync(res, i18n.t('toasts.updatedIncome')))
       .catch(e => {
         console.warn('Sync editIncome error:', e);
-        showToast('Failed to update income entry.', 'error');
+        showToast(i18n.t('toasts.updateIncomeError'), 'error');
       });
   }, [userId, handleMutationSync, showToast]);
 
@@ -379,10 +432,10 @@ export function AppProvider({ children }) {
     setBackendComputed(null);
     setIncomes(prev => prev.filter(inc => inc.id !== id));
     apiService.deleteIncome(userId, id)
-      .then(res => handleMutationSync(res, 'Income record removed.'))
+      .then(res => handleMutationSync(res, i18n.t('toasts.removedIncome')))
       .catch(e => {
         console.warn('Sync deleteIncome error:', e);
-        showToast('Failed to remove income record.', 'error');
+        showToast(i18n.t('toasts.removeIncomeError'), 'error');
       });
   }, [userId, handleMutationSync, showToast]);
 
@@ -399,28 +452,29 @@ export function AppProvider({ children }) {
       return inc;
     }));
     apiService.updateIncome(userId, id, { status: 'received', actualDate })
-      .then(res => handleMutationSync(res, 'Income marked as received in bank.'))
+      .then(res => handleMutationSync(res, i18n.t('toasts.markedIncomeReceived')))
       .catch(e => {
         console.warn('Sync markIncomeReceived error:', e);
-        showToast('Failed to mark income received.', 'error');
+        showToast(i18n.t('toasts.markIncomeError'), 'error');
       });
   }, [userId, currentDateStr, handleMutationSync, showToast]);
 
   // Expense Actions
-  const addExpense = useCallback((expenseData) => {
+  const addExpense = useCallback((expenseData, options = {}) => {
     const newExpense = {
       ...expenseData,
       id: `exp_${Date.now()}`,
       amount: Number(expenseData.amount || 0),
       status: expenseData.status || 'unpaid'
     };
+    const customMsg = options?.successMessage;
     setBackendComputed(null);
     setExpenses(prev => [newExpense, ...prev]);
     apiService.addExpense(userId, newExpense)
-      .then(res => handleMutationSync(res, `Added bill "${newExpense.title}".`))
+      .then(res => handleMutationSync(res, customMsg || i18n.t('toasts.addedBill', { title: newExpense.title })))
       .catch(e => {
         console.warn('Sync addExpense error:', e);
-        showToast('Failed to save bill entry to server.', 'error');
+        showToast(i18n.t('toasts.saveBillError'), 'error');
       });
   }, [userId, handleMutationSync, showToast]);
 
@@ -428,10 +482,10 @@ export function AppProvider({ children }) {
     setBackendComputed(null);
     setExpenses(prev => prev.map(exp => exp.id === id ? { ...exp, ...updatedData, amount: Number(updatedData.amount || 0) } : exp));
     apiService.updateExpense(userId, id, updatedData)
-      .then(res => handleMutationSync(res, 'Bill record updated.'))
+      .then(res => handleMutationSync(res, i18n.t('toasts.updatedBill')))
       .catch(e => {
         console.warn('Sync editExpense error:', e);
-        showToast('Failed to update bill record.', 'error');
+        showToast(i18n.t('toasts.updateBillError'), 'error');
       });
   }, [userId, handleMutationSync, showToast]);
 
@@ -439,10 +493,10 @@ export function AppProvider({ children }) {
     setBackendComputed(null);
     setExpenses(prev => prev.filter(exp => exp.id !== id));
     apiService.deleteExpense(userId, id)
-      .then(res => handleMutationSync(res, 'Bill record removed.'))
+      .then(res => handleMutationSync(res, i18n.t('toasts.removedBill')))
       .catch(e => {
         console.warn('Sync deleteExpense error:', e);
-        showToast('Failed to remove bill record.', 'error');
+        showToast(i18n.t('toasts.removeBillError'), 'error');
       });
   }, [userId, handleMutationSync, showToast]);
 
@@ -459,24 +513,57 @@ export function AppProvider({ children }) {
       return exp;
     }));
     apiService.updateExpense(userId, id, { status: 'paid', paidDate })
-      .then(res => handleMutationSync(res, 'Bill marked as paid.'))
+      .then(res => handleMutationSync(res, i18n.t('toasts.markedBillPaid')))
       .catch(e => {
         console.warn('Sync markExpensePaid error:', e);
-        showToast('Failed to mark bill as paid.', 'error');
+        showToast(i18n.t('toasts.markBillError'), 'error');
       });
   }, [userId, currentDateStr, handleMutationSync, showToast]);
+
+  const changeLanguage = useCallback(async (nextLang) => {
+    languageMutationRef.current += 1;
+    const normalized = syncUiLanguage(nextLang);
+    setPreferencesState(prev => ({ ...prev, preferredLanguage: normalized }));
+    setUser(prev => {
+      const updated = prev ? { ...prev, preferredLanguage: normalized } : prev;
+      try {
+        if (updated?.isAuthenticated) {
+          storageService.set(storageService.KEYS.USER_PROFILE, updated);
+        }
+      } catch {}
+      return updated;
+    });
+    if (userId && !user?.isGuest) {
+      setBackendComputed(null);
+      try {
+        const res = await apiService.updateUserLanguage(userId, normalized);
+        if (res?.snapshot) {
+          applySnapshot(res.snapshot);
+        }
+        return res;
+      } catch (e) {
+        console.warn('Language backend sync notice:', e);
+      }
+    } else {
+      setBackendComputed(null);
+    }
+    return { language: normalized };
+  }, [syncUiLanguage, userId, user?.isGuest, applySnapshot]);
 
   // Preferences Actions
   const setPreferences = useCallback((updater) => {
     setBackendComputed(null);
     setPreferencesState(prev => {
       const nextVal = typeof updater === 'function' ? updater(prev) : updater;
+      if (nextVal?.preferredLanguage && normalizeAppLanguage(nextVal.preferredLanguage) !== language) {
+        syncUiLanguage(nextVal.preferredLanguage);
+      }
       apiService.updatePreferences(userId, nextVal)
         .then(handleMutationSync)
         .catch(e => console.warn('Sync updatePreferences error:', e));
       return nextVal;
     });
-  }, [userId, handleMutationSync]);
+  }, [userId, handleMutationSync, language, syncUiLanguage]);
 
   // Lean-Week Savings Actions
   const updateLeanSavings = useCallback((newData) => {
@@ -534,13 +621,20 @@ export function AppProvider({ children }) {
   }, [userId]);
 
   // Live Cloud Synchronization: Directly pulls user financial dataset from backend REST API
-  const refreshData = useCallback(async () => {
+  const refreshData = useCallback(async ({ syncBank = true } = {}) => {
     if (!userId) return;
     setIsSyncing(true);
     try {
-      const data = await apiService.getFinancials(userId);
+      const [data, bankRes] = await Promise.all([
+        apiService.getFinancials(userId, { syncBank }),
+        user?.isGuest ? Promise.resolve(null) : bankService.getStatus().catch(() => null)
+      ]);
       if (data) {
         applySnapshot(data);
+      }
+      if (bankRes?.connection) {
+        setBankConnection(bankRes.connection);
+        setRecentBankTransactions(Array.isArray(bankRes.recentBankTransactions) ? bankRes.recentBankTransactions : []);
       }
       return data;
     } catch (err) {
@@ -548,7 +642,119 @@ export function AppProvider({ children }) {
     } finally {
       setIsSyncing(false);
     }
-  }, [userId, applySnapshot]);
+  }, [userId, user?.isGuest, applySnapshot]);
+
+  // Bank Integration Actions (Simulated Open-Banking OAuth + Reconciliation)
+  const refreshBankStatus = useCallback(async () => {
+    if (!userId || user?.isGuest) return null;
+    try {
+      const res = await bankService.getStatus();
+      setBankConnection(res.connection || null);
+      setRecentBankTransactions(Array.isArray(res.recentBankTransactions) ? res.recentBankTransactions : []);
+      return res;
+    } catch (err) {
+      console.warn('Bank status fetch error:', err);
+      return null;
+    }
+  }, [userId, user?.isGuest]);
+
+  const startBankConnect = useCallback(async ({ redirect = true } = {}) => {
+    if (!userId || user?.isGuest) {
+      const msg = i18n.t('toasts.bankConnectGuestError');
+      showToast(msg, 'error');
+      throw new Error(msg);
+    }
+    setBankSyncLoading(true);
+    try {
+      const res = await bankService.startConnect();
+      if (redirect && res?.authorizeUrl) {
+        navigate(res.authorizeUrl);
+      }
+      return res;
+    } catch (err) {
+      showToast(err.message || i18n.t('toasts.bankConnectStartError'), 'error');
+      throw err;
+    } finally {
+      setBankSyncLoading(false);
+    }
+  }, [userId, user?.isGuest, navigate, showToast]);
+
+  const exchangeBankCode = useCallback(async (code, state) => {
+    setBankSyncLoading(true);
+    try {
+      const res = await bankService.exchangeCode(code, state);
+      if (res.connection) setBankConnection(res.connection);
+      if (Array.isArray(res.recentBankTransactions)) {
+        setRecentBankTransactions(res.recentBankTransactions);
+      }
+      if (res.snapshot) applySnapshot(res.snapshot);
+      const summary = res.summary || {};
+      const newCount = (summary.importedIncomeCount || 0) + (summary.importedExpenseCount || 0);
+      showToast(
+        i18n.t('toasts.bankSyncCompleteDetails', {
+          details: `${res.connection?.bankName || 'Demo Bank'} · ${newCount}`
+        }),
+        'success'
+      );
+      return res;
+    } catch (err) {
+      showToast(err.message || i18n.t('toasts.bankCallbackFailed'), 'error');
+      throw err;
+    } finally {
+      setBankSyncLoading(false);
+    }
+  }, [applySnapshot, showToast]);
+
+  const syncConnectedBank = useCallback(async () => {
+    if (!userId || user?.isGuest) return null;
+    setBankSyncLoading(true);
+    try {
+      const res = await bankService.syncNow();
+      if (res.connection) setBankConnection(res.connection);
+      if (Array.isArray(res.recentBankTransactions)) {
+        setRecentBankTransactions(res.recentBankTransactions);
+      }
+      if (res.snapshot) applySnapshot(res.snapshot);
+      const summary = res.summary || {};
+      const parts = [];
+      if (summary.importedIncomeCount) parts.push(i18n.t('toasts.incomeCount', { count: summary.importedIncomeCount }));
+      if (summary.importedExpenseCount) parts.push(i18n.t('toasts.expenseCount', { count: summary.importedExpenseCount }));
+      if (summary.reconciledBillsCount) parts.push(i18n.t('toasts.reconciledCount', { count: summary.reconciledBillsCount }));
+      showToast(
+        parts.length > 0
+          ? i18n.t('toasts.bankSyncCompleteDetails', { details: parts.join(', ') })
+          : i18n.t('toasts.bankSyncComplete'),
+        'success'
+      );
+      return res;
+    } catch (err) {
+      if (err.code === 'CONSENT_REVOKED' || err.status === 403) {
+        await refreshBankStatus();
+      }
+      showToast(err.message || i18n.t('toasts.bankSyncFailed'), 'error');
+      throw err;
+    } finally {
+      setBankSyncLoading(false);
+    }
+  }, [userId, user?.isGuest, applySnapshot, refreshBankStatus, showToast]);
+
+  const disconnectConnectedBank = useCallback(async () => {
+    if (!userId || user?.isGuest) return null;
+    setBankSyncLoading(true);
+    try {
+      const res = await bankService.disconnect();
+      setBankConnection(null);
+      setRecentBankTransactions([]);
+      if (res.snapshot) applySnapshot(res.snapshot);
+      showToast(i18n.t('toasts.bankDisconnected'), 'success');
+      return res;
+    } catch (err) {
+      showToast(err.message || i18n.t('toasts.bankDisconnectFailed'), 'error');
+      throw err;
+    } finally {
+      setBankSyncLoading(false);
+    }
+  }, [userId, user?.isGuest, applySnapshot, showToast]);
 
   // Reset to clean empty ledger on backend & state
   const resetToDemoData = useCallback(async () => {
@@ -595,12 +801,15 @@ export function AppProvider({ children }) {
       ...data.user,
       isAuthenticated: true
     };
+    if (authUser.preferredLanguage) {
+      syncUiLanguage(authUser.preferredLanguage);
+    }
     try {
       storageService.set(storageService.KEYS.USER_PROFILE, authUser);
     } catch {}
     setUser(authUser);
     return data;
-  }, []);
+  }, [syncUiLanguage]);
 
   const linkGoogleAccount = useCallback(async ({ email, password, credential }) => {
     const data = await authService.linkGoogleAccount({ email, password, credential });
@@ -624,21 +833,29 @@ export function AppProvider({ children }) {
       ...data.user,
       isAuthenticated: true
     };
+    if (authUser.preferredLanguage) {
+      syncUiLanguage(authUser.preferredLanguage);
+    }
     try {
       storageService.set(storageService.KEYS.USER_PROFILE, authUser);
     } catch {}
     setUser(authUser);
     return data;
-  }, []);
+  }, [syncUiLanguage]);
 
   const registerWithEmail = useCallback(async (email, name, password) => {
     sessionEpochRef.current += 1;
+    const chosenLang = getStoredLanguage();
     const data = await authService.registerWithEmail(email, name, password);
     const authUser = {
       ...INITIAL_USER,
       ...data.user,
+      preferredLanguage: data.user?.preferredLanguage || chosenLang,
       isAuthenticated: true
     };
+    if (chosenLang && chosenLang !== 'en' && authUser.id) {
+      apiService.updateUserLanguage(authUser.id, chosenLang).catch(() => {});
+    }
     try {
       storageService.set(storageService.KEYS.USER_PROFILE, authUser);
     } catch {}
@@ -682,6 +899,8 @@ export function AppProvider({ children }) {
     setIsBreakdownFallback(false);
     setFallbackReason(null);
     setBackendComputed(null);
+    setBankConnection(null);
+    setRecentBankTransactions([]);
     setNotificationsDrawerOpen(false);
     setSettingsModalOpen(false);
     setUser(INITIAL_USER);
@@ -710,15 +929,16 @@ export function AppProvider({ children }) {
     try {
       storageService.set(storageService.KEYS.USER_PROFILE, authUser);
     } catch {}
+    const guestLang = getStoredLanguage();
     const guestComputed = computeFinancialSnapshot(
       {
-        preferences: EMPTY_PREFERENCES,
+        preferences: { ...EMPTY_PREFERENCES, preferredLanguage: guestLang },
         incomes: [],
         expenses: [],
         leanSavings: EMPTY_LEAN_SAVINGS,
         notifications: []
       },
-      authUser
+      { ...authUser, preferredLanguage: guestLang }
     );
     setBackendComputed(guestComputed);
     setUser(authUser);
@@ -727,6 +947,8 @@ export function AppProvider({ children }) {
     setExpenses([]);
     setLeanSavings(EMPTY_LEAN_SAVINGS);
     setNotifications([]);
+    setBankConnection(null);
+    setRecentBankTransactions([]);
     navigate('/dashboard', { replace: true });
     return data;
   }, [navigate]);
@@ -762,6 +984,11 @@ export function AppProvider({ children }) {
     setMobileMenuOpen,
     quickAddModalOpen,
     setQuickAddModalOpen,
+    quickAddInitialTab,
+    setQuickAddInitialTab,
+    openQuickAdd,
+    language,
+    changeLanguage,
     notificationsDrawerOpen,
     setNotificationsDrawerOpen,
     settingsModalOpen,
@@ -803,6 +1030,14 @@ export function AppProvider({ children }) {
     resetToDemoData,
     refreshData,
     isSyncing,
+    bankConnection,
+    recentBankTransactions,
+    bankSyncLoading,
+    refreshBankStatus,
+    startBankConnect,
+    exchangeBankCode,
+    syncConnectedBank,
+    disconnectConnectedBank,
     isBreakdownFallback,
     fallbackReason,
     statusToast,
@@ -830,8 +1065,13 @@ export function AppProvider({ children }) {
     setActiveRoute,
     mobileMenuOpen,
     quickAddModalOpen,
+    quickAddInitialTab,
+    openQuickAdd,
+    language,
+    changeLanguage,
     notificationsDrawerOpen,
     settingsModalOpen,
+    user,
     balanceDetails,
     safeToSpend,
     standardForecast,
@@ -858,6 +1098,14 @@ export function AppProvider({ children }) {
     resetToDemoData,
     refreshData,
     isSyncing,
+    bankConnection,
+    recentBankTransactions,
+    bankSyncLoading,
+    refreshBankStatus,
+    startBankConnect,
+    exchangeBankCode,
+    syncConnectedBank,
+    disconnectConnectedBank,
     isBreakdownFallback,
     fallbackReason,
     statusToast,
@@ -879,6 +1127,8 @@ export function AppProvider({ children }) {
     </AppContext.Provider>
   );
 }
+
+export { AppContext };
 
 export function useApp() {
   const context = useContext(AppContext);

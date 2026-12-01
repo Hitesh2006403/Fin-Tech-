@@ -36,7 +36,8 @@ export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
   supabaseKey &&
   supabaseUrl.startsWith('https://') &&
-  !supabaseUrl.includes('your-project-ref')
+  !supabaseUrl.includes('your-project') &&
+  !supabaseKey.includes('your-')
 );
 
 export const supabase = isSupabaseConfigured

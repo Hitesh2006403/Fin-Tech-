@@ -1,19 +1,17 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAdmin } from '../../context/AdminContext.jsx';
 import { formatINR } from '../../services/financialEngine.js';
+import { localizeCategory, localizeStatus } from '../../i18n/helpers.js';
 import {
-  IndianRupee,
   Search,
   ArrowUpRight,
   ArrowDownRight,
-  Download,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Filter
+  Download
 } from 'lucide-react';
 
 export function AdminTransactionsView() {
+  const { t } = useTranslation();
   const { transactions } = useAdmin();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -22,32 +20,32 @@ export function AdminTransactionsView() {
 
   const safeTransactions = Array.isArray(transactions) ? transactions : [];
 
-  const filteredTx = safeTransactions.filter(t => {
+  const filteredTx = safeTransactions.filter(txItem => {
     const matchesSearch =
-      t?.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      t?.category?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      t?.userName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      t?.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      t?.id?.toLowerCase().includes(searchTerm.toLowerCase());
+      txItem?.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      txItem?.category?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      txItem?.userName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      txItem?.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      txItem?.id?.toLowerCase().includes(searchTerm.toLowerCase());
 
-    const matchesType = typeFilter === 'all' || t?.type === typeFilter;
-    const matchesStatus = statusFilter === 'all' || t?.status === statusFilter;
+    const matchesType = typeFilter === 'all' || txItem?.type === typeFilter;
+    const matchesStatus = statusFilter === 'all' || txItem?.status === statusFilter;
 
     return matchesSearch && matchesType && matchesStatus;
   });
 
   const exportCSV = () => {
     const headers = ['ID', 'Type', 'Title', 'Category', 'Amount (INR)', 'Date', 'Status', 'User Name', 'Email'];
-    const rows = filteredTx.map(t => [
-      t?.id || '',
-      t?.type || '',
-      `"${(t?.title || '').replace(/"/g, '""')}"`,
-      `"${t?.category || ''}"`,
-      t?.amount || 0,
-      t?.date || '',
-      t?.status || '',
-      `"${t?.userName || ''}"`,
-      `"${t?.email || ''}"`
+    const rows = filteredTx.map(txItem => [
+      txItem?.id || '',
+      txItem?.type || '',
+      `"${(txItem?.title || '').replace(/"/g, '""')}"`,
+      `"${txItem?.category || ''}"`,
+      txItem?.amount || 0,
+      txItem?.date || '',
+      txItem?.status || '',
+      `"${txItem?.userName || ''}"`,
+      `"${txItem?.email || ''}"`
     ]);
 
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
@@ -72,10 +70,10 @@ export function AdminTransactionsView() {
       }}>
         <div>
           <h2 style={{ fontSize: 22, fontWeight: 800, color: '#F8FAFC', margin: '0 0 4px 0' }}>
-            Platform Transactions
+            {t('admin.txTitle')}
           </h2>
           <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
-            Audit financial transactions, deposits, and bill obligations across all user accounts.
+            {t('admin.txDesc')}
           </p>
         </div>
 
@@ -101,7 +99,7 @@ export function AdminTransactionsView() {
           onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(99, 102, 241, 0.12)'; e.currentTarget.style.color = '#818CF8'; }}
         >
           <Download size={15} />
-          <span>Export CSV Report</span>
+          <span>{t('admin.exportCsvReport')}</span>
         </button>
       </div>
 
@@ -124,7 +122,7 @@ export function AdminTransactionsView() {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by transaction title, user, or category..."
+            placeholder={t('admin.txSearchPlaceholder')}
             style={{
               width: '100%',
               padding: '9px 14px 9px 40px',
@@ -142,24 +140,27 @@ export function AdminTransactionsView() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {/* Type filters */}
           <div style={{ display: 'flex', gap: 6 }}>
-            {['all', 'income', 'expense'].map(tp => (
+            {[
+              { id: 'all', label: t('common.all') },
+              { id: 'income', label: t('analyzer.metricIncome') },
+              { id: 'expense', label: t('analyzer.metricExpenses') }
+            ].map(tp => (
               <button
-                key={tp}
+                key={tp.id}
                 type="button"
-                onClick={() => setTypeFilter(tp)}
+                onClick={() => setTypeFilter(tp.id)}
                 style={{
                   padding: '6px 12px',
                   borderRadius: 8,
                   border: 'none',
-                  background: typeFilter === tp ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.04)',
-                  color: typeFilter === tp ? '#818CF8' : '#94A3B8',
+                  background: typeFilter === tp.id ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                  color: typeFilter === tp.id ? '#818CF8' : '#94A3B8',
                   fontSize: 12,
                   fontWeight: 700,
-                  cursor: 'pointer',
-                  textTransform: 'capitalize'
+                  cursor: 'pointer'
                 }}
               >
-                {tp}
+                {tp.label}
               </button>
             ))}
           </div>
@@ -168,23 +169,27 @@ export function AdminTransactionsView() {
 
           {/* Status filters */}
           <div style={{ display: 'flex', gap: 6 }}>
-            {['all', 'Completed', 'Pending'].map(st => (
+            {[
+              { id: 'all', label: t('common.all') },
+              { id: 'Completed', label: t('statuses.paid') },
+              { id: 'Pending', label: t('statuses.pending') }
+            ].map(st => (
               <button
-                key={st}
+                key={st.id}
                 type="button"
-                onClick={() => setStatusFilter(st)}
+                onClick={() => setStatusFilter(st.id)}
                 style={{
                   padding: '6px 12px',
                   borderRadius: 8,
                   border: 'none',
-                  background: statusFilter === st ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.04)',
-                  color: statusFilter === st ? '#818CF8' : '#94A3B8',
+                  background: statusFilter === st.id ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                  color: statusFilter === st.id ? '#818CF8' : '#94A3B8',
                   fontSize: 12,
                   fontWeight: 700,
                   cursor: 'pointer'
                 }}
               >
-                {st}
+                {st.label}
               </button>
             ))}
           </div>
@@ -204,19 +209,19 @@ export function AdminTransactionsView() {
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Tx Record</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>User Account</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Category</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Date</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Status</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8', textAlign: 'right' }}>Amount</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.txColRecord')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.txColUser')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('common.category')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('common.date')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('common.status')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8', textAlign: 'right' }}>{t('common.amount')}</th>
               </tr>
             </thead>
             <tbody>
               {filteredTx.length === 0 ? (
                 <tr>
                   <td colSpan="6" style={{ padding: '36px', textAlign: 'center', color: '#64748B', fontSize: 14 }}>
-                    No transactions matching your filter criteria.
+                    {t('admin.txNoMatch')}
                   </td>
                 </tr>
               ) : (
@@ -266,7 +271,7 @@ export function AdminTransactionsView() {
                       </td>
 
                       <td style={{ padding: '14px', fontSize: 13, color: '#94A3B8' }}>
-                        {tx.category || 'General'}
+                        {localizeCategory(t, tx.category || 'General')}
                       </td>
 
                       <td style={{ padding: '14px', fontSize: 12.5, color: '#94A3B8' }}>
@@ -283,7 +288,7 @@ export function AdminTransactionsView() {
                           color: isCompleted ? '#34D399' : '#FBBF24',
                           border: `1px solid ${isCompleted ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`
                         }}>
-                          {tx.status}
+                          {localizeStatus(t, tx.status)}
                         </span>
                       </td>
 

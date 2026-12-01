@@ -1,21 +1,26 @@
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAdmin } from '../../context/AdminContext.jsx';
+import { useApp } from '../../context/AppContext.jsx';
+import { localizeStatus } from '../../i18n/helpers.js';
 import {
   Users,
   UserCheck,
   AlertTriangle,
   IndianRupee,
-  ArrowUpRight,
-  ArrowDownRight,
   Calendar,
   Eye,
   Edit2,
   Ban,
   MessageSquare,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Landmark
 } from 'lucide-react';
 
 export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllLogs }) {
+  const { t } = useTranslation();
+  const { language } = useApp();
+  const dateLocale = language === 'kn' ? 'kn-IN' : 'en-IN';
   const {
     stats,
     usersList,
@@ -36,6 +41,11 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
   const activeUsers = stats?.activeUsers ?? safeUsersList.filter(u => u?.status !== 'Blocked').length;
   const reportedIssues = stats?.reportedIssues ?? 0;
   const totalTransactions = stats?.totalTransactions ?? 0;
+  const totalBankAccounts = stats?.totalBankAccounts ?? 0;
+  const connectedBankLinks = stats?.connectedBankLinks ?? 0;
+  const totalBankSyncedTransactions = stats?.totalBankSyncedTransactions ?? 0;
+  const bankAccountsList = Array.isArray(stats?.bankAccounts) ? stats.bankAccounts : [];
+  const bankSchema = stats?.bankSchema || { ready: false, missingTables: [] };
 
   // Recent users (take first 5)
   const recentUsers = safeUsersList.slice(0, 5);
@@ -104,14 +114,14 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
             margin: '0 0 4px 0',
             letterSpacing: -0.4
           }}>
-            Admin Dashboard
+            {t('admin.dashboardTitle')}
           </h1>
           <p style={{
             fontSize: 13.5,
             color: '#94A3B8',
             margin: 0
           }}>
-            Monitor and manage your FinTech platform efficiently.
+            {t('admin.dashboardSubtitle')}
           </p>
         </div>
 
@@ -131,7 +141,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
             fontWeight: 600
           }}>
             <Calendar size={15} color="#818CF8" />
-            <span>{new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+            <span>{new Date().toLocaleDateString(dateLocale, { day: '2-digit', month: 'short', year: 'numeric' })}</span>
           </div>
 
           {/* System Online Pill */}
@@ -154,7 +164,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
               background: '#10B981',
               boxShadow: '0 0 10px #10B981'
             }} />
-            <span>System Online</span>
+            <span>{t('admin.systemOnline')}</span>
           </div>
         </div>
       </div>
@@ -189,7 +199,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
             </div>
 
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8' }}>Total Users</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8' }}>{t('admin.totalUsers')}</div>
               <div style={{ fontSize: 26, fontWeight: 800, color: '#F8FAFC', letterSpacing: -0.5 }}>
                 {totalUsers.toLocaleString()}
               </div>
@@ -198,7 +208,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#10B981', fontSize: 12, fontWeight: 700 }}>
-              <span>Live registered accounts</span>
+              <span>{t('admin.liveRegisteredAccounts')}</span>
             </div>
 
             {/* Indigo Sparkline SVG */}
@@ -241,7 +251,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
             </div>
 
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8' }}>Active Users</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8' }}>{t('admin.activeUsers')}</div>
               <div style={{ fontSize: 26, fontWeight: 800, color: '#F8FAFC', letterSpacing: -0.5 }}>
                 {activeUsers.toLocaleString()}
               </div>
@@ -250,7 +260,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#10B981', fontSize: 12, fontWeight: 700 }}>
-              <span>{stats?.blockedUsers ?? 0} blocked account(s)</span>
+              <span>{t('admin.blockedAccounts', { count: stats?.blockedUsers ?? 0 })}</span>
             </div>
 
             <svg width="90" height="26" viewBox="0 0 90 26" fill="none">
@@ -292,7 +302,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
             </div>
 
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8' }}>Reported Issues</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8' }}>{t('admin.reportedIssues')}</div>
               <div style={{ fontSize: 26, fontWeight: 800, color: '#F8FAFC', letterSpacing: -0.5 }}>
                 {reportedIssues}
               </div>
@@ -301,7 +311,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: reportedIssues > 0 ? '#EF4444' : '#34D399', fontSize: 12, fontWeight: 700 }}>
-              <span>Open: {stats?.openIssues ?? 0}</span>
+              <span>{t('admin.openCount', { count: stats?.openIssues ?? 0 })}</span>
             </div>
 
             <svg width="90" height="26" viewBox="0 0 90 26" fill="none">
@@ -343,7 +353,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
             </div>
 
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8' }}>Total Transactions</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8' }}>{t('admin.totalTransactions')}</div>
               <div style={{ fontSize: 26, fontWeight: 800, color: '#F8FAFC', letterSpacing: -0.5 }}>
                 {totalTransactions.toLocaleString()}
               </div>
@@ -352,7 +362,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#A5B4FC', fontSize: 12, fontWeight: 700 }}>
-              <span>Volume: ₹{Number(stats?.totalVolumeINR ?? 0).toLocaleString('en-IN')}</span>
+              <span>{t('admin.volumeLabel', { amount: `₹${Number(stats?.totalVolumeINR ?? 0).toLocaleString('en-IN')}` })}</span>
             </div>
 
             <svg width="90" height="26" viewBox="0 0 90 26" fill="none">
@@ -365,11 +375,53 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
             </svg>
           </div>
         </div>
+
+        {/* Card 5: Bank Accounts Added */}
+        <div style={{
+          background: 'rgba(14, 21, 34, 0.78)',
+          backdropFilter: 'blur(20px)',
+          border: '1px solid rgba(255, 255, 255, 0.07)',
+          borderTop: '1px solid rgba(56, 189, 248, 0.45)',
+          borderRadius: 16,
+          padding: '20px 22px',
+          boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.4), inset 0 1px 0 0 rgba(255, 255, 255, 0.08)',
+          position: 'relative',
+          overflow: 'hidden'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <div style={{
+              width: 44,
+              height: 44,
+              borderRadius: 12,
+              background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.22) 0%, rgba(14, 165, 233, 0.12) 100%)',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#38BDF8'
+            }}>
+              <Landmark size={22} />
+            </div>
+
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8' }}>{t('admin.bankAccountsAdded')}</div>
+              <div style={{ fontSize: 26, fontWeight: 800, color: '#F8FAFC', letterSpacing: -0.5 }}>
+                {totalBankAccounts.toLocaleString()}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#7DD3FC', fontSize: 12, fontWeight: 700 }}>
+              <span>{t('admin.bankSummaryMeta', { linked: connectedBankLinks, txCount: totalBankSyncedTransactions })}</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* 3. Middle Grid: User Growth Chart, Expense vs Income Chart, and Recent Activity */}
       <div className="admin-dashboard-middle-grid">
-        {/* Left Column: User Growth Chart (5 cols) */}
+        {/* Left Column: User Growth Chart */}
         <div className="admin-col-growth" style={{
           background: 'rgba(14, 21, 34, 0.78)',
           backdropFilter: 'blur(20px)',
@@ -380,7 +432,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
             <h3 style={{ fontSize: 16, fontWeight: 700, color: '#F8FAFC', margin: 0 }}>
-              User Growth
+              {t('admin.userGrowth')}
             </h3>
             <select
               value={growthTimeframe}
@@ -396,9 +448,9 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                 cursor: 'pointer'
               }}
             >
-              <option value="7days">Last 7 Days</option>
-              <option value="30days">Last 30 Days</option>
-              <option value="1year">This Year</option>
+              <option value="7days">{t('admin.last7Days')}</option>
+              <option value="30days">{t('admin.last30Days')}</option>
+              <option value="1year">{t('admin.thisYear')}</option>
             </select>
           </div>
 
@@ -406,7 +458,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
           <div style={{ position: 'relative', height: 210, width: '100%' }}>
             {points.length === 0 ? (
               <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B', fontSize: 13 }}>
-                No registered user growth data yet
+                {t('admin.noGrowthData')}
               </div>
             ) : (
             <svg
@@ -507,13 +559,13 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                 whiteSpace: 'nowrap',
                 zIndex: 20
               }}>
-                {hoveredPoint.date}: {Number(hoveredPoint.count || 0).toLocaleString()} users
+                {hoveredPoint.date}: {Number(hoveredPoint.count || 0).toLocaleString()} {t('admin.navUsers')}
               </div>
             )}
           </div>
         </div>
 
-        {/* Center Column: Expense vs Income Chart (4 cols) */}
+        {/* Center Column: Expense vs Income Chart */}
         <div className="admin-col-income-expense" style={{
           background: 'rgba(14, 21, 34, 0.78)',
           backdropFilter: 'blur(20px)',
@@ -524,7 +576,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
             <h3 style={{ fontSize: 16, fontWeight: 700, color: '#F8FAFC', margin: 0 }}>
-              Expense vs Income
+              {t('admin.expenseVsIncome')}
             </h3>
             <select
               value={expenseTimeframe}
@@ -540,8 +592,8 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                 cursor: 'pointer'
               }}
             >
-              <option value="thisMonth">This Month</option>
-              <option value="lastMonth">Last Month</option>
+              <option value="thisMonth">{t('common.thisMonth')}</option>
+              <option value="lastMonth">{t('admin.lastMonth')}</option>
             </select>
           </div>
 
@@ -549,11 +601,11 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#94A3B8' }}>
               <span style={{ width: 8, height: 8, borderRadius: 2, background: '#10B981' }} />
-              <span>Income</span>
+              <span>{t('analyzer.metricIncome')}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#94A3B8' }}>
               <span style={{ width: 8, height: 8, borderRadius: 2, background: '#818CF8' }} />
-              <span>Expenses</span>
+              <span>{t('analyzer.metricExpenses')}</span>
             </div>
           </div>
 
@@ -561,7 +613,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
           <div style={{ height: 180, display: 'flex', alignItems: 'flex-end', gap: 10, paddingBottom: 20, position: 'relative' }}>
             {(!barSeries || barSeries.length === 0) ? (
               <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B', fontSize: 13 }}>
-                No platform transactions recorded yet
+                {t('admin.noPlatformTx')}
               </div>
             ) : barSeries.map((bar, idx) => {
               const maxBarVal = Math.max(1000, ...barSeries.flatMap(b => [Number(b?.income) || 0, Number(b?.expenses) || 0]));
@@ -637,14 +689,14 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                 boxShadow: '0 4px 16px rgba(0,0,0,0.6)'
               }}>
                 <div style={{ fontWeight: 700, marginBottom: 2 }}>{hoveredBar.date || ''}</div>
-                <div style={{ color: '#34D399' }}>Income: ₹{Number(hoveredBar.income || 0).toLocaleString()}</div>
-                <div style={{ color: '#818CF8' }}>Expenses: ₹{Number(hoveredBar.expenses || 0).toLocaleString()}</div>
+                <div style={{ color: '#34D399' }}>{t('analyzer.metricIncome')}: ₹{Number(hoveredBar.income || 0).toLocaleString()}</div>
+                <div style={{ color: '#818CF8' }}>{t('analyzer.metricExpenses')}: ₹{Number(hoveredBar.expenses || 0).toLocaleString()}</div>
               </div>
             )}
           </div>
         </div>
 
-        {/* Right Column: Recent Activity (3 cols) */}
+        {/* Right Column: Recent Activity */}
         <div className="admin-col-activity" style={{
           background: 'rgba(14, 21, 34, 0.78)',
           backdropFilter: 'blur(20px)',
@@ -657,7 +709,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <h3 style={{ fontSize: 16, fontWeight: 700, color: '#F8FAFC', margin: 0 }}>
-              Recent Activity
+              {t('admin.recentActivity')}
             </h3>
             <button
               type="button"
@@ -675,14 +727,14 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
               onMouseEnter={(e) => { e.currentTarget.style.color = '#FFFFFF'; }}
               onMouseLeave={(e) => { e.currentTarget.style.color = '#818CF8'; }}
             >
-              View All →
+              {t('admin.viewAllArrow')}
             </button>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {recentActivity.length === 0 ? (
               <div style={{ color: '#64748B', fontSize: 12.5, padding: '18px 0', textAlign: 'center' }}>
-                No recent platform activity yet
+                {t('admin.noRecentActivity')}
               </div>
             ) : recentActivity.map((act) => (
               <div key={act.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
@@ -703,6 +755,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                   {act.type === 'user_blocked' && <Ban size={14} />}
                   {act.type === 'transaction' && <ArrowRightLeft size={14} />}
                   {act.type === 'feedback' && <MessageSquare size={14} />}
+                  {act.type === 'bank_account' && <Landmark size={14} />}
                 </div>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -735,10 +788,10 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, flexWrap: 'wrap', gap: 12 }}>
           <div>
             <h3 style={{ fontSize: 17, fontWeight: 700, color: '#F8FAFC', margin: '0 0 4px 0' }}>
-              Recent Platform Users
+              {t('admin.recentPlatformUsers')}
             </h3>
             <p style={{ fontSize: 12.5, color: '#94A3B8', margin: 0 }}>
-              Live overview of registered user accounts and authorization status.
+              {t('admin.recentPlatformUsersDesc')}
             </p>
           </div>
           <button
@@ -758,7 +811,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
             onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(99, 102, 241, 0.22)'; e.currentTarget.style.color = '#FFFFFF'; }}
             onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(99, 102, 241, 0.12)'; e.currentTarget.style.color = '#818CF8'; }}
           >
-            View All Users →
+            {t('admin.viewAllUsers')}
           </button>
         </div>
 
@@ -766,24 +819,26 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>User ID</th>
-                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Name</th>
-                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Email</th>
-                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Status</th>
-                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Joined On</th>
-                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8', textAlign: 'right' }}>Actions</th>
+                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colUserId')}</th>
+                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colName')}</th>
+                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colEmail')}</th>
+                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colLinkedBank')}</th>
+                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colStatus')}</th>
+                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colJoinedOn')}</th>
+                <th style={{ padding: '12px 16px', fontSize: 12, fontWeight: 700, color: '#94A3B8', textAlign: 'right' }}>{t('admin.colActions')}</th>
               </tr>
             </thead>
             <tbody>
               {recentUsers.length === 0 ? (
                 <tr>
-                  <td colSpan="6" style={{ padding: '32px', textAlign: 'center', color: '#64748B', fontSize: 13.5 }}>
-                    No registered user accounts found.
+                  <td colSpan="7" style={{ padding: '32px', textAlign: 'center', color: '#64748B', fontSize: 13.5 }}>
+                    {t('admin.noRegisteredUsers')}
                   </td>
                 </tr>
               ) : (
                 recentUsers.map((u) => {
                   const isBlocked = u.status === 'Blocked' || u.status === 'blocked';
+                  const bankInfo = u.bankConnectionSummary;
                   return (
                     <tr
                       key={u.id}
@@ -803,6 +858,23 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                     <td style={{ padding: '14px 16px', fontSize: 13, color: '#94A3B8' }}>
                       {u.email}
                     </td>
+                    <td style={{ padding: '14px 16px', fontSize: 12.5 }}>
+                      {bankInfo?.status === 'connected' ? (
+                        <span style={{
+                          padding: '3px 8px',
+                          borderRadius: 6,
+                          background: 'rgba(56, 189, 248, 0.14)',
+                          color: '#7DD3FC',
+                          border: '1px solid rgba(56, 189, 248, 0.3)',
+                          fontWeight: 700,
+                          fontSize: 11
+                        }}>
+                          {bankInfo.accountNumberMasked}
+                        </span>
+                      ) : (
+                        <span style={{ color: '#64748B', fontSize: 12 }}>{t('admin.notLinked')}</span>
+                      )}
+                    </td>
                     <td style={{ padding: '14px 16px' }}>
                       <span style={{
                         fontSize: 11,
@@ -813,7 +885,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                         color: isBlocked ? '#F87171' : '#34D399',
                         border: `1px solid ${isBlocked ? 'rgba(239, 68, 68, 0.3)' : 'rgba(16, 185, 129, 0.3)'}`
                       }}>
-                        {u.status}
+                        {isBlocked ? t('admin.filterBlocked') : t('admin.filterActive')}
                       </span>
                     </td>
                     <td style={{ padding: '14px 16px', fontSize: 12.5, color: '#94A3B8' }}>
@@ -823,7 +895,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
                         <button
                           type="button"
-                          title="View User Details"
+                          title={t('admin.userAccountProfile')}
                           onClick={() => setSelectedUserModal(u)}
                           style={{
                             background: 'rgba(255, 255, 255, 0.05)',
@@ -842,7 +914,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
                         <button
                           type="button"
-                          title="Edit User"
+                          title={t('admin.editUserRecord')}
                           onClick={() => setSelectedUserModal({ ...u, isEditing: true })}
                           style={{
                             background: 'rgba(255, 255, 255, 0.05)',
@@ -861,7 +933,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
                         <button
                           type="button"
-                          title={isBlocked ? 'Unblock User' : 'Block User'}
+                          title={isBlocked ? t('admin.activate') : t('admin.suspend')}
                           onClick={() => toggleUserStatus(u, isBlocked ? 'Unblocked by admin' : 'Suspicious activity')}
                           style={{
                             background: isBlocked ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
@@ -880,6 +952,88 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                   </tr>
                 );
               }))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* 5. Registered Demo Bank Accounts Registry */}
+      <div style={{
+        background: 'rgba(14, 21, 34, 0.78)',
+        backdropFilter: 'blur(20px)',
+        border: '1px solid rgba(255, 255, 255, 0.07)',
+        borderRadius: 16,
+        padding: '22px 24px',
+        boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.4)'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <h3 style={{ fontSize: 17, fontWeight: 700, color: '#F8FAFC', margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Landmark size={18} color="#38BDF8" />
+              <span>{t('admin.bankAccountsAdded')} ({totalBankAccounts})</span>
+            </h3>
+            <p style={{ fontSize: 12.5, color: '#94A3B8', margin: 0 }}>
+              {t('admin.bankRegistryDesc', {
+                linked: connectedBankLinks,
+                balance: `₹${Number(stats?.totalBankReportedBalance ?? 0).toLocaleString('en-IN')}`
+              })}
+            </p>
+          </div>
+
+          <span style={{
+            fontSize: 11.5,
+            fontWeight: 700,
+            padding: '5px 12px',
+            borderRadius: 999,
+            background: bankSchema.ready ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+            border: `1px solid ${bankSchema.ready ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+            color: bankSchema.ready ? '#34D399' : '#FCD34D'
+          }}>
+            {bankSchema.ready
+              ? t('admin.bankSchemaActive')
+              : t('admin.bankSchemaPending', { count: bankSchema.missingTables?.length || 5 })}
+          </span>
+        </div>
+
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                <th style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colAccountHolder')}</th>
+                <th style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colAccountNumber')}</th>
+                <th style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colAccountType')}</th>
+                <th style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colAvailBalance')}</th>
+                <th style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colCreated')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bankAccountsList.length === 0 ? (
+                <tr>
+                  <td colSpan="5" style={{ padding: '24px', textAlign: 'center', color: '#64748B', fontSize: 13 }}>
+                    {t('admin.noBankAccountsYet')}
+                  </td>
+                </tr>
+              ) : (
+                bankAccountsList.slice(0, 8).map(acc => (
+                  <tr key={acc.id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
+                    <td style={{ padding: '12px 14px', fontSize: 13, color: '#F8FAFC', fontWeight: 600 }}>
+                      {acc.accountHolderName} <span style={{ color: '#94A3B8', fontWeight: 400 }}>({acc.email})</span>
+                    </td>
+                    <td style={{ padding: '12px 14px', fontSize: 13, color: '#7DD3FC', fontWeight: 700 }}>
+                      {acc.accountNumberMasked}
+                    </td>
+                    <td style={{ padding: '12px 14px', fontSize: 12.5, color: '#CBD5E1' }}>
+                      {acc.accountType}
+                    </td>
+                    <td style={{ padding: '12px 14px', fontSize: 13, color: '#34D399', fontWeight: 700 }}>
+                      ₹{Number(acc.availableBalance || 0).toLocaleString('en-IN')}
+                    </td>
+                    <td style={{ padding: '12px 14px', fontSize: 12, color: '#94A3B8' }}>
+                      {acc.createdAt ? new Date(acc.createdAt).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -908,34 +1062,34 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
             boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.75)'
           }}>
             <h3 style={{ fontSize: 18, fontWeight: 700, color: '#F8FAFC', margin: '0 0 16px 0' }}>
-              {selectedUserModal.isEditing ? 'Edit User Record' : 'User Account Profile'}
+              {selectedUserModal.isEditing ? t('admin.editUserRecord') : t('admin.userAccountProfile')}
             </h3>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
               <div>
-                <span style={{ color: '#94A3B8' }}>Identifier:</span>{' '}
+                <span style={{ color: '#94A3B8' }}>{t('admin.colUserId')}:</span>{' '}
                 <strong style={{ color: '#F8FAFC' }}>{selectedUserModal.id}</strong>
               </div>
               <div>
-                <span style={{ color: '#94A3B8' }}>Full Name:</span>{' '}
+                <span style={{ color: '#94A3B8' }}>{t('admin.colName')}:</span>{' '}
                 <strong style={{ color: '#F8FAFC' }}>{selectedUserModal.name}</strong>
               </div>
               <div>
-                <span style={{ color: '#94A3B8' }}>Email Address:</span>{' '}
+                <span style={{ color: '#94A3B8' }}>{t('admin.colEmail')}:</span>{' '}
                 <strong style={{ color: '#818CF8' }}>{selectedUserModal.email}</strong>
               </div>
               <div>
-                <span style={{ color: '#94A3B8' }}>Platform Role:</span>{' '}
-                <strong style={{ color: '#F8FAFC' }}>{selectedUserModal.role || 'Treasury Planner'}</strong>
+                <span style={{ color: '#94A3B8' }}>{t('settings.professionalRole')}:</span>{' '}
+                <strong style={{ color: '#F8FAFC' }}>{selectedUserModal.role || t('nav.treasuryPlanner')}</strong>
               </div>
               <div>
-                <span style={{ color: '#94A3B8' }}>Account Status:</span>{' '}
+                <span style={{ color: '#94A3B8' }}>{t('admin.colStatus')}:</span>{' '}
                 <strong style={{ color: selectedUserModal.status === 'Blocked' ? '#F87171' : '#34D399' }}>
-                  {selectedUserModal.status}
+                  {localizeStatus(t, selectedUserModal.status)}
                 </strong>
               </div>
               <div>
-                <span style={{ color: '#94A3B8' }}>Registration Date:</span>{' '}
+                <span style={{ color: '#94A3B8' }}>{t('admin.colJoinedOn')}:</span>{' '}
                 <strong style={{ color: '#F8FAFC' }}>{selectedUserModal.joinedOn}</strong>
               </div>
             </div>
@@ -957,7 +1111,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                 onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.16)'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.1)'; }}
               >
-                Close
+                {t('common.close')}
               </button>
             </div>
           </div>

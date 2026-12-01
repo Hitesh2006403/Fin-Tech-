@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../../context/AppContext.jsx';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -10,8 +11,10 @@ import {
 } from 'lucide-react';
 
 export function MobileBottomNav() {
+  const { t } = useTranslation();
   const {
     setActiveRoute,
+    openQuickAdd,
     setQuickAddModalOpen
   } = useApp();
 
@@ -30,7 +33,7 @@ export function MobileBottomNav() {
   };
 
   return (
-    <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+    <nav className="mobile-bottom-nav" aria-label={t('nav.navigation')}>
       {/* 1. Overview */}
       <button
         type="button"
@@ -40,7 +43,7 @@ export function MobileBottomNav() {
         <div className="mobile-nav-icon-wrap">
           <LayoutDashboard size={20} />
         </div>
-        <span className="mobile-nav-label">Overview</span>
+        <span className="mobile-nav-label">{t('nav.dashboardShort')}</span>
       </button>
 
       {/* 2. Cash & Ledger */}
@@ -52,7 +55,7 @@ export function MobileBottomNav() {
         <div className="mobile-nav-icon-wrap">
           <Wallet size={20} />
         </div>
-        <span className="mobile-nav-label">Ledger</span>
+        <span className="mobile-nav-label">{t('nav.ledgerShort')}</span>
       </button>
 
       {/* 3. Center Quick Add Elevated Button */}
@@ -60,8 +63,8 @@ export function MobileBottomNav() {
         <button
           type="button"
           className="mobile-center-add-btn"
-          onClick={() => setQuickAddModalOpen(true)}
-          aria-label="Add transaction"
+          onClick={() => (openQuickAdd ? openQuickAdd('income') : setQuickAddModalOpen(true))}
+          aria-label={t('nav.quickAdd')}
         >
           <Plus size={22} strokeWidth={2.5} />
         </button>
@@ -76,7 +79,7 @@ export function MobileBottomNav() {
         <div className="mobile-nav-icon-wrap">
           <LineChart size={20} />
         </div>
-        <span className="mobile-nav-label">Forecast</span>
+        <span className="mobile-nav-label">{t('nav.forecastShort')}</span>
       </button>
 
       {/* 5. AI Advisor */}
@@ -88,7 +91,7 @@ export function MobileBottomNav() {
         <div className="mobile-nav-icon-wrap">
           <Sparkles size={20} />
         </div>
-        <span className="mobile-nav-label">AI Advisor</span>
+        <span className="mobile-nav-label">{t('nav.analyzerShort')}</span>
       </button>
     </nav>
   );

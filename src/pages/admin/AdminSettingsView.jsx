@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAdmin } from '../../context/AdminContext.jsx';
 import {
-  Settings,
-  Shield,
   Plus,
   Trash2,
   CheckCircle2,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 
 export function AdminSettingsView() {
+  const { t } = useTranslation();
   const { settings, updateSettings } = useAdmin();
 
   const [platformName, setPlatformName] = useState(settings?.platformName || 'FinSight Treasury Platform');
@@ -27,12 +27,12 @@ export function AdminSettingsView() {
 
   const handleAddEmail = () => {
     if (!newEmail || !newEmail.includes('@')) {
-      setErrorMsg('Please enter a valid Google email address.');
+      setErrorMsg(t('errors.validation'));
       return;
     }
     const clean = newEmail.trim().toLowerCase();
     if (adminEmails.includes(clean)) {
-      setErrorMsg('This email address is already in the authorized administrator whitelist.');
+      setErrorMsg(t('errors.validation'));
       return;
     }
     setAdminEmails(prev => [...prev, clean]);
@@ -42,7 +42,7 @@ export function AdminSettingsView() {
 
   const handleRemoveEmail = (targetEmail) => {
     if (adminEmails.length <= 1) {
-      setErrorMsg('At least one authorized administrator email must remain in the whitelist.');
+      setErrorMsg(t('errors.validation'));
       return;
     }
     setAdminEmails(prev => prev.filter(e => e !== targetEmail));
@@ -60,7 +60,7 @@ export function AdminSettingsView() {
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
-      setErrorMsg('Failed to update platform settings.');
+      setErrorMsg(t('errors.failedSave'));
     }
   };
 
@@ -76,10 +76,10 @@ export function AdminSettingsView() {
       }}>
         <div>
           <h2 style={{ fontSize: 22, fontWeight: 800, color: '#F8FAFC', margin: '0 0 4px 0' }}>
-            Platform & Security Settings
+            {t('admin.settingsPageTitle')}
           </h2>
           <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
-            Configure authorized administrator Google emails, system maintenance, and platform policies.
+            {t('admin.settingsPageDesc')}
           </p>
         </div>
 
@@ -105,7 +105,7 @@ export function AdminSettingsView() {
           onMouseLeave={(e) => { e.currentTarget.style.background = 'linear-gradient(135deg, #4F46E5 0%, #6366F1 100%)'; }}
         >
           <Save size={15} />
-          <span>Save Changes</span>
+          <span>{t('admin.saveChangesBtn')}</span>
         </button>
       </div>
 
@@ -122,7 +122,7 @@ export function AdminSettingsView() {
           gap: 10
         }}>
           <CheckCircle2 size={18} />
-          <span>Platform settings and admin whitelist saved successfully!</span>
+          <span>{t('admin.settingsSavedMsg')}</span>
         </div>
       )}
 
@@ -156,11 +156,11 @@ export function AdminSettingsView() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
           <KeyRound size={20} color="#818CF8" />
           <h3 style={{ fontSize: 17, fontWeight: 700, color: '#F8FAFC', margin: 0 }}>
-            Authorized Administrator Google Whitelist
+            {t('admin.whitelistTitle')}
           </h3>
         </div>
         <p style={{ fontSize: 13, color: '#94A3B8', margin: '0 0 18px 0', lineHeight: 1.5 }}>
-          Enforce strict Google OAuth security: Only accounts matching this whitelist can sign into the Admin Panel. Any other user attempting to login will be rejected with an access-denied policy.
+          {t('admin.whitelistDesc')}
         </p>
 
         {/* Existing Whitelist List */}
@@ -183,7 +183,7 @@ export function AdminSettingsView() {
                     padding: '2px 7px',
                     borderRadius: 4
                   }}>
-                    Primary Owner
+                    {t('admin.primaryOwner')}
                   </span>
                 )}
               </div>
@@ -191,7 +191,7 @@ export function AdminSettingsView() {
               <button
                 type="button"
                 onClick={() => handleRemoveEmail(email)}
-                title="Remove from whitelist"
+                title={t('common.remove')}
                 style={{
                   background: 'none',
                   border: 'none',
@@ -214,7 +214,7 @@ export function AdminSettingsView() {
             type="email"
             value={newEmail}
             onChange={(e) => setNewEmail(e.target.value)}
-            placeholder="Add new admin email (e.g. yourname@gmail.com)..."
+            placeholder={t('admin.addAdminPlaceholder')}
             style={{
               flex: 1,
               padding: '10px 14px',
@@ -247,7 +247,7 @@ export function AdminSettingsView() {
             onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(99, 102, 241, 0.15)'; e.currentTarget.style.color = '#818CF8'; }}
           >
             <Plus size={15} />
-            <span>Add to Whitelist</span>
+            <span>{t('admin.addWhitelistBtn')}</span>
           </button>
         </div>
       </div>
@@ -262,15 +262,15 @@ export function AdminSettingsView() {
         boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.4)'
       }}>
         <h3 style={{ fontSize: 17, fontWeight: 700, color: '#F8FAFC', margin: '0 0 16px 0' }}>
-          Platform Availability & Controls
+          {t('admin.availabilityTitle')}
         </h3>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Maintenance Mode Toggle */}
           <div className="admin-toggle-row">
             <div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: '#F8FAFC' }}>Maintenance Mode</div>
-              <div style={{ fontSize: 12, color: '#94A3B8' }}>Temporarily pause user access while server upgrades run.</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#F8FAFC' }}>{t('admin.maintenanceMode')}</div>
+              <div style={{ fontSize: 12, color: '#94A3B8' }}>{t('admin.maintenanceDesc')}</div>
             </div>
 
             <button
@@ -289,15 +289,15 @@ export function AdminSettingsView() {
               }}
             >
               {maintenanceMode ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
-              <span>{maintenanceMode ? 'Enabled' : 'Disabled'}</span>
+              <span>{maintenanceMode ? t('admin.enabled') : t('admin.disabled')}</span>
             </button>
           </div>
 
           {/* User Registration Toggle */}
           <div className="admin-toggle-row">
             <div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: '#F8FAFC' }}>Allow New Registrations</div>
-              <div style={{ fontSize: 12, color: '#94A3B8' }}>Allow prospective users to register accounts via Google SSO or email.</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#F8FAFC' }}>{t('admin.allowRegistrations')}</div>
+              <div style={{ fontSize: 12, color: '#94A3B8' }}>{t('admin.allowRegDesc')}</div>
             </div>
 
             <button
@@ -316,7 +316,7 @@ export function AdminSettingsView() {
               }}
             >
               {allowRegistrations ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
-              <span>{allowRegistrations ? 'Enabled' : 'Disabled'}</span>
+              <span>{allowRegistrations ? t('admin.enabled') : t('admin.disabled')}</span>
             </button>
           </div>
         </div>

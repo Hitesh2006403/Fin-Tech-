@@ -10,7 +10,7 @@
     "start": "node backend/server.js",
     "migrate": "node backend/scripts/migrate_json_to_supabase.js",
     "build": "vite build",
-    "test": "node --test src/services/financialEngine.test.js && node --test test_admin_suite.js && node --test test_oauth_suite.js && node --test test_unified_routing_suite.js && node --test test_password_recovery_suite.js && node --test test_navigation_flow_suite.js && node --test test_guest_and_prototype_suite.js && node --test test_auth_resilience_suite.js && node --test test_analyzer_suite.js",
+    "test": "node --test src/services/financialEngine.test.js && node --test test_admin_suite.js && node --test test_oauth_suite.js && node --test test_unified_routing_suite.js && node --test test_password_recovery_suite.js && node --test test_navigation_flow_suite.js && node --test test_guest_and_prototype_suite.js && node --test test_auth_resilience_suite.js && node --test test_analyzer_suite.js && node --test test_mock_bank_suite.js && node --test test_multilingual_suite.js && node --test test_nine_issues_verification.js && node --test test_final_report_security_sync.js",
     "lint": "eslint .",
     "preview": "vite preview"
   },
@@ -21,12 +21,14 @@
     "dotenv": "^18.0.8",
     "express": "^5.3.0",
     "google-auth-library": "^11.3.1",
+    "i18next": "^27.2.10",
     "lucide-react": "^1.59.0",
     "multer": "^2.5.0",
     "nodemailer": "^10.2.1",
     "pdf-parse": "^2.4.5",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "react-i18next": "^18.0.3",
     "react-router-dom": "^7.18.4",
     "resend": "^6.41.0"
   },

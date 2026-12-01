@@ -11,6 +11,13 @@
  * - Dynamic notification synchronization & resolution
  */
 
+import {
+  normalizeLanguage,
+  isWithinQuietHours,
+  getLocalizedInsightsCopy,
+  getLocalizedNotificationsCopy
+} from './i18nService.js';
+
 export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
 
 /**
@@ -341,7 +348,12 @@ export function generateCashFlowForecast({
   delayConfig = null
 }) {
   const forecast = [];
-  let runningBalance = Number(availableCash || 0);
+  const currentBalance = Number(availableCash || 0);
+  const bufferVal = Number(safetyBuffer || 0);
+  let runningBalance = currentBalance;
+  let runningBeforePayment = currentBalance;
+  let cumulativeBillsDue = 0;
+  let cumulativeIncomeAdded = 0;
   let minimumBalance = runningBalance;
   let firstLowBufferDate = null;
   let firstNegativeDate = null;
@@ -378,6 +390,8 @@ export function generateCashFlowForecast({
     const currentDate = addDays(normalizedStart, i);
     const dayIncomes = [];
     const dayExpenses = [];
+    let dayIncomeTotal = 0;
+    let dayBillTotal = 0;
 
     if (i === 1 && simUnexpectedExpense > 0) {
       dayExpenses.push({
@@ -387,7 +401,9 @@ export function generateCashFlowForecast({
         isEssential: true,
         category: 'Emergency'
       });
+      dayBillTotal += simUnexpectedExpense;
       runningBalance -= simUnexpectedExpense;
+      cumulativeBillsDue += simUnexpectedExpense;
     }
 
     processedIncomes.forEach(inc => {
@@ -396,12 +412,18 @@ export function generateCashFlowForecast({
         if (inc.status === 'confirmed') {
           if (scenario === 'expected' || scenario === 'optimistic') {
             dayIncomes.push(inc);
+            dayIncomeTotal += inc.effectiveAmount;
             runningBalance += inc.effectiveAmount;
+            runningBeforePayment += inc.effectiveAmount;
+            cumulativeIncomeAdded += inc.effectiveAmount;
           }
         } else if (inc.status === 'uncertain') {
           if (scenario === 'optimistic') {
             dayIncomes.push(inc);
+            dayIncomeTotal += inc.effectiveAmount;
             runningBalance += inc.effectiveAmount;
+            runningBeforePayment += inc.effectiveAmount;
+            cumulativeIncomeAdded += inc.effectiveAmount;
           }
         }
       }
@@ -409,12 +431,15 @@ export function generateCashFlowForecast({
 
     normalizedExpenses.forEach(exp => {
       if (exp.status !== 'paid' && exp.dueDate === currentDate) {
+        const billAmt = Number(exp.amount || 0);
         dayExpenses.push(exp);
-        runningBalance -= Number(exp.amount || 0);
+        dayBillTotal += billAmt;
+        runningBalance -= billAmt;
+        cumulativeBillsDue += billAmt;
       }
     });
 
-    const isBelowBuffer = runningBalance < safetyBuffer;
+    const isBelowBuffer = runningBalance < bufferVal;
     const isNegative = runningBalance < 0;
 
     if (isBelowBuffer) {
@@ -440,7 +465,15 @@ export function generateCashFlowForecast({
     forecast.push({
       dayIndex: i,
       date: currentDate,
+      currentBalance,
+      beforePaymentBalance: runningBeforePayment,
+      afterPaymentBalance: runningBalance,
       closingBalance: runningBalance,
+      dayIncomeTotal,
+      dayBillTotal,
+      cumulativeBillsDue,
+      cumulativeIncomeAdded,
+      bufferMargin: runningBalance - bufferVal,
       incomes: dayIncomes,
       expenses: dayExpenses,
       isBelowBuffer,
@@ -451,14 +484,19 @@ export function generateCashFlowForecast({
 
   return {
     forecast,
+    currentBalance,
+    endingBeforePaymentBalance: forecast[forecast.length - 1]?.beforePaymentBalance ?? currentBalance,
+    endingAfterPaymentBalance: forecast[forecast.length - 1]?.afterPaymentBalance ?? currentBalance,
+    totalScheduledBills: cumulativeBillsDue,
+    totalScheduledIncome: cumulativeIncomeAdded,
     minimumBalance,
     firstLowBufferDate,
     firstNegativeDate,
     maxShortfall,
     daysBelowBuffer,
     daysNegative,
-    safetyBuffer: Number(safetyBuffer || 0),
-    startingBalance: Number(availableCash || 0),
+    safetyBuffer: bufferVal,
+    startingBalance: currentBalance,
     daysCount: days,
     scenario
   };
@@ -476,11 +514,12 @@ export function simulatePaymentDelay({
   scenario = 'expected',
   startDateStr = getTodayInTimezone()
 }) {
+  const bufferVal = Number(safetyBuffer || 0);
   const baseline = generateCashFlowForecast({
     availableCash,
     incomes,
     expenses,
-    safetyBuffer,
+    safetyBuffer: bufferVal,
     days: 45,
     startDateStr,
     scenario
@@ -490,12 +529,85 @@ export function simulatePaymentDelay({
     availableCash,
     incomes,
     expenses,
-    safetyBuffer,
+    safetyBuffer: bufferVal,
     days: 45,
     startDateStr,
     scenario,
     delayConfig
   });
+
+  // No-unexpected-shock version with the same delay & reduction to calculate exact shock absorption
+  const activeUnexpected = Math.max(0, Number(delayConfig?.unexpectedExpense || 0));
+  const simulatedNoShock = generateCashFlowForecast({
+    availableCash,
+    incomes,
+    expenses,
+    safetyBuffer: bufferVal,
+    days: 45,
+    startDateStr,
+    scenario,
+    delayConfig: { ...(delayConfig || {}), unexpectedExpense: 0 }
+  });
+
+  // Build daily buffer headroom comparison series (Baseline vs Simulated relative to Safety Buffer)
+  const bufferImpactSeries = (simulated.forecast || []).map((simDay, idx) => {
+    const baseDay = baseline.forecast[idx] || simDay;
+    return {
+      dayIndex: simDay.dayIndex,
+      date: simDay.date,
+      baselineBalance: baseDay.closingBalance,
+      simulatedBalance: simDay.closingBalance,
+      baselineBufferMargin: baseDay.closingBalance - bufferVal,
+      simulatedBufferMargin: simDay.closingBalance - bufferVal,
+      safetyBuffer: bufferVal,
+      isBelowBuffer: simDay.isBelowBuffer,
+      isNegative: simDay.isNegative
+    };
+  });
+
+  // Build Unexpected Expense Amount vs Buffer Cushion Sensitivity Curve
+  const baseMinNoShock = simulatedNoShock.minimumBalance;
+  const maxStressAnchor = Math.max(
+    50000,
+    bufferVal * 2,
+    activeUnexpected * 1.5,
+    baseMinNoShock > 0 ? Math.ceil((baseMinNoShock * 1.15) / 5000) * 5000 : 50000
+  );
+  const rawSteps = [0, 0.2, 0.4, 0.6, 0.8, 1.0].map(f => Math.round((maxStressAnchor * f) / 500) * 500);
+  const stressAmounts = Array.from(new Set([...rawSteps, activeUnexpected])).sort((a, b) => a - b);
+
+  const bufferStressCurve = stressAmounts.map(shockAmt => {
+    const res = shockAmt === activeUnexpected
+      ? simulated
+      : generateCashFlowForecast({
+          availableCash,
+          incomes,
+          expenses,
+          safetyBuffer: bufferVal,
+          days: 45,
+          startDateStr,
+          scenario,
+          delayConfig: { ...(delayConfig || {}), unexpectedExpense: shockAmt }
+        });
+    const headroom = res.minimumBalance - bufferVal;
+    return {
+      unexpectedExpense: shockAmt,
+      minBalance: res.minimumBalance,
+      bufferHeadroom: headroom,
+      maxShortfall: res.maxShortfall,
+      daysBelowBuffer: res.daysBelowBuffer,
+      status: res.minimumBalance < 0 ? 'deficit' : res.minimumBalance < bufferVal ? 'low_buffer' : 'safe',
+      isActivePoint: shockAmt === activeUnexpected
+    };
+  });
+
+  const bufferCoverageSummary = {
+    safetyBuffer: bufferVal,
+    baselineBufferHeadroom: baseline.minimumBalance - bufferVal,
+    simulatedBufferHeadroom: simulated.minimumBalance - bufferVal,
+    maxShockBeforeBufferBreach: Math.max(0, baseMinNoShock - bufferVal),
+    maxShockBeforeDeficit: Math.max(0, baseMinNoShock)
+  };
 
   const contributingBills = [];
   if (simulated.firstLowBufferDate || simulated.firstNegativeDate) {
@@ -523,7 +635,7 @@ export function simulatePaymentDelay({
       id: 'rec_buffer',
       type: 'warning',
       title: `Safety buffer compromised for ${simulated.daysBelowBuffer} days`,
-      detail: `Balance drops below ${formatINR(safetyBuffer)} safety cushion starting ${simulated.firstLowBufferDate}.`
+      detail: `Balance drops below ${formatINR(bufferVal)} safety cushion starting ${simulated.firstLowBufferDate}.`
     });
   }
 
@@ -548,6 +660,10 @@ export function simulatePaymentDelay({
   return {
     baseline,
     simulated,
+    bufferImpactSeries,
+    bufferStressCurve,
+    bufferCoverageSummary,
+    safetyBuffer: bufferVal,
     contributingBills,
     recommendations,
     delayedIncomeId: delayConfig.incomeId,
@@ -557,68 +673,145 @@ export function simulatePaymentDelay({
 }
 
 /**
- * 5. Smart Bill Prioritization Engine
+ * 5. Smart Bill Prioritization Engine (Strict Time-Gated Urgency + Tier/Due-Date Sorting)
  */
+const PRIORITY_TIER_ORDER = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3
+};
+
+const ESSENTIAL_OBLIGATION_CATEGORIES = new Set([
+  'rent',
+  'utilities',
+  'emi or loan',
+  'emi / debt',
+  'insurance',
+  'medical',
+  'healthcare'
+]);
+
+const CREDIT_IMPACT_CATEGORIES = new Set([
+  'rent',
+  'emi or loan',
+  'emi / debt'
+]);
+
 export function rankBills(expenses = [], availableCash = 0, currentDateStr = getTodayInTimezone()) {
   const unpaid = (expenses || []).filter(exp => exp && exp.status !== 'paid');
+  const normCurrentStr = normalizeISODate(currentDateStr) || getTodayInTimezone();
+  const currentDateObj = parseDate(normCurrentStr);
 
   const scoredBills = unpaid.map(bill => {
-    let score = 0;
     const reasons = [];
-    const dueDate = normalizeISODate(bill.dueDate) || currentDateStr;
-    const daysUntilDue = diffInDays(currentDateStr, dueDate);
-    const isOverdue = daysUntilDue < 0;
+    const dueDate = normalizeISODate(bill.dueDate) || normCurrentStr;
+    const dueDateObj = parseDate(dueDate);
+    const daysRemaining = Math.ceil((dueDateObj.getTime() - currentDateObj.getTime()) / (1000 * 60 * 60 * 24));
+    const isOverdue = daysRemaining < 0;
 
-    if (isOverdue) {
-      score += 100 + Math.abs(daysUntilDue) * 5;
-      reasons.push(`Overdue by ${Math.abs(daysUntilDue)} days`);
-    } else if (daysUntilDue <= 3) {
-      score += 70;
-      reasons.push(`Due in ${daysUntilDue === 0 ? 'today' : daysUntilDue + ' days'}`);
-    } else if (daysUntilDue <= 7) {
-      score += 40;
-      reasons.push(`Due in ${daysUntilDue} days`);
-    } else {
-      score += 10;
-      reasons.push(`Due on ${dueDate}`);
-    }
-
-    if (bill.category === 'EMI or loan' || bill.category === 'Rent') {
-      score += 50;
-      reasons.push('High-risk debt/housing obligation with severe credit impact');
-    }
-
-    if (bill.isEssential) {
-      score += 30;
-      reasons.push('Essential living obligation');
-    } else {
-      reasons.push('Discretionary expense');
-    }
-
+    const catLower = String(bill.category || '').trim().toLowerCase();
     const lateFee = Number(bill.lateFee || 0);
-    if (lateFee > 0) {
-      score += 25;
-      reasons.push(`Late penalty of ${formatINR(lateFee)} applies if missed`);
+    const gracePeriod = Number(bill.gracePeriod || 0);
+    const hasLateFee = lateFee > 0;
+    const isEssentialObligation = Boolean(bill.isEssential) || ESSENTIAL_OBLIGATION_CATEGORIES.has(catLower);
+    const hasCreditImpact = CREDIT_IMPACT_CATEGORIES.has(catLower);
+    const recurringNorm = String(bill.recurring || '').trim().toLowerCase();
+    const isRecurring = Boolean(recurringNorm && recurringNorm !== 'one-time' && recurringNorm !== 'none');
+
+    // Strict time-gated priority rules:
+    // 1. CRITICAL: overdue (<0d), OR 0-3d if essential obligation / late fee / credit impact (else HIGH)
+    // 2. HIGH: 4-14d if essential obligation / late-fee penalty (else MEDIUM)
+    // 3. MEDIUM: 15-45d if essential/recurring (hard cap at MEDIUM even for Rent/Debt), else LOW
+    // 4. LOW: >45d regardless of category or amount
+    let priority = 'low';
+    if (isOverdue) {
+      priority = 'critical';
+    } else if (daysRemaining <= 3) {
+      priority = (isEssentialObligation || hasLateFee || hasCreditImpact) ? 'critical' : 'high';
+    } else if (daysRemaining <= 14) {
+      priority = (isEssentialObligation || hasLateFee) ? 'high' : 'medium';
+    } else if (daysRemaining <= 45) {
+      priority = (isEssentialObligation || isRecurring) ? 'medium' : 'low';
+    } else {
+      priority = 'low';
     }
 
-    const gracePeriod = Number(bill.gracePeriod || 0);
-    if (gracePeriod > 0) {
-      score -= 10;
+    // Time reason
+    if (isOverdue) {
+      const absDays = Math.abs(daysRemaining);
+      reasons.push(`Overdue by ${absDays} day${absDays === 1 ? '' : 's'}`);
+    } else if (daysRemaining === 0) {
+      reasons.push('Due today');
+    } else if (daysRemaining <= 45) {
+      reasons.push(`Due in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'} (${dueDate})`);
+    } else {
+      reasons.push(`Due on ${dueDate} (${daysRemaining} days away — beyond 45-day urgency window)`);
+    }
+
+    // Context reasons (category/credit urgency applies only inside active near-term windows)
+    if (daysRemaining <= 14) {
+      if (hasCreditImpact) {
+        reasons.push('Credit-impacting housing/debt obligation');
+      }
+      if (isEssentialObligation) {
+        reasons.push('Essential living obligation');
+      } else {
+        reasons.push('Discretionary expense');
+      }
+      if (hasLateFee) {
+        reasons.push(`Late penalty of ${formatINR(lateFee)} applies if missed`);
+      }
+    } else if (daysRemaining <= 45) {
+      if (isEssentialObligation) {
+        reasons.push('Essential obligation (capped at Medium until 14-day window)');
+      } else if (isRecurring) {
+        reasons.push('Recurring commitment (15–45 day window)');
+      } else {
+        reasons.push('Non-essential expense (15–45 day window)');
+      }
+      if (hasLateFee) {
+        reasons.push(`Scheduled late fee: ${formatINR(lateFee)}`);
+      }
+    } else {
+      reasons.push(
+        isEssentialObligation
+          ? 'Scheduled future essential obligation (Low priority until within 45 days)'
+          : 'Scheduled future non-essential expense (>45 days away)'
+      );
+      if (hasLateFee) {
+        reasons.push(`Contractual late fee term: ${formatINR(lateFee)}`);
+      }
+    }
+
+    if (gracePeriod > 0 && daysRemaining <= 14) {
       reasons.push(`${gracePeriod}-day grace period available`);
     }
 
-    let priority = 'low';
-    if (score >= 120 || isOverdue) priority = 'critical';
-    else if (score >= 80) priority = 'high';
-    else if (score >= 40) priority = 'medium';
+    // Monotonic tie-breaker score strictly bounded within tier band
+    const tierBaseScore = { critical: 300, high: 200, medium: 100, low: 0 }[priority];
+    const timeBonus = isOverdue
+      ? Math.min(60, Math.abs(daysRemaining) * 3)
+      : Math.max(0, 50 - Math.min(50, daysRemaining));
+    const traitBonus = (isEssentialObligation ? 10 : 0) + (hasLateFee ? 8 : 0) + (hasCreditImpact ? 6 : 0) - (gracePeriod > 0 && daysRemaining <= 14 ? 4 : 0);
+    const score = tierBaseScore + timeBonus + traitBonus;
 
     const postPaymentBalance = availableCash - Number(bill.amount || 0);
 
     let suggestedAction = 'Schedule payment';
-    if (priority === 'critical') suggestedAction = 'Pay immediately today';
-    else if (priority === 'high') suggestedAction = 'Pay before due date to prevent penalty';
-    else if (gracePeriod > 0 && daysUntilDue <= 0) suggestedAction = `Utilize ${gracePeriod}-day grace window safely`;
-    else if (priority === 'low') suggestedAction = 'Defer if cash buffer is strained';
+    if (priority === 'critical') {
+      suggestedAction = isOverdue ? 'Overdue — pay immediately today' : 'Pay immediately today';
+    } else if (priority === 'high') {
+      suggestedAction = 'Pay within upcoming window to prevent penalty';
+    } else if (gracePeriod > 0 && daysRemaining <= 0) {
+      suggestedAction = `Utilize ${gracePeriod}-day grace window safely`;
+    } else if (priority === 'medium') {
+      suggestedAction = 'Budget & schedule ahead of due date';
+    } else if (priority === 'low') {
+      suggestedAction = daysRemaining > 45
+        ? 'Monitor only — due in over 45 days'
+        : 'Defer if cash buffer is strained';
+    }
 
     return {
       ...bill,
@@ -626,18 +819,28 @@ export function rankBills(expenses = [], availableCash = 0, currentDateStr = get
       score,
       priority,
       reasons,
-      daysUntilDue,
+      daysRemaining,
+      daysUntilDue: daysRemaining,
       isOverdue,
       postPaymentBalance,
       suggestedAction
     };
   });
 
-  scoredBills.sort((a, b) => b.score - a.score);
+  // Sort strictly by priority tier (CRITICAL -> HIGH -> MEDIUM -> LOW), then ascending by dueDate (soonest first)
+  scoredBills.sort((a, b) => {
+    const tierDiff = (PRIORITY_TIER_ORDER[a.priority] ?? 3) - (PRIORITY_TIER_ORDER[b.priority] ?? 3);
+    if (tierDiff !== 0) return tierDiff;
+    const dateDiff = (a.dueDate || '').localeCompare(b.dueDate || '');
+    if (dateDiff !== 0) return dateDiff;
+    return b.score - a.score;
+  });
 
   const topRecommendations = [];
   const criticalBills = scoredBills.filter(b => b.priority === 'critical');
   const highBills = scoredBills.filter(b => b.priority === 'high');
+  const mediumBills = scoredBills.filter(b => b.priority === 'medium');
+  const lowBills = scoredBills.filter(b => b.priority === 'low');
 
   if (criticalBills.length > 0) {
     topRecommendations.push({
@@ -648,18 +851,28 @@ export function rankBills(expenses = [], availableCash = 0, currentDateStr = get
   }
 
   if (highBills.length > 0) {
+    const firstHigh = highBills[0];
     topRecommendations.push({
-      title: `Plan for ${highBills.length} Upcoming Essential Bill${highBills.length > 1 ? 's' : ''}`,
-      detail: `${highBills[0].title} (${formatINR(highBills[0].amount)}) is due shortly.`,
+      title: `Plan for ${highBills.length} High-Priority Bill${highBills.length > 1 ? 's' : ''} (Within 14 Days)`,
+      detail: `${firstHigh.title} (${formatINR(firstHigh.amount)}) is due in ${firstHigh.daysRemaining} day${firstHigh.daysRemaining === 1 ? '' : 's'} on ${firstHigh.dueDate}.`,
       type: 'warning'
     });
   }
 
-  const deferrable = scoredBills.filter(b => b.priority === 'low');
-  if (deferrable.length > 0) {
+  if (mediumBills.length > 0 && topRecommendations.length < 3) {
+    const firstMed = mediumBills[0];
     topRecommendations.push({
-      title: `Defer ${deferrable.length} Discretionary Commitment${deferrable.length > 1 ? 's' : ''}`,
-      detail: `Postponing ${deferrable[0].title} saves ${formatINR(deferrable[0].amount)} until your next confirmed invoice arrives.`,
+      title: `Schedule ${mediumBills.length} Medium-Priority Bill${mediumBills.length > 1 ? 's' : ''} (15–45 Days)`,
+      detail: `${firstMed.title} (${formatINR(firstMed.amount)}) falls in the 15–45 day window (${firstMed.dueDate}).`,
+      type: 'info'
+    });
+  }
+
+  if (lowBills.length > 0 && topRecommendations.length < 3) {
+    const firstLow = lowBills[0];
+    topRecommendations.push({
+      title: `${lowBills.length} Long-Term / Low-Priority Bill${lowBills.length > 1 ? 's' : ''}`,
+      detail: `${firstLow.title} (${formatINR(firstLow.amount)}) is scheduled on ${firstLow.dueDate} — no immediate urgency.`,
       type: 'info'
     });
   }
@@ -724,8 +937,12 @@ export function generateDashboardInsights({
   forecast = [],
   firstLowBufferDate = null,
   firstNegativeDate = null,
-  currentDateStr = getTodayInTimezone()
+  currentDateStr = getTodayInTimezone(),
+  language = 'en'
 }) {
+  const lang = normalizeLanguage(language);
+  const isKn = lang === 'kn';
+  const copy = getLocalizedInsightsCopy(lang);
   const classifiedBills = (expenses || []).map(e => classifyBillStatus(e, currentDateStr)).filter(Boolean);
   const overdueBills = classifiedBills.filter(e => e.isOverdue);
   const billsIn7Days = classifiedBills.filter(e => !e.isPaid && !e.isOverdue && e.daysUntilDue >= 0 && e.daysUntilDue <= 7);
@@ -734,8 +951,10 @@ export function generateDashboardInsights({
     .filter(i => i && i.status === 'confirmed' && !i.isOverdue);
 
   let primaryInsight = {
-    title: 'Cash Flow Stable',
-    message: 'Your current balance comfortably covers all planned essential expenses over the next 14 days.',
+    title: isKn ? 'ನಗದು ಹರಿವು ಸ್ಥಿರವಾಗಿದೆ' : 'Cash Flow Stable',
+    message: isKn
+      ? 'ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಬ್ಯಾಲೆನ್ಸ್ ಮುಂದಿನ 14 ದಿನಗಳ ಯೋಜಿತ ಅಗತ್ಯ ವೆಚ್ಚಗಳನ್ನು ಆರಾಮವಾಗಿ ಪೂರೈಸುತ್ತದೆ.'
+      : 'Your current balance comfortably covers all planned essential expenses over the next 14 days.',
     type: 'positive'
   };
 
@@ -744,34 +963,36 @@ export function generateDashboardInsights({
 
   if (availableCash < 0) {
     primaryInsight = {
-      title: 'Current Balance Overdrawn',
-      message: `Your available balance is currently ${formatINR(availableCash)}. Deposit funds to cover upcoming obligations.`,
+      title: isKn ? 'ಪ್ರಸ್ತುತ ಬ್ಯಾಲೆನ್ಸ್ ಕೊರತೆಯಲ್ಲಿದೆ' : 'Current Balance Overdrawn',
+      message: isKn
+        ? `ನಿಮ್ಮ ಲಭ್ಯ ಬ್ಯಾಲೆನ್ಸ್ ಪ್ರಸ್ತುತ ${formatINR(availableCash)} ಆಗಿದೆ. ಮುಂದಿನ ಪಾವತಿಗಳಿಗಾಗಿ ಹಣವನ್ನು ಜಮಾ ಮಾಡಿ.`
+        : `Your available balance is currently ${formatINR(availableCash)}. Deposit funds to cover upcoming obligations.`,
       type: 'danger'
     };
   } else if (overdueBills.length > 0) {
     const overdueTotal = overdueBills.reduce((s, b) => s + Number(b.amount || 0), 0);
     primaryInsight = {
-      title: `${overdueBills.length} Bill${overdueBills.length > 1 ? 's' : ''} Overdue`,
-      message: `You have overdue commitments totaling ${formatINR(overdueTotal)}. Settle immediately to avoid penalties.`,
+      title: isKn ? `${overdueBills.length} ಬಿಲ್‌ಗಳು ಬಾಕಿ ಮೀರಿವೆ` : `${overdueBills.length} Bill${overdueBills.length > 1 ? 's' : ''} Overdue`,
+      message: copy.overdueMessage({ overdueFmt: formatINR(overdueTotal) }),
       type: 'danger'
     };
   } else if (detectedDeficitDate) {
     primaryInsight = {
-      title: 'Projected Cash Shortage',
-      message: `Your balance is projected to fall into deficit on ${detectedDeficitDate}. Delay non-essential bills or expedite client invoices.`,
+      title: copy.shortageTitle,
+      message: copy.shortageMessage({ date: detectedDeficitDate }),
       type: 'danger'
     };
   } else if (detectedLowBufferDate) {
     primaryInsight = {
-      title: 'Buffer Warning',
-      message: `Your balance may fall below your ${formatINR(safetyBuffer)} safety buffer on ${detectedLowBufferDate}.`,
+      title: copy.bufferWarningTitle,
+      message: copy.bufferWarningMessage({ bufferFmt: formatINR(safetyBuffer), date: detectedLowBufferDate }),
       type: 'warning'
     };
   } else if (confirmedUpcoming.length > 0) {
     const nextInc = confirmedUpcoming.sort((a, b) => a.expectedDate.localeCompare(b.expectedDate))[0];
     primaryInsight = {
-      title: 'Next Confirmed Payout',
-      message: `${formatINR(nextInc.amount)} from ${nextInc.title} expected on ${nextInc.expectedDate}.`,
+      title: copy.nextPayoutTitle,
+      message: copy.nextPayoutMessage({ amtFmt: formatINR(nextInc.amount), title: nextInc.title, date: nextInc.expectedDate }),
       type: 'positive'
     };
   }
@@ -782,8 +1003,8 @@ export function generateDashboardInsights({
     alerts.push({
       id: 'alert_overdrawn',
       severity: 'critical',
-      title: 'Account Overdrawn',
-      description: `Immediate shortfall of ${formatINR(Math.abs(availableCash))}. Review expenses immediately.`,
+      title: copy.alertOverdrawnTitle,
+      description: copy.alertOverdrawnDesc({ amtFmt: formatINR(Math.abs(availableCash)) }),
       actionPage: 'income'
     });
   }
@@ -793,8 +1014,8 @@ export function generateDashboardInsights({
     alerts.push({
       id: 'alert_overdue',
       severity: 'critical',
-      title: 'Overdue Payment Required',
-      description: `${sortedOverdue[0].title} (${formatINR(sortedOverdue[0].amount)}) was due on ${sortedOverdue[0].dueDate}.`,
+      title: copy.alertOverdueTitle,
+      description: copy.alertOverdueDesc({ title: sortedOverdue[0].title, amtFmt: formatINR(sortedOverdue[0].amount), date: sortedOverdue[0].dueDate }),
       actionPage: 'expenses'
     });
   }
@@ -803,8 +1024,8 @@ export function generateDashboardInsights({
     alerts.push({
       id: 'alert_shortage',
       severity: 'critical',
-      title: 'Projected Cash Deficit',
-      description: `Deficit projected on ${firstNegativeDate}. Simulate payment delays to test survival.`,
+      title: copy.alertShortageTitle,
+      description: copy.alertShortageDesc({ date: firstNegativeDate }),
       actionPage: 'simulator'
     });
   }
@@ -814,8 +1035,8 @@ export function generateDashboardInsights({
     alerts.push({
       id: 'alert_due_7days',
       severity: 'warning',
-      title: `${billsIn7Days.length} Bills Due in 7 Days`,
-      description: `Total ${formatINR(total7)} due. Check Safe-to-Spend before making discretionary purchases.`,
+      title: copy.alertDue7Title({ count: billsIn7Days.length }),
+      description: copy.alertDue7Desc({ amtFmt: formatINR(total7) }),
       actionPage: 'safe-to-spend'
     });
   }
@@ -824,8 +1045,8 @@ export function generateDashboardInsights({
     alerts.push({
       id: 'alert_buffer',
       severity: 'warning',
-      title: 'Safety Buffer Depletion',
-      description: `Reserves dip below ${formatINR(safetyBuffer)} safety threshold on ${firstLowBufferDate}.`,
+      title: copy.alertBufferTitle,
+      description: copy.alertBufferDesc({ bufferFmt: formatINR(safetyBuffer), date: firstLowBufferDate }),
       actionPage: 'forecast'
     });
   }
@@ -834,8 +1055,8 @@ export function generateDashboardInsights({
     alerts.push({
       id: 'alert_lean_week',
       severity: 'info',
-      title: 'Lean-Week Savings on Track',
-      description: 'Your reserves are healthy. Consider allocating extra surplus into your emergency buffer.',
+      title: copy.alertLeanOnTrackTitle,
+      description: copy.alertLeanOnTrackDesc,
       actionPage: 'savings'
     });
   }
@@ -864,15 +1085,26 @@ export function resolveDynamicNotification(notifications = [], relatedRecordId) 
  * overdue incomes, and lean-week savings progress.
  * Preserves admin broadcasts and existing read state for unchanged dynamic notifications.
  */
-export function syncDynamicNotifications(data, currentDateStr = getTodayInTimezone()) {
+export function syncDynamicNotifications(data, currentDateStr = getTodayInTimezone(), languageOrProfile = 'en') {
   const existing = Array.isArray(data?.notifications) ? data.notifications : [];
   const expenses = Array.isArray(data?.expenses) ? data.expenses : [];
   const incomes = Array.isArray(data?.incomes) ? data.incomes : [];
   const prefs = data?.preferences || {};
   const leadDays = Number(prefs.billReminderLeadDays ?? 3);
 
+  const rawLang = typeof languageOrProfile === 'string'
+    ? languageOrProfile
+    : (languageOrProfile?.preferredLanguage || prefs?.preferredLanguage || 'en');
+  const lang = normalizeLanguage(rawLang || prefs?.preferredLanguage || 'en');
+  const copy = getLocalizedNotificationsCopy(lang);
+
   const readStateMap = new Map(existing.map(n => [n.id, Boolean(n.isRead)]));
   const broadcasts = existing.filter(n => n && n.isBroadcast);
+
+  // Respect disabled notifications and configured quiet hours cleanly without losing existing broadcasts
+  if (prefs.notificationsEnabled === false || isWithinQuietHours(prefs)) {
+    return broadcasts;
+  }
 
   const dynamicList = [];
 
@@ -885,8 +1117,8 @@ export function syncDynamicNotifications(data, currentDateStr = getTodayInTimezo
     if (c.isOverdue) {
       dynamicList.push({
         id: notifId,
-        title: `Overdue Bill: ${c.title}`,
-        description: `${c.title} of ${formatINR(c.amount)} was due on ${c.dueDate} (${c.daysOverdue} day${c.daysOverdue === 1 ? '' : 's'} overdue).`,
+        title: copy.overdueBillTitle({ title: c.title }),
+        description: copy.overdueBillDesc({ title: c.title, amtFmt: formatINR(c.amount), date: c.dueDate, days: c.daysOverdue }),
         relatedRecord: c.id,
         date: currentDateStr,
         severity: 'critical',
@@ -896,8 +1128,8 @@ export function syncDynamicNotifications(data, currentDateStr = getTodayInTimezo
     } else if (c.isDueToday) {
       dynamicList.push({
         id: notifId,
-        title: `Bill Due Today: ${c.title}`,
-        description: `${c.title} of ${formatINR(c.amount)} is due today (${c.dueDate}).`,
+        title: copy.billDueTodayTitle({ title: c.title }),
+        description: copy.billDueTodayDesc({ title: c.title, amtFmt: formatINR(c.amount), date: c.dueDate }),
         relatedRecord: c.id,
         date: currentDateStr,
         severity: 'critical',
@@ -907,8 +1139,8 @@ export function syncDynamicNotifications(data, currentDateStr = getTodayInTimezo
     } else if (c.daysUntilDue >= 1 && c.daysUntilDue <= leadDays) {
       dynamicList.push({
         id: notifId,
-        title: `Bill Due in ${c.daysUntilDue} Day${c.daysUntilDue === 1 ? '' : 's'}`,
-        description: `${c.title} of ${formatINR(c.amount)} is due on ${c.dueDate}.`,
+        title: copy.billDueSoonTitle({ days: c.daysUntilDue }),
+        description: copy.billDueSoonDesc({ title: c.title, amtFmt: formatINR(c.amount), date: c.dueDate }),
         relatedRecord: c.id,
         date: currentDateStr,
         severity: c.isEssential ? 'critical' : 'warning',
@@ -927,8 +1159,8 @@ export function syncDynamicNotifications(data, currentDateStr = getTodayInTimezo
     if (c.isOverdue) {
       dynamicList.push({
         id: notifId,
-        title: `Overdue Income: ${c.title}`,
-        description: `Expected ${formatINR(c.amount)} on ${c.expectedDate} (${c.daysOverdue} day${c.daysOverdue === 1 ? '' : 's'} overdue). Follow up or simulate delay.`,
+        title: copy.overdueIncomeTitle({ title: c.title }),
+        description: copy.overdueIncomeDesc({ amtFmt: formatINR(c.amount), date: c.expectedDate, days: c.daysOverdue }),
         relatedRecord: c.id,
         date: currentDateStr,
         severity: c.status === 'confirmed' ? 'warning' : 'info',
@@ -938,8 +1170,8 @@ export function syncDynamicNotifications(data, currentDateStr = getTodayInTimezo
     } else if (c.daysUntilExpected >= 0 && c.daysUntilExpected <= 7 && c.status === 'confirmed') {
       dynamicList.push({
         id: notifId,
-        title: 'Confirmed Invoice Approaching',
-        description: `${c.title} (${formatINR(c.amount)}) expected on ${c.expectedDate}. Track in Delay Simulator.`,
+        title: copy.confirmedIncomeSoonTitle,
+        description: copy.confirmedIncomeSoonDesc({ title: c.title, amtFmt: formatINR(c.amount), date: c.expectedDate }),
         relatedRecord: c.id,
         date: currentDateStr,
         severity: 'info',
@@ -949,20 +1181,190 @@ export function syncDynamicNotifications(data, currentDateStr = getTodayInTimezo
     }
   });
 
-  // 3. Dynamic Lean-Week Savings progress notification
+  // 3. Daily & Monthly Spending Limit Alerts from actual paid expenses
+  const paidExpenses = expenses.filter(e => e && e.status === 'paid');
+  const todayPaidList = paidExpenses.filter(e => normalizeISODate(e.paidDate || e.dueDate) === currentDateStr);
+  const todaySpend = todayPaidList.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const dailyLimit = Number(prefs.dailySpendingLimit || 0);
+  if (dailyLimit > 0) {
+    const notifId = `dyn_limit_daily_${currentDateStr}`;
+    if (todaySpend > dailyLimit) {
+      dynamicList.push({
+        id: notifId,
+        title: copy.dailyLimitExceededTitle,
+        description: copy.dailyLimitExceededDesc({
+          limitFmt: formatINR(dailyLimit),
+          spentFmt: formatINR(todaySpend),
+          overFmt: formatINR(todaySpend - dailyLimit)
+        }),
+        relatedRecord: 'daily_limit',
+        date: currentDateStr,
+        severity: 'critical',
+        isRead: readStateMap.get(notifId) ?? false,
+        actionPage: 'expenses'
+      });
+    } else {
+      dynamicList.push({
+        id: notifId,
+        title: copy.dailyLimitRemainingTitle,
+        description: copy.dailyLimitRemainingDesc({
+          limitFmt: formatINR(dailyLimit),
+          remFmt: formatINR(Math.max(0, dailyLimit - todaySpend))
+        }),
+        relatedRecord: 'daily_limit',
+        date: currentDateStr,
+        severity: (dailyLimit - todaySpend) <= dailyLimit * 0.2 ? 'warning' : 'info',
+        isRead: readStateMap.get(notifId) ?? false,
+        actionPage: 'expenses'
+      });
+    }
+  }
+
+  const currentMonth = currentDateStr.slice(0, 7);
+  const monthPaidList = paidExpenses.filter(e => (normalizeISODate(e.paidDate || e.dueDate) || '').startsWith(currentMonth));
+  const monthSpend = monthPaidList.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const monthlyBudget = Number(prefs.monthlyBudgetLimit || 0);
+  if (monthlyBudget > 0 && monthSpend >= monthlyBudget * 0.8) {
+    const notifId = `dyn_limit_monthly_${currentMonth}`;
+    const pct = Math.round((monthSpend / monthlyBudget) * 100);
+    dynamicList.push({
+      id: notifId,
+      title: copy.monthlyBudgetWarningTitle,
+      description: copy.monthlyBudgetWarningDesc({
+        spentFmt: formatINR(monthSpend),
+        budgetFmt: formatINR(monthlyBudget),
+        pct
+      }),
+      relatedRecord: 'monthly_limit',
+      date: currentDateStr,
+      severity: pct >= 100 ? 'critical' : 'warning',
+      isRead: readStateMap.get(notifId) ?? false,
+      actionPage: 'expenses'
+    });
+  }
+
+  // 4. Unusual Spending Alert (only when sufficient baseline >= 4 paid entries exists)
+  if (paidExpenses.length >= 4) {
+    const amounts = paidExpenses.map(e => Number(e.amount || 0)).filter(a => a > 0).sort((a, b) => a - b);
+    if (amounts.length >= 4) {
+      const median = amounts[Math.floor(amounts.length / 2)];
+      const largest = [...paidExpenses].sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))[0];
+      if (largest && median > 0 && Number(largest.amount) >= median * 2.5) {
+        const notifId = `dyn_unusual_${largest.id}`;
+        dynamicList.push({
+          id: notifId,
+          title: copy.unusualSpendTitle,
+          description: copy.unusualSpendDesc({
+            title: largest.title,
+            amtFmt: formatINR(largest.amount),
+            avgFmt: formatINR(median)
+          }),
+          relatedRecord: largest.id,
+          date: currentDateStr,
+          severity: 'warning',
+          isRead: readStateMap.get(notifId) ?? false,
+          actionPage: 'analyzer'
+        });
+      }
+    }
+  }
+
+  // 5. Low Balance & Cash-Flow Threshold Warning
+  const bankOffset = data?.bankConnection?.status === 'connected'
+    ? Number(data.bankConnection.openingReconciliationBalance || 0)
+    : 0;
+  const bal = calculateCurrentBalance(
+    Number(prefs.startingBalance ?? 0) + bankOffset,
+    incomes,
+    expenses,
+    data?.leanSavings?.currentDesignatedReserve ?? 0
+  );
+  const lowThresh = Number(prefs.lowBalanceAlertThreshold || 0);
+  if (lowThresh > 0 && bal.availableCash < lowThresh && (incomes.length > 0 || expenses.length > 0 || data?.bankConnection?.status === 'connected')) {
+    const notifId = `dyn_cashflow_low_${currentDateStr}`;
+    dynamicList.push({
+      id: notifId,
+      title: copy.cashFlowWarningTitle,
+      description: copy.cashFlowWarningDesc({
+        cashFmt: formatINR(bal.availableCash),
+        thresholdFmt: formatINR(lowThresh)
+      }),
+      relatedRecord: 'cash_flow',
+      date: currentDateStr,
+      severity: 'warning',
+      isRead: readStateMap.get(notifId) ?? false,
+      actionPage: 'safe-to-spend'
+    });
+  }
+
+  // 6. Dynamic Lean-Week Savings progress notification
   if (data?.leanSavings) {
     const sav = calculateLeanWeekSavings(data.leanSavings);
     if (sav.targetReserve > 0) {
       const notifId = 'dyn_sav_lean';
       dynamicList.push({
         id: notifId,
-        title: 'Lean-Week Savings Update',
-        description: `Your designated reserve is ${formatINR(sav.currentDesignatedReserve)} (${sav.progressPct}% of your ${sav.numWeeks}-week target of ${formatINR(sav.targetReserve)}). Required: ${formatINR(sav.requiredWeeklySavings)}/week.`,
+        title: copy.leanSavingsTitle,
+        description: copy.leanSavingsDesc({
+          reserveFmt: formatINR(sav.currentDesignatedReserve),
+          pct: sav.progressPct,
+          weeks: sav.numWeeks,
+          targetFmt: formatINR(sav.targetReserve),
+          weeklyFmt: formatINR(sav.requiredWeeklySavings)
+        }),
         relatedRecord: 'lean_savings',
         date: currentDateStr,
         severity: 'info',
         isRead: readStateMap.get(notifId) ?? true,
         actionPage: 'savings'
+      });
+    }
+  }
+
+  // 7. Dynamic Morning Budget / Nightly Spending Summary (deduplicated per date)
+  const hasAnyData = incomes.length > 0 || expenses.length > 0 || data?.bankConnection?.status === 'connected';
+  if (hasAnyData) {
+    const safeCalc = calculateSafeToSpend({
+      availableCash: bal.availableCash,
+      incomes,
+      expenses,
+      safetyBuffer: prefs.safetyBuffer ?? 0,
+      horizonDays: prefs.defaultHorizonDays ?? 30,
+      currentDateStr,
+      scenario: prefs.defaultScenario ?? 'expected'
+    });
+    const unpaidCount = expenses.filter(e => e && e.status !== 'paid').length;
+    const morningId = `dyn_summary_morning_${currentDateStr}`;
+    dynamicList.push({
+      id: morningId,
+      title: copy.morningSummaryTitle,
+      description: copy.morningSummaryDesc({
+        cashFmt: formatINR(bal.availableCash),
+        safeFmt: formatINR(safeCalc.safeToSpendToday),
+        dueCount: unpaidCount
+      }),
+      relatedRecord: 'daily_summary',
+      date: currentDateStr,
+      severity: 'info',
+      isRead: readStateMap.get(morningId) ?? true,
+      actionPage: 'dashboard'
+    });
+
+    if (todayPaidList.length > 0 || monthSpend > 0) {
+      const nightlyId = `dyn_summary_night_${currentDateStr}`;
+      dynamicList.push({
+        id: nightlyId,
+        title: copy.nightlySummaryTitle,
+        description: copy.nightlySummaryDesc({
+          todayFmt: formatINR(todaySpend),
+          monthFmt: formatINR(monthSpend),
+          txCount: todayPaidList.length
+        }),
+        relatedRecord: 'nightly_summary',
+        date: currentDateStr,
+        severity: 'info',
+        isRead: readStateMap.get(nightlyId) ?? true,
+        actionPage: 'expenses'
       });
     }
   }
@@ -977,6 +1379,7 @@ export function computeFinancialSnapshot(data, userProfile = {}) {
   const timezone = normalizeTimezone(userProfile?.timezone || data?.preferences?.timezone || DEFAULT_TIMEZONE);
   const currentDateStr = getTodayInTimezone(timezone);
   const preferences = data?.preferences || {};
+  const language = normalizeLanguage(userProfile?.preferredLanguage || preferences?.preferredLanguage || 'en');
   const incomes = Array.isArray(data?.incomes) ? data.incomes : [];
   const expenses = Array.isArray(data?.expenses) ? data.expenses : [];
   const leanSavings = data?.leanSavings || {};
@@ -984,8 +1387,12 @@ export function computeFinancialSnapshot(data, userProfile = {}) {
   const classifiedIncomes = incomes.map(i => classifyIncomeStatus(i, currentDateStr)).filter(Boolean);
   const classifiedExpenses = expenses.map(e => classifyBillStatus(e, currentDateStr)).filter(Boolean);
 
+  const bankBalanceOffset = data?.bankConnection?.status === 'connected'
+    ? Number(data.bankConnection.openingReconciliationBalance || 0)
+    : 0;
+
   const balanceDetails = calculateCurrentBalance(
-    preferences.startingBalance ?? 45000,
+    Number(preferences.startingBalance ?? 0) + bankBalanceOffset,
     classifiedIncomes,
     classifiedExpenses,
     leanSavings.currentDesignatedReserve ?? 0
@@ -995,7 +1402,7 @@ export function computeFinancialSnapshot(data, userProfile = {}) {
     availableCash: balanceDetails.availableCash,
     incomes: classifiedIncomes,
     expenses: classifiedExpenses,
-    safetyBuffer: preferences.safetyBuffer ?? 25000,
+    safetyBuffer: preferences.safetyBuffer ?? 0,
     horizonDays: preferences.defaultHorizonDays ?? 30,
     currentDateStr,
     scenario: preferences.defaultScenario ?? 'expected'
@@ -1005,7 +1412,7 @@ export function computeFinancialSnapshot(data, userProfile = {}) {
     availableCash: balanceDetails.availableCash,
     incomes: classifiedIncomes,
     expenses: classifiedExpenses,
-    safetyBuffer: preferences.safetyBuffer ?? 25000,
+    safetyBuffer: preferences.safetyBuffer ?? 0,
     days: 30,
     startDateStr: currentDateStr,
     scenario: preferences.defaultScenario ?? 'expected'
@@ -1015,13 +1422,14 @@ export function computeFinancialSnapshot(data, userProfile = {}) {
   const leanWeekCalculations = calculateLeanWeekSavings(leanSavings);
   const dashboardInsights = generateDashboardInsights({
     availableCash: balanceDetails.availableCash,
-    safetyBuffer: preferences.safetyBuffer ?? 25000,
+    safetyBuffer: preferences.safetyBuffer ?? 0,
     incomes: classifiedIncomes,
     expenses: classifiedExpenses,
     forecast: standardForecast.forecast,
     firstLowBufferDate: standardForecast.firstLowBufferDate,
     firstNegativeDate: standardForecast.firstNegativeDate,
-    currentDateStr
+    currentDateStr,
+    language
   });
 
   const upcomingBills = classifiedExpenses
@@ -1042,12 +1450,14 @@ export function computeFinancialSnapshot(data, userProfile = {}) {
 
   const syncedNotifications = syncDynamicNotifications(
     { ...data, incomes: classifiedIncomes, expenses: classifiedExpenses },
-    currentDateStr
+    currentDateStr,
+    language
   );
 
   return {
     currentDateStr,
     timezone,
+    language,
     classifiedIncomes,
     classifiedExpenses,
     balanceDetails,

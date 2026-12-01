@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAdmin } from '../../context/AdminContext.jsx';
+import { useApp } from '../../context/AppContext.jsx';
+import { LanguageSwitcher } from '../../components/common/LanguageSwitcher.jsx';
 import { AdminBackground3D } from '../../components/admin/AdminBackground3D.jsx';
 import { AdminDashboardView } from './AdminDashboardView.jsx';
 import { AdminUsersView } from './AdminUsersView.jsx';
@@ -26,15 +29,15 @@ import {
   Star,
   ArrowLeft,
   X,
-  Menu,
-  ShieldCheck
+  Menu
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 export function AdminLayout({ onReturnToClient }) {
+  const { t } = useTranslation();
+  const { language } = useApp();
   const {
     adminUser,
-    adminActiveTab,
     setAdminActiveTab,
     logoutAdmin,
     usersList,
@@ -73,14 +76,14 @@ export function AdminLayout({ onReturnToClient }) {
   const openIssuesCount = safeIssues.filter(i => i?.status !== 'resolved').length;
 
   const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'main' },
-    { id: 'users', label: 'Users', icon: Users, badge: safeUsers.length, badgeColor: '#10B981', section: 'management' },
-    { id: 'transactions', label: 'Transactions', icon: ArrowLeftRight, section: 'management' },
-    { id: 'reports', label: 'Reports', icon: BarChart2, section: 'management' },
-    { id: 'issues', label: 'Feedback & Issues', icon: MessageSquare, ...(openIssuesCount > 0 ? { badge: openIssuesCount, badgeColor: '#EF4444' } : {}), section: 'management' },
-    { id: 'security', label: 'Security Logs', icon: ShieldAlert, section: 'management' },
-    { id: 'settings', label: 'App Settings', icon: Settings, section: 'settings' },
-    { id: 'notifications', label: 'Notifications', icon: Bell, ...(notificationCount > 0 ? { badge: notificationCount, badgeColor: '#818CF8' } : {}), section: 'settings' }
+    { id: 'dashboard', label: t('admin.navDashboard'), icon: LayoutDashboard, section: 'main' },
+    { id: 'users', label: t('admin.navUsers'), icon: Users, badge: safeUsers.length, badgeColor: '#10B981', section: 'management' },
+    { id: 'transactions', label: t('admin.navTransactions'), icon: ArrowLeftRight, section: 'management' },
+    { id: 'reports', label: t('admin.navReports'), icon: BarChart2, section: 'management' },
+    { id: 'issues', label: t('admin.navIssues'), icon: MessageSquare, ...(openIssuesCount > 0 ? { badge: openIssuesCount, badgeColor: '#EF4444' } : {}), section: 'management' },
+    { id: 'security', label: t('admin.navSecurity'), icon: ShieldAlert, section: 'management' },
+    { id: 'settings', label: t('admin.navSettings'), icon: Settings, section: 'settings' },
+    { id: 'notifications', label: t('admin.navNotifications'), icon: Bell, ...(notificationCount > 0 ? { badge: notificationCount, badgeColor: '#818CF8' } : {}), section: 'settings' }
   ];
 
   const handleNavClick = (tabId) => {
@@ -126,6 +129,8 @@ export function AdminLayout({ onReturnToClient }) {
     }
   };
 
+  const dateLocale = language === 'kn' ? 'kn-IN' : 'en-IN';
+
   return (
     <div
       className="admin-portal-root"
@@ -135,7 +140,7 @@ export function AdminLayout({ onReturnToClient }) {
         background: '#090D14',
         color: '#F8FAFC',
         position: 'relative',
-        fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif"
+        fontFamily: "'Plus Jakarta Sans', 'Noto Sans Kannada', -apple-system, BlinkMacSystemFont, sans-serif"
       }}
     >
       {/* Calm, Simplified 3D Atmospheric Background */}
@@ -205,7 +210,7 @@ export function AdminLayout({ onReturnToClient }) {
               </span>
             </div>
             <div style={{ fontSize: 11.5, color: '#94A3B8' }}>
-              Admin Portal
+              {t('admin.adminPortalSubtitle')}
             </div>
           </div>
         </div>
@@ -214,7 +219,7 @@ export function AdminLayout({ onReturnToClient }) {
           type="button"
           className="sidebar-close-btn admin-sidebar-close"
           onClick={() => setMobileSidebarOpen(false)}
-          aria-label="Close admin menu"
+          aria-label={t('nav.closeMenu')}
         >
           <X size={20} />
         </button>
@@ -254,7 +259,7 @@ export function AdminLayout({ onReturnToClient }) {
             }}
           >
             <LayoutDashboard size={18} color={currentTab === 'dashboard' ? '#818CF8' : '#94A3B8'} />
-            <span>Dashboard</span>
+            <span>{t('admin.navDashboard')}</span>
           </button>
 
           {/* Section Label: MANAGEMENT */}
@@ -266,7 +271,7 @@ export function AdminLayout({ onReturnToClient }) {
             letterSpacing: 1.2,
             padding: '18px 12px 6px'
           }}>
-            Management
+            {t('admin.sectionManagement')}
           </div>
 
           {navItems.filter(i => i.section === 'management').map(item => {
@@ -325,7 +330,7 @@ export function AdminLayout({ onReturnToClient }) {
             letterSpacing: 1.2,
             padding: '18px 12px 6px'
           }}>
-            Settings
+            {t('admin.sectionSettings')}
           </div>
 
           {navItems.filter(i => i.section === 'settings').map(item => {
@@ -363,7 +368,7 @@ export function AdminLayout({ onReturnToClient }) {
           })}
         </div>
 
-        {/* Promo Obsidian Slate Card ("Better Financial Future for Everyone") */}
+        {/* Promo Obsidian Slate Card */}
         <div style={{ padding: '0 14px 14px' }}>
           <div style={{
             background: 'linear-gradient(135deg, rgba(17, 24, 39, 0.85) 0%, rgba(10, 15, 25, 0.95) 100%)',
@@ -389,10 +394,10 @@ export function AdminLayout({ onReturnToClient }) {
             </div>
 
             <div style={{ fontSize: 13, fontWeight: 700, color: '#F8FAFC', marginBottom: 4 }}>
-              Better Financial Future for Everyone
+              {t('admin.promoTitle')}
             </div>
             <div style={{ fontSize: 11, color: '#94A3B8' }}>
-              Manage. Monitor. Secure.
+              {t('admin.promoSubtitle')}
             </div>
           </div>
         </div>
@@ -428,7 +433,7 @@ export function AdminLayout({ onReturnToClient }) {
             onMouseLeave={(e) => { e.currentTarget.style.color = '#94A3B8'; }}
           >
             <ArrowLeft size={14} />
-            <span>User Portal</span>
+            <span>{t('admin.userPortalBtn')}</span>
           </button>
 
           <button
@@ -437,7 +442,7 @@ export function AdminLayout({ onReturnToClient }) {
               await logoutAdmin();
               navigate('/login', { replace: true });
             }}
-            title="Sign out of Admin Session"
+            title={t('admin.signOut')}
             style={{
               background: 'none',
               border: 'none',
@@ -463,7 +468,7 @@ export function AdminLayout({ onReturnToClient }) {
             type="button"
             className="mobile-menu-toggle admin-mobile-toggle"
             onClick={() => setMobileSidebarOpen(true)}
-            aria-label="Open admin menu"
+            aria-label={t('nav.openMenu')}
           >
             <Menu size={22} />
           </button>
@@ -475,7 +480,7 @@ export function AdminLayout({ onReturnToClient }) {
               type="text"
               value={globalSearch}
               onChange={(e) => setGlobalSearch(e.target.value)}
-              placeholder="Search users, transactions, or issues..."
+              placeholder={t('admin.globalSearchPlaceholder')}
               style={{
                 width: '100%',
                 padding: '9px 14px 9px 40px',
@@ -509,7 +514,7 @@ export function AdminLayout({ onReturnToClient }) {
               }}>
                 {searchResults.users.length > 0 && (
                   <div style={{ marginBottom: 10 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#818CF8', marginBottom: 6 }}>Users</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#818CF8', marginBottom: 6 }}>{t('admin.navUsers')}</div>
                     {searchResults.users.map(u => (
                       <div
                         key={u.id}
@@ -524,14 +529,14 @@ export function AdminLayout({ onReturnToClient }) {
 
                 {searchResults.transactions.length > 0 && (
                   <div style={{ marginBottom: 10 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#A5B4FC', marginBottom: 6 }}>Transactions</div>
-                    {searchResults.transactions.map(t => (
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#A5B4FC', marginBottom: 6 }}>{t('admin.navTransactions')}</div>
+                    {searchResults.transactions.map(txItem => (
                       <div
-                        key={t.id}
+                        key={txItem.id}
                         onClick={() => { navigate('/admin/transactions'); setAdminActiveTab('transactions'); setGlobalSearch(''); }}
                         style={{ padding: '6px 8px', borderRadius: 6, cursor: 'pointer', fontSize: 12.5, color: '#F8FAFC' }}
                       >
-                        {t.title} • <span style={{ color: '#34D399' }}>₹{t.amount}</span>
+                        {txItem.title} • <span style={{ color: '#34D399' }}>₹{txItem.amount}</span>
                       </div>
                     ))}
                   </div>
@@ -539,7 +544,7 @@ export function AdminLayout({ onReturnToClient }) {
 
                 {searchResults.issues.length > 0 && (
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#F87171', marginBottom: 6 }}>Issues</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#F87171', marginBottom: 6 }}>{t('admin.navIssues')}</div>
                     {searchResults.issues.map(i => (
                       <div
                         key={i.id}
@@ -555,13 +560,15 @@ export function AdminLayout({ onReturnToClient }) {
             )}
           </div>
 
-          {/* Right: Actions, Notifications Bell & Admin Profile */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          {/* Right: Language Switcher, Sync, Notifications Bell & Admin Profile */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <LanguageSwitcher variant="admin" showIcon={false} />
+
             {/* Sync live data button */}
             <button
               type="button"
               onClick={refreshAdminData}
-              title="Refresh metrics from server"
+              title={t('common.refresh')}
               style={{
                 background: 'rgba(255, 255, 255, 0.04)',
                 border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -637,20 +644,20 @@ export function AdminLayout({ onReturnToClient }) {
                   zIndex: 200
                 }}>
                   <div style={{ padding: '4px 16px 8px', fontSize: 13, fontWeight: 700, borderBottom: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span>Admin Notifications</span>
+                    <span>{t('admin.adminNotificationsTitle')}</span>
                     {notificationCount > 0 && (
                       <button
                         type="button"
                         onClick={markAllNotificationsRead}
                         style={{ background: 'none', border: 'none', color: '#818CF8', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 0 }}
                       >
-                        Mark all read
+                        {t('admin.markAllRead')}
                       </button>
                     )}
                   </div>
                   {safeNotifications.length === 0 ? (
                     <div style={{ padding: '18px 16px', fontSize: 12.5, color: '#94A3B8', textAlign: 'center' }}>
-                      No notifications yet
+                      {t('admin.noNotificationsYet')}
                     </div>
                   ) : (
                     safeNotifications.slice(0, 5).map((n) => (
@@ -670,7 +677,7 @@ export function AdminLayout({ onReturnToClient }) {
                           <div style={{ color: '#94A3B8', fontSize: 11, marginTop: 2 }}>{n.description}</div>
                         )}
                         <div style={{ color: '#64748B', fontSize: 10.5, marginTop: 3 }}>
-                          {n.createdAt ? new Date(n.createdAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : 'Recent'}
+                          {n.createdAt ? new Date(n.createdAt).toLocaleString(dateLocale, { dateStyle: 'short', timeStyle: 'short' }) : t('common.today')}
                         </div>
                       </div>
                     ))
@@ -681,7 +688,7 @@ export function AdminLayout({ onReturnToClient }) {
                       onClick={() => { setNotificationDropdownOpen(false); handleNavClick('notifications'); }}
                       style={{ background: 'none', border: 'none', color: '#818CF8', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
                     >
-                      Open Notification Center →
+                      {t('admin.openNotificationCenter')}
                     </button>
                   </div>
                 </div>
@@ -733,7 +740,7 @@ export function AdminLayout({ onReturnToClient }) {
                     {adminUser?.name || 'Admin'}
                   </div>
                   <div style={{ fontSize: 11, color: '#818CF8', fontWeight: 600 }}>
-                    Super Administrator
+                    {t('admin.superAdmin')}
                   </div>
                 </div>
 
@@ -784,7 +791,7 @@ export function AdminLayout({ onReturnToClient }) {
                     onMouseLeave={(e) => { e.currentTarget.style.color = '#94A3B8'; }}
                   >
                     <Settings size={15} />
-                    <span>App Settings</span>
+                    <span>{t('admin.navSettings')}</span>
                   </button>
 
                   <button
@@ -812,7 +819,7 @@ export function AdminLayout({ onReturnToClient }) {
                     onMouseLeave={(e) => { e.currentTarget.style.color = '#94A3B8'; }}
                   >
                     <ExternalLink size={15} />
-                    <span>Switch to User Portal</span>
+                    <span>{t('admin.switchToUserPortal')}</span>
                   </button>
 
                   <div style={{ height: 1, background: 'rgba(255, 255, 255, 0.08)', margin: '4px 0' }} />
@@ -842,7 +849,7 @@ export function AdminLayout({ onReturnToClient }) {
                     onMouseLeave={(e) => { e.currentTarget.style.color = '#F87171'; }}
                   >
                     <LogOut size={15} />
-                    <span>Sign Out</span>
+                    <span>{t('admin.signOut')}</span>
                   </button>
                 </div>
               )}
@@ -869,7 +876,7 @@ export function AdminLayout({ onReturnToClient }) {
                 fontSize: 13
               }}
             >
-              <span><strong>Live Sync Unavailable:</strong> {fallbackReason}</span>
+              <span><strong>{t('admin.liveSyncUnavailable')}</strong> {fallbackReason}</span>
               <button
                 type="button"
                 onClick={refreshAdminData}
@@ -886,7 +893,7 @@ export function AdminLayout({ onReturnToClient }) {
                   whiteSpace: 'nowrap'
                 }}
               >
-                {isRefreshing ? 'Retrying...' : 'Retry Live Sync'}
+                {isRefreshing ? t('admin.retrying') : t('admin.retryLiveSync')}
               </button>
             </div>
           )}

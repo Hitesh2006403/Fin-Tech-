@@ -1,28 +1,34 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext.jsx';
 import { formatINR } from '../services/financialEngine.js';
+import { localizeCategory, localizePriority } from '../i18n/helpers.js';
 import {
-  ArrowDownUp,
   AlertTriangle,
-  ShieldCheck,
   CheckCircle2,
   Clock,
-  Zap,
-  Info,
-  Calendar,
-  Layers
+  Zap
 } from 'lucide-react';
 
+const PRIORITY_SORT_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+
 export function SmartBillPrioritization({ embedded = false }) {
+  const { t } = useTranslation();
   const { billRanking, balanceDetails, markExpensePaid, setActiveRoute } = useApp();
   const [filterPriority, setFilterPriority] = useState('all');
 
-  const { rankedBills, topRecommendations } = billRanking;
+  const { rankedBills = [], topRecommendations = [] } = billRanking || {};
 
-  const filteredBills = rankedBills.filter(b => {
-    if (filterPriority === 'all') return true;
-    return b.priority === filterPriority;
-  });
+  const filteredBills = [...rankedBills]
+    .filter(b => {
+      if (filterPriority === 'all') return true;
+      return b.priority === filterPriority;
+    })
+    .sort((a, b) => {
+      const tierDiff = (PRIORITY_SORT_ORDER[a.priority] ?? 3) - (PRIORITY_SORT_ORDER[b.priority] ?? 3);
+      if (tierDiff !== 0) return tierDiff;
+      return String(a.dueDate || '').localeCompare(String(b.dueDate || ''));
+    });
 
   return (
     <div className={embedded ? 'workspace-tab-content' : 'page-container'}>
@@ -31,22 +37,22 @@ export function SmartBillPrioritization({ embedded = false }) {
       {embedded ? (
         <div className="workspace-subbar">
           <p className="workspace-subbar-desc">
-            Mathematical urgency ranking based on credit risk, late fee penalties, grace periods, and current runway.
+            {t('prioritization.subtitle')}
           </p>
           <button
             type="button"
             className="btn-secondary"
             onClick={() => setActiveRoute('/ledger?tab=bills')}
           >
-            <span>Manage Expenses</span>
+            <span>{t('nav.bills')}</span>
           </button>
         </div>
       ) : (
         <div className="page-header-row">
           <div>
-            <h1 className="page-title">Smart Bill Prioritization</h1>
+            <h1 className="page-title">{t('prioritization.title')}</h1>
             <p className="page-subtitle">
-              What should I pay first? Mathematical ranking based on credit risk, late fee penalties, grace periods, and your current liquidity runway.
+              {t('prioritization.subtitle')}
             </p>
           </div>
 
@@ -55,7 +61,7 @@ export function SmartBillPrioritization({ embedded = false }) {
             className="btn-secondary"
             onClick={() => setActiveRoute('/ledger?tab=bills')}
           >
-            <span>Manage Expenses</span>
+            <span>{t('nav.bills')}</span>
           </button>
         </div>
       )}
@@ -92,29 +98,21 @@ export function SmartBillPrioritization({ embedded = false }) {
 
       {/* Filter Tabs */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-        <div className="filter-chips-row" style={{ background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', gap: 4, boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
+        <div className="filter-chips-row status-segmented-bar" role="tablist" aria-label={t('common.priority')}>
           {[
-            { id: 'all', label: 'All Ranked Bills' },
-            { id: 'critical', label: 'Critical' },
-            { id: 'high', label: 'High' },
-            { id: 'medium', label: 'Medium' },
-            { id: 'low', label: 'Low / Deferrable' }
+            { id: 'all', label: t('common.all') },
+            { id: 'critical', label: t('priority.critical') },
+            { id: 'high', label: t('priority.high') },
+            { id: 'medium', label: t('priority.medium') },
+            { id: 'low', label: t('priority.low') }
           ].map(tab => (
             <button
               key={tab.id}
               type="button"
-              style={{
-                border: 'none',
-                background: filterPriority === tab.id ? '#059669' : 'transparent',
-                color: filterPriority === tab.id ? '#FFFFFF' : '#64748B',
-                fontWeight: filterPriority === tab.id ? 700 : 600,
-                fontSize: 12.5,
-                padding: '7px 14px',
-                borderRadius: 8,
-                cursor: 'pointer',
-                transition: 'all 0.18s ease',
-                boxShadow: filterPriority === tab.id ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none'
-              }}
+              role="tab"
+              aria-selected={filterPriority === tab.id}
+              data-testid={`priority-filter-${tab.id}`}
+              className={`status-segmented-btn ${filterPriority === tab.id ? 'active' : ''}`}
               onClick={() => setFilterPriority(tab.id)}
             >
               {tab.label}
@@ -123,7 +121,7 @@ export function SmartBillPrioritization({ embedded = false }) {
         </div>
 
         <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-          Available Cash to Allocate: <strong style={{ color: '#047857', fontSize: 14, marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
+          {t('dashboard.availableCash')}: <strong style={{ color: '#047857', fontSize: 14, marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
         </div>
       </div>
 
@@ -131,7 +129,7 @@ export function SmartBillPrioritization({ embedded = false }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 28 }}>
         {filteredBills.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-            No unpaid bills in this priority tier.
+            {t('prioritization.noBillsTitle')}
           </div>
         ) : (
           filteredBills.map((bill, index) => (
@@ -145,7 +143,7 @@ export function SmartBillPrioritization({ embedded = false }) {
                   #{index + 1}
                 </span>
                 <span className={`priority-tier-badge ${bill.priority}`}>
-                  {bill.priority}
+                  {localizePriority(t, bill.priority)}
                 </span>
               </div>
 
@@ -155,11 +153,11 @@ export function SmartBillPrioritization({ embedded = false }) {
                   {bill.title}
                 </h4>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Due <strong style={{ color: 'var(--text-primary)' }}>{bill.dueDate}</strong> • Category: {bill.category}
+                  {t('expenses.dueDate')}: <strong style={{ color: 'var(--text-primary)' }}>{bill.dueDate}</strong> • {localizeCategory(t, bill.category)}
                 </div>
                 {bill.lateFee > 0 && (
                   <div style={{ fontSize: 11.5, color: '#EF4444', fontWeight: 600, marginTop: 3 }}>
-                    Penalty: {formatINR(bill.lateFee)} after grace
+                    {t('prioritization.latePenaltyRisk')}: {formatINR(bill.lateFee)}
                   </div>
                 )}
               </div>
@@ -167,7 +165,7 @@ export function SmartBillPrioritization({ embedded = false }) {
               {/* Explainable Ranking Reason */}
               <div>
                 <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>
-                  Why this ranking?
+                  {t('prioritization.urgencyScore')}
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                   {bill.reasons.join(' • ')}
@@ -177,13 +175,13 @@ export function SmartBillPrioritization({ embedded = false }) {
               {/* Expected Effect on Balance & Action */}
               <div>
                 <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 2 }}>
-                  Amount & Effect
+                  {t('common.amount')}
                 </div>
                 <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', fontFeatureSettings: 'tnum' }}>
                   {formatINR(bill.amount)}
                 </div>
                 <div style={{ fontSize: 11, color: bill.postPaymentBalance >= 0 ? '#10B981' : '#EF4444', marginTop: 2, fontWeight: 600 }}>
-                  Leaves {formatINR(bill.postPaymentBalance)} cash
+                  {formatINR(bill.postPaymentBalance)}
                 </div>
                 <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--accent-primary)', marginTop: 4 }}>
                   {bill.suggestedAction}
@@ -199,7 +197,7 @@ export function SmartBillPrioritization({ embedded = false }) {
                   onClick={() => markExpensePaid(bill.id)}
                 >
                   <CheckCircle2 size={13} />
-                  <span>Mark Paid</span>
+                  <span>{t('expenses.markPaid')}</span>
                 </button>
               </div>
             </div>
@@ -209,8 +207,7 @@ export function SmartBillPrioritization({ embedded = false }) {
 
       {/* Disclaimers & Methodology Note */}
       <div className="card-inset" style={{ fontSize: 12.5, color: '#64748B', lineHeight: 1.55 }}>
-        <strong style={{ color: '#172033' }}>Ranking Methodology: </strong>
-        Bills are evaluated across 5 explainable factors: due date proximity, debt/credit bureau impact (EMI & Rent), essential survival status, punitive late fee penalties, and grace period leeway. Prioritization is for scenario planning and does not constitute formal legal or financial advice.
+        {t('prioritization.subtitle')}
       </div>
 
     </div>

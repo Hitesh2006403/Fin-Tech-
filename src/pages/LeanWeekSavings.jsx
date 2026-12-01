@@ -1,18 +1,16 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/AppContext.jsx';
 import { formatINR, calculateLeanWeekSavings } from '../services/financialEngine.js';
 import {
   PiggyBank,
   CheckCircle2,
   AlertTriangle,
-  ArrowRight,
-  Plus,
-  ShieldCheck,
-  TrendingUp,
-  Clock
+  ShieldCheck
 } from 'lucide-react';
 
 export function LeanWeekSavings({ embedded = false }) {
+  const { t } = useTranslation();
   const { leanSavings, updateLeanSavings, contributeToSavings, balanceDetails } = useApp();
 
   const [weeksInput, setWeeksInput] = useState(leanSavings.weeks ?? 4);
@@ -88,26 +86,26 @@ export function LeanWeekSavings({ embedded = false }) {
       {embedded ? (
         <div className="workspace-subbar">
           <p className="workspace-subbar-desc">
-            Pre-fund essential living deficits so slow client months never create cash-flow emergencies.
+            {t('savings.subtitle')}
           </p>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Current Available Cash: <strong style={{ color: 'var(--accent-primary)', fontSize: 13.5, fontVariantNumeric: 'tabular-nums', marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
+              {t('dashboard.availableCash')}: <strong style={{ color: 'var(--accent-primary)', fontSize: 13.5, fontVariantNumeric: 'tabular-nums', marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
             </span>
           </div>
         </div>
       ) : (
         <div className="page-header-row">
           <div>
-            <h1 className="page-title">Lean-Week Savings Buffer</h1>
+            <h1 className="page-title">{t('savings.title')}</h1>
             <p className="page-subtitle">
-              Prepare for inevitable dry spells. Pre-fund your essential living deficit so a slow client month never creates an emergency.
+              {t('savings.subtitle')}
             </p>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Current Available Cash: <strong style={{ color: 'var(--accent-primary)', fontSize: 13.5, fontVariantNumeric: 'tabular-nums', marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
+              {t('dashboard.availableCash')}: <strong style={{ color: 'var(--accent-primary)', fontSize: 13.5, fontVariantNumeric: 'tabular-nums', marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
             </span>
           </div>
         </div>
@@ -123,7 +121,7 @@ export function LeanWeekSavings({ embedded = false }) {
       {reserveSuccessMsg && (
         <div role="status" style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={16} />
-          <span style={{ fontWeight: 600 }}>{reserveSuccessMsg}</span>
+          <span style={{ fontWeight: 600 }}>{t('settings.settingsSaved')}</span>
         </div>
       )}
 
@@ -132,51 +130,49 @@ export function LeanWeekSavings({ embedded = false }) {
         <div className="kpi-strip-grid" style={{ marginBottom: 24 }}>
           <div>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>
-              Target Safety Reserve
+              {t('savings.targetReserve')}
             </div>
             <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontFeatureSettings: 'tnum' }}>
               {formatINR(calculation.targetReserve)}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-              Covers {calculation.numWeeks} lean weeks
+              {calculation.numWeeks}
             </div>
           </div>
 
           <div>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>
-              Currently Designated
+              {t('savings.designatedReserve')}
             </div>
             <div style={{ fontSize: 28, fontWeight: 800, color: '#047857', fontVariantNumeric: 'tabular-nums' }}>
               {formatINR(calculation.currentDesignatedReserve)}
             </div>
             <div style={{ fontSize: 12, color: '#047857', marginTop: 4, fontWeight: 600 }}>
-              {calculation.progressPct}% Funded
+              {calculation.progressPct}%
             </div>
           </div>
 
           <div>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>
-              Remaining to Goal
+              {t('savings.gapPerWeekLabel')}
             </div>
             <div style={{ fontSize: 28, fontWeight: 800, color: calculation.remainingGoal > 0 ? '#172033' : '#047857', fontVariantNumeric: 'tabular-nums' }}>
               {formatINR(calculation.remainingGoal)}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-              {calculation.remainingGoal === 0 ? 'Goal Achieved!' : `Deficit: ${formatINR(calculation.weeklyDeficit)}/wk`}
+              {formatINR(calculation.weeklyDeficit)}
             </div>
           </div>
 
           <div>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>
-              Required Weekly Savings
+              {t('savings.requiredWeeklyLabel')}
             </div>
             <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-              {formatINR(calculation.requiredWeeklySavings)}/wk
+              {formatINR(calculation.requiredWeeklySavings)}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-              {calculation.remainingGoal === 0
-                ? 'Target reserve achieved'
-                : `${formatINR(calculation.remainingGoal)} ÷ ${calculation.numWeeks} wks (${calculation.weeksToGoal} wks at ${formatINR(calculation.weeklyContribution)}/wk)`}
+              {formatINR(calculation.weeklyContribution)}
             </div>
           </div>
         </div>
@@ -184,8 +180,8 @@ export function LeanWeekSavings({ embedded = false }) {
         {/* Progress Bar */}
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>
-            <span>Buffer Progress</span>
-            <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>{calculation.progressPct}% Complete</span>
+            <span>{t('savings.progressLabel', { pct: calculation.progressPct })}</span>
+            <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>{calculation.progressPct}%</span>
           </div>
           <div style={{ height: 14, borderRadius: 8, background: '#E9EEF3', border: '1px solid #DCE4EB', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.3), inset -2px -2px 5px rgba(255, 255, 255, 0.85)', overflow: 'hidden', padding: 2 }}>
             <div
@@ -208,8 +204,8 @@ export function LeanWeekSavings({ embedded = false }) {
         <div className="card">
           <div className="card-header-flex">
             <div>
-              <h3 className="card-title-h3">Dry-Spell Assumptions</h3>
-              <p className="card-subtitle-p">Model your typical baseline when client invoices slow down.</p>
+              <h3 className="card-title-h3">{t('savings.title')}</h3>
+              <p className="card-subtitle-p">{t('savings.leanFormulaNote')}</p>
             </div>
             <button
               type="button"
@@ -217,27 +213,27 @@ export function LeanWeekSavings({ embedded = false }) {
               style={{ fontSize: 12, padding: '6px 14px' }}
               onClick={handleApplyAssumptions}
             >
-              Save Defaults
+              {t('savings.updatePlanBtn')}
             </button>
           </div>
 
           <div className="form-grid-2">
             <div className="form-group-item">
-              <label className="form-label-title">Dry Spell Duration (Weeks)</label>
+              <label className="form-label-title">{t('savings.numWeeks')}</label>
               <select
                 className="form-input-control"
                 value={weeksInput}
                 onChange={(e) => setWeeksInput(Number(e.target.value))}
               >
-                <option value={2}>2 Weeks (Minor Dip)</option>
-                <option value={4}>4 Weeks (1 Full Month - Recommended)</option>
-                <option value={8}>8 Weeks (Extended Gap)</option>
-                <option value={12}>12 Weeks (Quarterly Runway)</option>
+                <option value={2}>2</option>
+                <option value={4}>4</option>
+                <option value={8}>8</option>
+                <option value={12}>12</option>
               </select>
             </div>
 
             <div className="form-group-item">
-              <label className="form-label-title">Expected Low Weekly Income (₹)</label>
+              <label className="form-label-title">{t('savings.lowIncomePerWeek')}</label>
               <input
                 type="number"
                 min="0"
@@ -246,13 +242,12 @@ export function LeanWeekSavings({ embedded = false }) {
                 value={lowIncomeInput}
                 onChange={(e) => setLowIncomeInput(Number(e.target.value))}
               />
-              <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2, display: 'block' }}>Minimum passive/retainer income during slow month.</span>
             </div>
           </div>
 
           <div className="form-grid-2">
             <div className="form-group-item">
-              <label className="form-label-title">Essential Weekly Expenses (₹)</label>
+              <label className="form-label-title">{t('savings.essentialWeeklyExpenses')}</label>
               <input
                 type="number"
                 min="1000"
@@ -261,11 +256,10 @@ export function LeanWeekSavings({ embedded = false }) {
                 value={essentialExpenseInput}
                 onChange={(e) => setEssentialExpenseInput(Number(e.target.value))}
               />
-              <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2, display: 'block' }}>Rent, groceries, utilities, and EMI obligations.</span>
             </div>
 
             <div className="form-group-item">
-              <label className="form-label-title">Proposed Weekly Contribution (₹)</label>
+              <label className="form-label-title">{t('savings.weeklyContribution')}</label>
               <input
                 type="number"
                 min="500"
@@ -274,42 +268,39 @@ export function LeanWeekSavings({ embedded = false }) {
                 value={weeklyContribInput}
                 onChange={(e) => setWeeklyContribInput(Number(e.target.value))}
               />
-              <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2, display: 'block' }}>Target to earmark from incoming payments.</span>
             </div>
           </div>
 
           {isContributionRisky && (
             <div style={{ background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', padding: '12px 16px', borderRadius: 10, fontSize: 12, color: '#B45309', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
               <AlertTriangle size={16} color="#F59E0B" />
-              <span>
-                Caution: High contribution relative to current liquidity. Ensure you don't starve upcoming bills.
-              </span>
+              <span>{t('safeToSpend.shortfallNote', { amount: formatINR(weeklyContribInput) })}</span>
             </div>
           )}
         </div>
 
         {/* Earmark Funds into Reserve */}
         <div className="card">
-          <h3 className="card-title-h3" style={{ marginBottom: 10 }}>Earmark Cash into Buffer</h3>
+          <h3 className="card-title-h3" style={{ marginBottom: 10 }}>{t('savings.contributeNow')}</h3>
           <p className="card-subtitle-p" style={{ marginBottom: 20 }}>
-            Quarantine surplus money from your live balance into your protected Lean-Week Reserve.
+            {t('savings.subtitle')}
           </p>
 
           <form onSubmit={handleDeposit}>
             <div className="form-group-item">
-              <label className="form-label-title">Deposit Amount (₹ INR)</label>
+              <label className="form-label-title">{t('savings.contributionAmount')}</label>
               <input
                 type="number"
                 min="500"
                 max={balanceDetails.availableCash}
                 className="form-input-control"
-                placeholder="e.g. 5000"
+                placeholder="5000"
                 value={addReserveAmount}
                 onChange={(e) => setAddReserveAmount(e.target.value)}
                 required
               />
               <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4, display: 'block' }}>
-                Max available: <strong style={{ color: 'var(--accent-primary)' }}>{formatINR(balanceDetails.availableCash)}</strong>
+                {t('dashboard.availableCash')}: <strong style={{ color: 'var(--accent-primary)' }}>{formatINR(balanceDetails.availableCash)}</strong>
               </span>
             </div>
 
@@ -334,15 +325,13 @@ export function LeanWeekSavings({ embedded = false }) {
               disabled={balanceDetails.availableCash <= 0}
             >
               <PiggyBank size={16} />
-              <span>Deposit into Designated Buffer</span>
+              <span>{t('savings.depositBtn')}</span>
             </button>
           </form>
 
           <div style={{ marginTop: 22, paddingTop: 16, borderTop: '1px solid #DCE4EB', fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
             <ShieldCheck size={15} color="#10B981" style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />
-            <span>
-              <strong style={{ color: 'var(--text-primary)' }}>Double-Counting Protection:</strong> Earmarked reserves are excluded from your Safe-to-Spend calculator to ensure your buffer remains intact during emergencies.
-            </span>
+            <span>{t('savings.leanFormulaNote')}</span>
           </div>
         </div>
 

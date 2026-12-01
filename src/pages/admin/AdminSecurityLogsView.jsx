@@ -1,18 +1,13 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAdmin } from '../../context/AdminContext.jsx';
 import {
-  ShieldAlert,
   ShieldCheck,
-  Lock,
-  Search,
-  Filter,
-  AlertTriangle,
-  Globe,
-  Clock,
-  UserCheck
+  Search
 } from 'lucide-react';
 
 export function AdminSecurityLogsView() {
+  const { t } = useTranslation();
   const { securityLogs } = useAdmin();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -43,10 +38,10 @@ export function AdminSecurityLogsView() {
       }}>
         <div>
           <h2 style={{ fontSize: 22, fontWeight: 800, color: '#F8FAFC', margin: '0 0 4px 0' }}>
-            Security Audit Trail
+            {t('admin.securityTitle')}
           </h2>
           <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
-            Immutable logs of administrative operations, Google SSO handshakes, and access security.
+            {t('admin.securityDesc')}
           </p>
         </div>
 
@@ -63,7 +58,7 @@ export function AdminSecurityLogsView() {
           fontWeight: 700
         }}>
           <ShieldCheck size={16} />
-          <span>Active Audit Sentinel</span>
+          <span>{t('admin.activeAuditSentinel')}</span>
         </div>
       </div>
 
@@ -86,7 +81,7 @@ export function AdminSecurityLogsView() {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search logs by actor, IP address, event or keyword..."
+            placeholder={t('admin.securitySearchPlaceholder')}
             style={{
               width: '100%',
               padding: '9px 14px 9px 40px',
@@ -102,24 +97,28 @@ export function AdminSecurityLogsView() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {['all', 'info', 'warning', 'critical'].map(sev => (
+          {[
+            { id: 'all', label: t('common.all') },
+            { id: 'info', label: t('admin.levelInfo') },
+            { id: 'warning', label: t('admin.levelWarning') },
+            { id: 'critical', label: t('admin.levelCritical') }
+          ].map(sev => (
             <button
-              key={sev}
+              key={sev.id}
               type="button"
-              onClick={() => setSeverityFilter(sev)}
+              onClick={() => setSeverityFilter(sev.id)}
               style={{
                 padding: '7px 12px',
                 borderRadius: 8,
                 border: 'none',
-                background: severityFilter === sev ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.04)',
-                color: severityFilter === sev ? '#818CF8' : '#94A3B8',
+                background: severityFilter === sev.id ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                color: severityFilter === sev.id ? '#818CF8' : '#94A3B8',
                 fontSize: 12,
                 fontWeight: 700,
-                cursor: 'pointer',
-                textTransform: 'capitalize'
+                cursor: 'pointer'
               }}
             >
-              {sev}
+              {sev.label}
             </button>
           ))}
         </div>
@@ -138,19 +137,19 @@ export function AdminSecurityLogsView() {
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Timestamp</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Event</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Details</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Actor</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>IP Address</th>
-                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Severity</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colTimestamp')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colEvent')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colDetails')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colActor')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colIp')}</th>
+                <th style={{ padding: '12px 14px', fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>{t('admin.colSeverity')}</th>
               </tr>
             </thead>
             <tbody>
               {filteredLogs.length === 0 ? (
                 <tr>
                   <td colSpan="6" style={{ padding: '36px', textAlign: 'center', color: '#64748B', fontSize: 14 }}>
-                    No security events recorded matching criteria.
+                    {t('admin.noSecurityEvents')}
                   </td>
                 </tr>
               ) : (
@@ -169,7 +168,7 @@ export function AdminSecurityLogsView() {
                       onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
                     >
                       <td style={{ padding: '12px 14px', fontSize: 12, color: '#64748B', whiteSpace: 'nowrap' }}>
-                        {log.timestamp ? new Date(log.timestamp).toLocaleTimeString() + ' ' + new Date(log.timestamp).toLocaleDateString() : 'Just now'}
+                        {log.timestamp ? new Date(log.timestamp).toLocaleTimeString() + ' ' + new Date(log.timestamp).toLocaleDateString() : t('common.today')}
                       </td>
 
                       <td style={{ padding: '12px 14px', fontSize: 13, fontWeight: 700, color: '#F8FAFC', whiteSpace: 'nowrap' }}>

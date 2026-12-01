@@ -386,4 +386,97 @@ describe('FinSight Personal Finance Analyzer — Full Verification Suite', () =>
     assert.equal(afterAnalyzerBody.analysis.overview.totalExpensesActual, 0);
     assert.equal(afterAnalyzerBody.analysis.overview.availableCash, 25000);
   });
+
+  test('7. Daily Forecast & Buffer Delay Simulator curves update cleanly on statement upload/import, bill add/delete, and statement delete', async () => {
+    const reactiveUser = await registerTestUser('forecast_react');
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const futureDate = (daysAhead) => {
+      const d = new Date(`${today}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + daysAhead);
+      return d.toISOString().slice(0, 10);
+    };
+
+    // 1. Upload & import statement (+₹80,000 received income, -₹30,000 paid expense => net ₹50,000)
+    const csv = [
+      'Date,Description,Debit,Credit,Category',
+      `${today},"Client Milestone Deposit",,"80000.00",Income`,
+      `${today},"Studio Supplies","30000.00",,Other`
+    ].join('\n');
+    const form = new FormData();
+    form.append('file', new Blob([csv], { type: 'text/csv' }), 'reactive_test.csv');
+    const upRes = await fetch(`${baseUrl}/api/analyzer/statements/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${reactiveUser.token}` },
+      body: form
+    });
+    assert.equal(upRes.status, 201);
+    const upJson = await upRes.json();
+    const stmtId = upJson.statement.statementId;
+
+    const impRes = await fetch(`${baseUrl}/api/analyzer/statements/import`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${reactiveUser.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ statementId: stmtId })
+    });
+    assert.equal(impRes.status, 200);
+    const impJson = await impRes.json();
+    assert.equal(impJson.snapshot.computed.standardForecast.currentBalance, 50000);
+    assert.equal(impJson.snapshot.computed.standardForecast.endingBeforePaymentBalance, 50000);
+    assert.equal(impJson.snapshot.computed.standardForecast.endingAfterPaymentBalance, 50000);
+
+    // 2. Add an unpaid bill due in 5 days -> After Payment drops while Before Payment stays 50,000
+    const addExpRes = await fetch(`${baseUrl}/api/expenses`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${reactiveUser.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Upcoming Hosting Bill',
+        category: 'Utilities',
+        amount: 20000,
+        dueDate: futureDate(5),
+        status: 'unpaid',
+        isEssential: true
+      })
+    });
+    assert.equal(addExpRes.status, 201);
+    const addExpJson = await addExpRes.json();
+    assert.equal(addExpJson.snapshot.computed.standardForecast.currentBalance, 50000);
+    assert.equal(addExpJson.snapshot.computed.standardForecast.endingBeforePaymentBalance, 50000);
+    assert.equal(addExpJson.snapshot.computed.standardForecast.endingAfterPaymentBalance, 30000);
+    assert.equal(addExpJson.snapshot.computed.standardForecast.totalScheduledBills, 20000);
+
+    // 3. Verify Delay + Unexpected Expense Simulator responds to buffer & uploaded bills
+    const calcRes = await fetch(`${baseUrl}/api/financials/calculate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${reactiveUser.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        delayConfig: { incomeId: '', delayDays: 10, unexpectedExpense: 10000, incomeReductionPct: 0 }
+      })
+    });
+    assert.equal(calcRes.status, 200);
+    const calcJson = await calcRes.json();
+    assert.ok(Array.isArray(calcJson.simulation.bufferStressCurve) && calcJson.simulation.bufferStressCurve.length >= 2);
+    assert.equal(calcJson.simulation.simulated.minimumBalance, 20000); // 50k - 20k bill - 10k shock
+
+    // 4. Delete manual bill -> After Payment recovers back to 50,000
+    const delExpRes = await fetch(`${baseUrl}/api/expenses/${encodeURIComponent(addExpJson.expense.id)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${reactiveUser.token}` }
+    });
+    assert.equal(delExpRes.status, 200);
+    const delExpJson = await delExpRes.json();
+    assert.equal(delExpJson.snapshot.computed.standardForecast.endingAfterPaymentBalance, 50000);
+
+    // 5. Delete uploaded statement -> imported transactions removed & forecast returns to ₹0
+    const delStmtRes = await fetch(`${baseUrl}/api/analyzer/statements/${encodeURIComponent(stmtId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${reactiveUser.token}` }
+    });
+    assert.equal(delStmtRes.status, 200);
+    const delStmtJson = await delStmtRes.json();
+    assert.equal(delStmtJson.removedLedgerCount, 2);
+    assert.equal(delStmtJson.snapshot.computed.standardForecast.currentBalance, 0);
+    assert.equal(delStmtJson.snapshot.computed.standardForecast.endingAfterPaymentBalance, 0);
+    assert.equal(delStmtJson.snapshot.incomes.length, 0);
+    assert.equal(delStmtJson.snapshot.expenses.length, 0);
+  });
 });

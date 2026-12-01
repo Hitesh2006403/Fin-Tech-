@@ -382,4 +382,85 @@ describe('FinSight Admin Portal Backend Test Suite', () => {
       global.fetch = origFetch;
     }
   });
+
+  it('12. Admin Panel reflects ONLY real User Portal accounts & activities (zero stale JSON/hardcoded data)', async () => {
+    const { db } = await import('./backend/db.js');
+    const portalEmail = `portal_live_${Date.now()}@finsightqa.org`;
+    let createdUserId = null;
+
+    try {
+      const regRes = await fetch(`${BASE_URL}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: portalEmail,
+          name: 'Live Portal User',
+          password: 'Password123!'
+        })
+      });
+      assert.strictEqual(regRes.status, 200);
+      const regData = await regRes.json();
+      createdUserId = regData.user.id;
+
+      const userHeaders = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${regData.token}`
+      };
+
+      const incRes = await fetch(`${BASE_URL}/api/incomes`, {
+        method: 'POST',
+        headers: userHeaders,
+        body: JSON.stringify({
+          title: 'Active Portal Retainer',
+          source: 'Live Client',
+          amount: 42000,
+          expectedDate: '2026-12-01',
+          actualDate: '2026-12-01',
+          status: 'received'
+        })
+      });
+      assert.strictEqual(incRes.status, 201);
+
+      const expRes = await fetch(`${BASE_URL}/api/expenses`, {
+        method: 'POST',
+        headers: userHeaders,
+        body: JSON.stringify({
+          title: 'Active Portal Server Bill',
+          category: 'Utilities',
+          amount: 12000,
+          dueDate: '2026-12-01',
+          paidDate: '2026-12-01',
+          status: 'paid',
+          isEssential: true
+        })
+      });
+      assert.strictEqual(expRes.status, 201);
+
+      const [usersRes, txRes, statsRes] = await Promise.all([
+        fetch(`${BASE_URL}/api/admin/users`, { headers: { Authorization: `Bearer ${adminToken}` } }),
+        fetch(`${BASE_URL}/api/admin/transactions`, { headers: { Authorization: `Bearer ${adminToken}` } }),
+        fetch(`${BASE_URL}/api/admin/stats`, { headers: { Authorization: `Bearer ${adminToken}` } })
+      ]);
+
+      assert.strictEqual(usersRes.status, 200);
+      assert.strictEqual(txRes.status, 200);
+      assert.strictEqual(statsRes.status, 200);
+
+      const [usersJson, txJson, statsJson] = await Promise.all([
+        usersRes.json(),
+        txRes.json(),
+        statsRes.json()
+      ]);
+
+      assert.ok(usersJson.users.some(u => u.email === portalEmail), 'Newly logged-in User Portal account must appear in Admin Users');
+      assert.ok(!usersJson.users.some(u => ['arjun.verma.53462@gmail.com', 'sneha.iyer.53462@gmail.com', 'raghav.nair.53462@gmail.com'].includes(u.email)), 'Old demo accounts must never appear');
+      assert.ok(txJson.transactions.some(t => t.email === portalEmail && t.title === 'Active Portal Retainer'), 'User Portal income must appear in Admin Transactions');
+      assert.ok(txJson.transactions.some(t => t.email === portalEmail && t.title === 'Active Portal Server Bill'), 'User Portal expense must appear in Admin Transactions');
+      assert.strictEqual(statsJson.data.totalUsers, usersJson.users.length);
+    } finally {
+      if (createdUserId) {
+        await db.deleteUserAsync(createdUserId);
+      }
+    }
+  });
 });

@@ -1,18 +1,14 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAdmin } from '../../context/AdminContext.jsx';
 import { formatINR } from '../../services/financialEngine.js';
+import { localizeCategory } from '../../i18n/helpers.js';
 import {
-  FileText,
-  Download,
-  TrendingUp,
-  PieChart,
-  BarChart3,
-  Calendar,
-  CheckCircle,
-  ShieldAlert
+  Download
 } from 'lucide-react';
 
 export function AdminReportsView() {
+  const { t } = useTranslation();
   const { stats, transactions, usersList, refreshAdminData, isRefreshing } = useAdmin();
 
   React.useEffect(() => {
@@ -80,10 +76,10 @@ export function AdminReportsView() {
       }}>
         <div>
           <h2 style={{ fontSize: 22, fontWeight: 800, color: '#F8FAFC', margin: '0 0 4px 0' }}>
-            Financial & Platform Reports
+            {t('admin.reportsTitle')}
           </h2>
           <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
-            Executive summaries of platform liquidity, user trends, and transaction velocity.
+            {t('admin.reportsDesc')}
           </p>
         </div>
 
@@ -109,7 +105,7 @@ export function AdminReportsView() {
           onMouseLeave={(e) => { e.currentTarget.style.background = 'linear-gradient(135deg, #4F46E5 0%, #6366F1 100%)'; }}
         >
           <Download size={15} />
-          <span>Export Full Audit Report (JSON)</span>
+          <span>{t('admin.exportAuditJson')}</span>
         </button>
       </div>
 
@@ -123,12 +119,12 @@ export function AdminReportsView() {
           padding: '18px 20px',
           boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.4)'
         }}>
-          <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>Total Handled Volume</div>
+          <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>{t('admin.totalHandledVolume')}</div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#F8FAFC', marginTop: 4 }}>
             {formatINR(totalVolume)}
           </div>
           <div style={{ fontSize: 11.5, color: '#34D399', marginTop: 4, fontWeight: 700 }}>
-            {incomeTxCount} income · {expenseTxCount} expense record(s)
+            {incomeTxCount} {t('analyzer.metricIncome').toLowerCase()} · {expenseTxCount} {t('analyzer.metricExpenses').toLowerCase()}
           </div>
         </div>
 
@@ -140,12 +136,12 @@ export function AdminReportsView() {
           padding: '18px 20px',
           boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.4)'
         }}>
-          <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>Average Transaction Size</div>
+          <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>{t('admin.avgTxSize')}</div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#818CF8', marginTop: 4 }}>
             {formatINR(avgTx)}
           </div>
           <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 4 }}>
-            Across {safeTransactions.length} verified ledger item(s)
+            {safeTransactions.length} {t('admin.navTransactions').toLowerCase()}
           </div>
         </div>
 
@@ -157,12 +153,12 @@ export function AdminReportsView() {
           padding: '18px 20px',
           boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.4)'
         }}>
-          <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>Active Treasury Accounts</div>
+          <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>{t('admin.activeTreasuryAccounts')}</div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#A5B4FC', marginTop: 4 }}>
-            {safeUsersList.length} Live User{safeUsersList.length === 1 ? '' : 's'}
+            {safeUsersList.length}
           </div>
           <div style={{ fontSize: 11.5, color: '#34D399', marginTop: 4, fontWeight: 700 }}>
-            {safeUsersList.length > 0 ? `${activePct}% active (${blockedCount} blocked)` : 'No registered users yet'}
+            {safeUsersList.length > 0 ? `${activePct}% ${t('admin.filterActive')} (${blockedCount} ${t('admin.filterBlocked')})` : t('admin.noRegisteredUsers')}
           </div>
         </div>
 
@@ -174,12 +170,12 @@ export function AdminReportsView() {
           padding: '18px 20px',
           boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.4)'
         }}>
-          <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>System & Sync Status</div>
+          <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>{t('admin.systemSyncStatus')}</div>
           <div style={{ fontSize: 20, fontWeight: 800, color: '#10B981', marginTop: 6 }}>
-            {isRefreshing ? 'Syncing...' : dbStatus}
+            {isRefreshing ? t('settings.syncingDots') : dbStatus}
           </div>
           <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 4 }}>
-            {openIssues === 0 ? '0 open platform issues' : `${openIssues} open issue(s)`}
+            {t('admin.openCount', { count: openIssues })}
           </div>
         </div>
       </div>
@@ -194,12 +190,12 @@ export function AdminReportsView() {
         boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.4)'
       }}>
         <h3 style={{ fontSize: 16, fontWeight: 700, color: '#F8FAFC', margin: '0 0 16px 0' }}>
-          Top Transaction Categories by Volume
+          {t('admin.topCategoriesVolume')}
         </h3>
 
         {categories.length === 0 ? (
           <div style={{ padding: '24px 12px', textAlign: 'center', color: '#64748B', fontSize: 13 }}>
-            No real transactions recorded yet across active user accounts.
+            {t('admin.noRealTxYet')}
           </div>
         ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -208,7 +204,7 @@ export function AdminReportsView() {
             return (
               <div key={category}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
-                  <span style={{ color: '#F8FAFC', fontWeight: 600 }}>{category}</span>
+                  <span style={{ color: '#F8FAFC', fontWeight: 600 }}>{localizeCategory(t, category)}</span>
                   <span style={{ color: '#818CF8', fontWeight: 700 }}>{formatINR(amount)} ({pct}%)</span>
                 </div>
                 <div style={{ width: '100%', height: 8, background: 'rgba(255, 255, 255, 0.06)', borderRadius: 99 }}>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { AdminProvider, useAdmin } from '../../context/AdminContext.jsx';
 import { AdminLayout } from './AdminLayout.jsx';
 import { AdminBackground3D } from '../../components/admin/AdminBackground3D.jsx';
@@ -6,6 +7,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import '../../styles/adminTheme.css';
 
 function AdminPortalInner({ onReturnToClient }) {
+  const { t } = useTranslation();
   const { isAdminAuthenticated, adminLoading } = useAdmin();
   const navigate = useNavigate();
 
@@ -38,7 +40,7 @@ function AdminPortalInner({ onReturnToClient }) {
             boxShadow: '0 0 20px rgba(99, 102, 241, 0.35)'
           }} />
           <div style={{ fontSize: 13.5, color: '#94A3B8', fontWeight: 600 }}>
-            Verifying Administrator Credentials &amp; Session...
+            {t('admin.verifyingSession')}
           </div>
         </div>
       </div>
