@@ -343,7 +343,7 @@ describe('FinSight Admin Portal Backend Test Suite', () => {
     assert.strictEqual(userLoginData.user.isAdmin, false);
   });
 
-  it('11. Client adminService displays 5-user demo fallback ONLY when real-time data fetch fails', async () => {
+  it('11. Client adminService displays 10-user demo fallback ONLY when real-time data fetch fails', async () => {
     const { adminService } = await import('./src/services/adminService.js');
     const origFetch = global.fetch;
     try {
@@ -361,10 +361,10 @@ describe('FinSight Admin Portal Backend Test Suite', () => {
       ]);
 
       assert.strictEqual(fbStats.isFallbackDemo, true);
-      assert.strictEqual(fbStats.totalUsers, 5);
-      assert.strictEqual(fbUsers.length, 5);
+      assert.strictEqual(fbStats.totalUsers, 10);
+      assert.strictEqual(fbUsers.length, 10);
       assert.strictEqual(fbUsers.isFallbackDemo, true);
-      assert.strictEqual(fbTx.length, 5);
+      assert.strictEqual(fbTx.length, 10);
       assert.strictEqual(fbTx.isFallbackDemo, true);
     } finally {
       global.fetch = origFetch;

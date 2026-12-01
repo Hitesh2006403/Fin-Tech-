@@ -1012,7 +1012,30 @@ export const db = {
         scenarios: []
       };
       writeJSON(FINANCIALS_FILE, financials);
+      syncPreferencesToSupabase(userId, financials[userId].preferences);
       return financials[userId];
+    }
+
+    if (existing && disableDemoSeed && !existing.isExplicitDemo) {
+      const hadStarterItems =
+        (existing.incomes || []).some(i => this.isStarterBenchmarkTxId(i?.id)) ||
+        (existing.expenses || []).some(e => this.isStarterBenchmarkTxId(e?.id));
+      if (hadStarterItems) {
+        const cleanIncomes = (existing.incomes || []).filter(i => !this.isStarterBenchmarkTxId(i?.id));
+        const cleanExpenses = (existing.expenses || []).filter(e => !this.isStarterBenchmarkTxId(e?.id));
+        return {
+          ...existing,
+          incomes: cleanIncomes,
+          expenses: cleanExpenses,
+          preferences: (cleanIncomes.length === 0 && cleanExpenses.length === 0 && existing.preferences?.startingBalance === 45000)
+            ? { ...existing.preferences, startingBalance: 0, safetyBuffer: 0, lowBalanceAlertThreshold: 0 }
+            : existing.preferences,
+          leanSavings: (cleanIncomes.length === 0 && cleanExpenses.length === 0 && existing.leanSavings?.currentDesignatedReserve === 14000)
+            ? { weeks: 4, expectedLowIncomePerWeek: 0, essentialWeeklyExpenses: 0, currentDesignatedReserve: 0, weeklyContribution: 0 }
+            : existing.leanSavings
+        };
+      }
+      return existing;
     }
 
     // Seed starter demo data ONLY for explicit demo accounts or when ENABLE_STARTER_DEMO_DATA=true
@@ -1118,20 +1141,22 @@ export const db = {
           const p = prefRes?.data;
           const s = savRes?.data;
           const isDemoAccount = userId === 'usr_alex_01' || userId === 'usr_guest_demo';
+          const cleanIncRows = (incRes?.data || []).filter(row => isDemoAccount || (!row.is_demo && !this.isStarterBenchmarkTxId(row.id)));
+          const cleanExpRows = (expRes?.data || []).filter(row => isDemoAccount || (!row.is_demo && !this.isStarterBenchmarkTxId(row.id)));
           const hydrated = {
-            cleared: Boolean((!incRes?.data?.length && !expRes?.data?.length) && p) || !isDemoAccount,
+            cleared: Boolean((!cleanIncRows.length && !cleanExpRows.length) && p) || !isDemoAccount,
             preferences: {
-              startingBalance: p ? Number(p.starting_balance ?? 0) : (isDemoAccount ? 45000 : 0),
-              safetyBuffer: p ? Number(p.safety_buffer ?? 0) : (isDemoAccount ? 25000 : 0),
+              startingBalance: p ? Number(p.starting_balance ?? 0) : 0,
+              safetyBuffer: p ? Number(p.safety_buffer ?? 0) : 0,
               defaultHorizonDays: p ? Number(p.default_horizon_days ?? 30) : 30,
               defaultScenario: p?.default_scenario || 'expected',
               incomeFrequency: p?.income_frequency || 'Irregular / Milestone-based',
               essentialExpenseAssumptions: p?.essential_expense_assumptions || 'Strict essential only',
-              lowBalanceAlertThreshold: p ? Number(p.low_balance_alert_threshold ?? 0) : (isDemoAccount ? 20000 : 0),
+              lowBalanceAlertThreshold: p ? Number(p.low_balance_alert_threshold ?? 0) : 0,
               billReminderLeadDays: p ? Number(p.bill_reminder_lead_days ?? 3) : 3,
               notificationsEnabled: p ? Boolean(p.notifications_enabled ?? true) : true
             },
-            incomes: (incRes?.data || []).map(row => ({
+            incomes: cleanIncRows.map(row => ({
               id: row.id,
               title: row.title,
               source: row.source || '',
@@ -1144,7 +1169,7 @@ export const db = {
               isDemo: Boolean(row.is_demo),
               createdAt: row.created_at
             })),
-            expenses: (expRes?.data || []).map(row => ({
+            expenses: cleanExpRows.map(row => ({
               id: row.id,
               title: row.title,
               category: row.category,
@@ -1748,6 +1773,7 @@ export const db = {
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = {
       cleared: false,
+      isExplicitDemo: true,
       preferences: {
         startingBalance: 45000,
         safetyBuffer: 25000,
@@ -1871,6 +1897,7 @@ export const db = {
       email.endsWith('@example.com') ||
       email.endsWith('@regularcustomer.com') ||
       email.endsWith('@test.com') ||
+      /^recovery_test_/i.test(email) ||
       email === 'tester@finsight.com'
     ) {
       return u.id === 'usr_alex_01' ? process.env.ENABLE_STARTER_DEMO_DATA !== 'true' : true;

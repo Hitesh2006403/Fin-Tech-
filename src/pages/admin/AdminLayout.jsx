@@ -869,7 +869,7 @@ export function AdminLayout({ onReturnToClient }) {
                 fontSize: 13
               }}
             >
-              <span><strong>Demo Fallback Active (5 Users):</strong> {fallbackReason}</span>
+              <span><strong>Demo Fallback Active (10 Users):</strong> {fallbackReason}</span>
               <button
                 type="button"
                 onClick={refreshAdminData}
