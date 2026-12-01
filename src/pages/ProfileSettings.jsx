@@ -17,7 +17,7 @@ import {
   Trash2
 } from 'lucide-react';
 
-export function ProfileSettings() {
+export function ProfileSettings({ embedded = false }) {
   const {
     user,
     setUser,
@@ -111,30 +111,32 @@ export function ProfileSettings() {
   };
 
   return (
-    <div className="page-container">
+    <div className={embedded ? 'embedded-settings-root' : 'page-container'}>
       
       {/* Header */}
-      <div className="page-header-row">
-        <div>
-          <h1 className="page-title">Profile & Preferences</h1>
-          <p className="page-subtitle">
-            Configure financial rules, personal details, CSV audit exports, and security credentials.
-          </p>
-        </div>
+      {!embedded && (
+        <div className="page-header-row">
+          <div>
+            <h1 className="page-title">Profile & Preferences</h1>
+            <p className="page-subtitle">
+              Configure financial rules, personal details, CSV audit exports, and security credentials.
+            </p>
+          </div>
 
-        <button
-          type="button"
-          className="btn-secondary"
-          style={{ color: 'var(--accent-primary)', borderColor: 'rgba(56, 189, 248, 0.4)', background: 'rgba(56, 189, 248, 0.08)' }}
-          onClick={async () => {
-            await refreshData();
-            showToast('All financial records synchronized directly from backend server!');
-          }}
-        >
-          <RefreshCw size={15} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
-          <span>{isSyncing ? 'Syncing Server...' : 'Sync Cloud Data'}</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ color: 'var(--accent-primary)', borderColor: 'rgba(56, 189, 248, 0.4)', background: 'rgba(56, 189, 248, 0.08)' }}
+            onClick={async () => {
+              await refreshData();
+              showToast('All financial records synchronized directly from backend server!');
+            }}
+          >
+            <RefreshCw size={15} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
+            <span>{isSyncing ? 'Syncing Server...' : 'Sync Cloud Data'}</span>
+          </button>
+        </div>
+      )}
 
       {toastMsg && (
         <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>

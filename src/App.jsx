@@ -5,16 +5,13 @@ import { Header } from './components/layout/Header.jsx';
 import { Sidebar } from './components/layout/Sidebar.jsx';
 import { MobileBottomNav } from './components/layout/MobileBottomNav.jsx';
 import { QuickAddModal } from './components/common/QuickAddModal.jsx';
+import { NotificationsDrawer } from './components/common/NotificationsDrawer.jsx';
+import { SettingsModal } from './components/common/SettingsModal.jsx';
 
-// 10 Dedicated Pages
+// Consolidated Workspaces & Core Pages
 import { OverviewDashboard } from './pages/OverviewDashboard.jsx';
-import { IncomeManagement } from './pages/IncomeManagement.jsx';
-import { ExpensesBills } from './pages/ExpensesBills.jsx';
-import { SafeToSpendCalculator } from './pages/SafeToSpendCalculator.jsx';
-import { CashFlowForecast } from './pages/CashFlowForecast.jsx';
-import { PaymentDelaySimulator } from './pages/PaymentDelaySimulator.jsx';
-import { SmartBillPrioritization } from './pages/SmartBillPrioritization.jsx';
-import { LeanWeekSavings } from './pages/LeanWeekSavings.jsx';
+import { CashLedgerWorkspace } from './pages/CashLedgerWorkspace.jsx';
+import { ForecastSimulatorWorkspace } from './pages/ForecastSimulatorWorkspace.jsx';
 import { PersonalFinanceAnalyzer } from './pages/PersonalFinanceAnalyzer.jsx';
 import { NotificationsPage } from './pages/NotificationsPage.jsx';
 import { ProfileSettings } from './pages/ProfileSettings.jsx';
@@ -211,6 +208,8 @@ function MainAppShellLayout() {
         </main>
       </div>
       <QuickAddModal />
+      <NotificationsDrawer />
+      <SettingsModal />
       <MobileBottomNav />
     </div>
   );
@@ -265,18 +264,24 @@ function AppRoutes() {
         <Route path="/oauth/callback" element={<OAuthCallbackHandler />} />
         <Route path="/api/auth/callback" element={<OAuthCallbackHandler />} />
 
-        {/* Protected User Dashboard Routes */}
+        {/* Protected User Dashboard Routes (4 Consolidated Workspaces + Legacy Redirects) */}
         <Route element={<MainAppShellLayout />}>
           <Route path="/dashboard" element={<OverviewDashboard />} />
-          <Route path="/income" element={<IncomeManagement />} />
-          <Route path="/expenses" element={<ExpensesBills />} />
-          <Route path="/transactions" element={<ExpensesBills />} />
-          <Route path="/safe-to-spend" element={<SafeToSpendCalculator />} />
-          <Route path="/forecast" element={<CashFlowForecast />} />
-          <Route path="/simulator" element={<PaymentDelaySimulator />} />
-          <Route path="/prioritization" element={<SmartBillPrioritization />} />
-          <Route path="/savings" element={<LeanWeekSavings />} />
+          <Route path="/ledger" element={<CashLedgerWorkspace />} />
+          <Route path="/forecast" element={<ForecastSimulatorWorkspace />} />
           <Route path="/analyzer" element={<PersonalFinanceAnalyzer />} />
+          <Route path="/advisor" element={<Navigate to="/analyzer" replace />} />
+
+          {/* Backwards-compatible Legacy Route Redirects */}
+          <Route path="/income" element={<Navigate to="/ledger?tab=income" replace />} />
+          <Route path="/expenses" element={<Navigate to="/ledger?tab=bills" replace />} />
+          <Route path="/transactions" element={<Navigate to="/ledger?tab=bills" replace />} />
+          <Route path="/prioritization" element={<Navigate to="/ledger?tab=prioritization" replace />} />
+          <Route path="/simulator" element={<Navigate to="/forecast?tab=delay-simulator" replace />} />
+          <Route path="/safe-to-spend" element={<Navigate to="/forecast?tab=safe-to-spend" replace />} />
+          <Route path="/savings" element={<Navigate to="/forecast?tab=lean-week-savings" replace />} />
+
+          {/* Utility Routes (also accessible via Top Utility Bar drawer & modal) */}
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/settings" element={<ProfileSettings />} />
         </Route>

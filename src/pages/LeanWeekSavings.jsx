@@ -12,7 +12,7 @@ import {
   Clock
 } from 'lucide-react';
 
-export function LeanWeekSavings() {
+export function LeanWeekSavings({ embedded = false }) {
   const { leanSavings, updateLeanSavings, contributeToSavings, balanceDetails } = useApp();
 
   const [weeksInput, setWeeksInput] = useState(leanSavings.weeks ?? 4);
@@ -70,23 +70,36 @@ export function LeanWeekSavings() {
   const isContributionRisky = weeklyContribInput > balanceDetails.availableCash * 0.4;
 
   return (
-    <div className="page-container">
+    <div className={embedded ? 'workspace-tab-content' : 'page-container'}>
       
       {/* Header */}
-      <div className="page-header-row">
-        <div>
-          <h1 className="page-title">Lean-Week Savings Buffer</h1>
-          <p className="page-subtitle">
-            Prepare for inevitable dry spells. Pre-fund your essential living deficit so a slow client month never creates an emergency.
+      {embedded ? (
+        <div className="workspace-subbar">
+          <p className="workspace-subbar-desc">
+            Pre-fund essential living deficits so slow client months never create cash-flow emergencies.
           </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              Current Available Cash: <strong style={{ color: 'var(--accent-primary)', fontSize: 13.5, fontVariantNumeric: 'tabular-nums', marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
+            </span>
+          </div>
         </div>
+      ) : (
+        <div className="page-header-row">
+          <div>
+            <h1 className="page-title">Lean-Week Savings Buffer</h1>
+            <p className="page-subtitle">
+              Prepare for inevitable dry spells. Pre-fund your essential living deficit so a slow client month never creates an emergency.
+            </p>
+          </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Current Available Cash: <strong style={{ color: 'var(--accent-primary)', fontSize: 13.5, fontVariantNumeric: 'tabular-nums', marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              Current Available Cash: <strong style={{ color: 'var(--accent-primary)', fontSize: 13.5, fontVariantNumeric: 'tabular-nums', marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {reserveSuccessMsg && (
         <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>

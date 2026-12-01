@@ -296,7 +296,7 @@ export function PersonalFinanceAnalyzer() {
   ];
 
   return (
-    <div className="page-container">
+    <div className="page-container ai-advisor-viewport-page">
       {/* Page Header */}
       <div className="page-header-row">
         <div>
@@ -318,7 +318,7 @@ export function PersonalFinanceAnalyzer() {
               </span>
             )}
           </div>
-          <h1 className="page-title">Personal Finance Analyzer</h1>
+          <h1 className="page-title">AI Advisor</h1>
           <p className="page-subtitle">
             Complete cash-flow intelligence, spending diagnostics, CSV/PDF bank statement analysis, and RAG financial Q&amp;A grounded strictly in your verified FinSight records.
           </p>

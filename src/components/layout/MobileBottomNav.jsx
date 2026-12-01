@@ -3,23 +3,26 @@ import { useApp } from '../../context/AppContext.jsx';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
-  TrendingUp,
-  Receipt,
-  ShieldCheck,
-  Plus,
-  Menu
+  Wallet,
+  LineChart,
+  Sparkles,
+  Plus
 } from 'lucide-react';
 
 export function MobileBottomNav() {
   const {
     setActiveRoute,
-    setMobileMenuOpen,
-    setQuickAddModalOpen,
-    unreadNotificationCount
+    setQuickAddModalOpen
   } = useApp();
 
   const navigate = useNavigate();
   const location = useLocation();
+  const p = location.pathname;
+
+  const isOverview = p === '/dashboard' || p === '/';
+  const isLedger = p.startsWith('/ledger') || ['/income', '/expenses', '/transactions', '/prioritization'].includes(p);
+  const isForecast = p.startsWith('/forecast') || ['/simulator', '/safe-to-spend', '/savings'].includes(p);
+  const isAdvisor = p.startsWith('/analyzer') || p.startsWith('/advisor');
 
   const handleNav = (path, id) => {
     navigate(path);
@@ -28,10 +31,10 @@ export function MobileBottomNav() {
 
   return (
     <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
-      {/* 1. Dashboard / Overview */}
+      {/* 1. Overview */}
       <button
         type="button"
-        className={`mobile-nav-item ${location.pathname === '/dashboard' || location.pathname === '/' ? 'active' : ''}`}
+        className={`mobile-nav-item ${isOverview ? 'active' : ''}`}
         onClick={() => handleNav('/dashboard', 'dashboard')}
       >
         <div className="mobile-nav-icon-wrap">
@@ -40,16 +43,16 @@ export function MobileBottomNav() {
         <span className="mobile-nav-label">Overview</span>
       </button>
 
-      {/* 2. Income Management */}
+      {/* 2. Cash & Ledger */}
       <button
         type="button"
-        className={`mobile-nav-item ${location.pathname === '/income' ? 'active' : ''}`}
-        onClick={() => handleNav('/income', 'income')}
+        className={`mobile-nav-item ${isLedger ? 'active' : ''}`}
+        onClick={() => handleNav('/ledger', 'ledger')}
       >
         <div className="mobile-nav-icon-wrap">
-          <TrendingUp size={20} />
+          <Wallet size={20} />
         </div>
-        <span className="mobile-nav-label">Income</span>
+        <span className="mobile-nav-label">Ledger</span>
       </button>
 
       {/* 3. Center Quick Add Elevated Button */}
@@ -64,44 +67,28 @@ export function MobileBottomNav() {
         </button>
       </div>
 
-      {/* 4. Bills / Expenses */}
+      {/* 4. Forecast & Simulator */}
       <button
         type="button"
-        className={`mobile-nav-item ${location.pathname === '/expenses' || location.pathname === '/transactions' ? 'active' : ''}`}
-        onClick={() => handleNav('/expenses', 'expenses')}
+        className={`mobile-nav-item ${isForecast ? 'active' : ''}`}
+        onClick={() => handleNav('/forecast', 'forecast')}
       >
         <div className="mobile-nav-icon-wrap">
-          <Receipt size={20} />
+          <LineChart size={20} />
         </div>
-        <span className="mobile-nav-label">Bills</span>
+        <span className="mobile-nav-label">Forecast</span>
       </button>
 
-      {/* 5. Safe-to-Spend */}
+      {/* 5. AI Advisor */}
       <button
         type="button"
-        className={`mobile-nav-item ${location.pathname === '/safe-to-spend' ? 'active' : ''}`}
-        onClick={() => handleNav('/safe-to-spend', 'safe-to-spend')}
+        className={`mobile-nav-item ${isAdvisor ? 'active' : ''}`}
+        onClick={() => handleNav('/analyzer', 'analyzer')}
       >
         <div className="mobile-nav-icon-wrap">
-          <ShieldCheck size={20} />
+          <Sparkles size={20} />
         </div>
-        <span className="mobile-nav-label">Safe Spend</span>
-      </button>
-
-      {/* 6. More / Drawer Menu */}
-      <button
-        type="button"
-        className="mobile-nav-item mobile-nav-more"
-        onClick={() => setMobileMenuOpen(true)}
-        aria-label="Open menu drawer"
-      >
-        <div className="mobile-nav-icon-wrap">
-          <Menu size={20} />
-          {unreadNotificationCount > 0 && (
-            <span className="mobile-nav-badge-dot" />
-          )}
-        </div>
-        <span className="mobile-nav-label">More</span>
+        <span className="mobile-nav-label">AI Advisor</span>
       </button>
     </nav>
   );

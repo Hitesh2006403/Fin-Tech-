@@ -4,7 +4,6 @@ import {
   Menu,
   Bell,
   Plus,
-  HelpCircle,
   Calendar,
   LogOut,
   Settings,
@@ -19,9 +18,10 @@ export function Header() {
   const {
     user,
     setMobileMenuOpen,
-    setActiveRoute,
     unreadNotificationCount,
     setQuickAddModalOpen,
+    setNotificationsDrawerOpen,
+    setSettingsModalOpen,
     refreshData,
     isSyncing,
     logout
@@ -36,15 +36,17 @@ export function Header() {
   const routeTitleMap = {
     '/': 'Overview',
     '/dashboard': 'Overview',
-    '/income': 'Income Management',
-    '/expenses': 'Expenses & Bills',
-    '/transactions': 'Expenses & Bills',
-    '/safe-to-spend': 'Safe-to-Spend',
-    '/forecast': 'Cash-Flow Forecast',
-    '/simulator': 'Delay Simulator',
-    '/prioritization': 'Bill Prioritization',
-    '/savings': 'Savings & Buffer',
-    '/analyzer': 'Personal Finance Analyzer',
+    '/ledger': 'Cash & Ledger',
+    '/forecast': 'Forecast & Simulator',
+    '/analyzer': 'AI Advisor',
+    '/advisor': 'AI Advisor',
+    '/income': 'Cash & Ledger',
+    '/expenses': 'Cash & Ledger',
+    '/transactions': 'Cash & Ledger',
+    '/prioritization': 'Cash & Ledger',
+    '/safe-to-spend': 'Forecast & Simulator',
+    '/simulator': 'Forecast & Simulator',
+    '/savings': 'Forecast & Simulator',
     '/notifications': 'Notifications',
     '/settings': 'Settings'
   };
@@ -69,7 +71,7 @@ export function Header() {
 
   return (
     <header className="app-header">
-      {/* Left: Responsive Back Button (on subpages), Mobile Toggle & Date Indicator */}
+      {/* Left: Back Button (on subpages), Mobile Toggle, Workspace Title & Date */}
       <div className="header-left-col">
         {isSubpage && (
           <button
@@ -108,9 +110,8 @@ export function Header() {
         )}
       </div>
 
-      {/* Right: Actions, Notifications & Profile */}
+      {/* Right: Quick Add, Top Utility Triggers (Notifications Drawer & Settings Modal), Profile Menu */}
       <div className="header-actions-col">
-        {/* Quick Add Button */}
         <button
           type="button"
           className="btn-quick-add"
@@ -122,18 +123,33 @@ export function Header() {
           <span className="btn-quick-add-text">Add Record</span>
         </button>
 
-        {/* Notifications Button */}
+        {/* Notifications Drawer Trigger with numeric unread badge */}
         <button
           type="button"
+          id="header-notifications-btn"
           className="btn-header-action"
-          onClick={() => navigate('/notifications')}
-          title="Notifications"
-          aria-label="Notifications"
+          onClick={() => setNotificationsDrawerOpen(true)}
+          title="Open notifications"
+          aria-label={unreadNotificationCount > 0 ? `Notifications (${unreadNotificationCount} unread)` : 'Notifications'}
         >
           <Bell size={18} />
           {unreadNotificationCount > 0 && (
-            <span className="header-notification-badge" />
+            <span className="header-notification-count-badge">
+              {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+            </span>
           )}
+        </button>
+
+        {/* Settings Modal Trigger */}
+        <button
+          type="button"
+          id="header-settings-btn"
+          className="btn-header-action"
+          onClick={() => setSettingsModalOpen(true)}
+          title="Settings & Preferences"
+          aria-label="Open settings"
+        >
+          <Settings size={18} />
         </button>
 
         {/* User Profile & Menu */}
@@ -149,11 +165,10 @@ export function Header() {
             </div>
             <div className="user-meta-text">
               <div className="user-name-title">{user?.name || 'User'}</div>
-              <div className="user-role-sub">{user?.role || 'Freelance Planner'}</div>
+              <div className="user-role-sub">{user?.role || 'Freelance Product Architect'}</div>
             </div>
           </button>
 
-          {/* Profile Dropdown */}
           {profileDropdownOpen && (
             <>
               <div
@@ -170,12 +185,12 @@ export function Header() {
                   type="button"
                   className="profile-dropdown-item"
                   onClick={() => {
-                    navigate('/settings');
+                    setSettingsModalOpen(true);
                     setProfileDropdownOpen(false);
                   }}
                 >
                   <Settings size={15} />
-                  <span>Settings & Preferences</span>
+                  <span>Settings &amp; Preferences</span>
                 </button>
 
                 {isAdminUser && (
@@ -219,8 +234,8 @@ export function Header() {
                   <span>Sign Out</span>
                 </button>
               </div>
-          </>
-        )}
+            </>
+          )}
         </div>
       </div>
     </header>

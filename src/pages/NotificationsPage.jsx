@@ -13,7 +13,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 
-export function NotificationsPage() {
+export function NotificationsPage({ embedded = false, onNavigateClose = null }) {
   const {
     notifications,
     markNotificationRead,
@@ -27,7 +27,9 @@ export function NotificationsPage() {
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'unread' | 'critical'
   const [showConfig, setShowConfig] = useState(false);
 
-  const filteredNotifications = notifications.filter(n => {
+  const safeNotifications = Array.isArray(notifications) ? notifications : [];
+
+  const filteredNotifications = safeNotifications.filter(n => {
     if (activeTab === 'unread') return !n.isRead;
     if (activeTab === 'critical') return n.severity === 'critical';
     return true;
@@ -38,49 +40,60 @@ export function NotificationsPage() {
     if (notif.actionPage) {
       setActiveRoute(notif.actionPage);
     }
+    if (typeof onNavigateClose === 'function') {
+      onNavigateClose();
+    }
   };
 
   return (
-    <div className="page-container">
+    <div className={embedded ? 'embedded-panel-body' : 'page-container'}>
       
       {/* Header */}
-      <div className="page-header-row">
-        <div>
-          <h1 className="page-title">Notification Center</h1>
-          <p className="page-subtitle">
-            Automated alerts for impending bills, projected balance shortfalls, and irregular income milestones.
+      <div className="page-header-row" style={embedded ? { marginBottom: 16 } : undefined}>
+        {!embedded ? (
+          <div>
+            <h1 className="page-title">Notification Center</h1>
+            <p className="page-subtitle">
+              Automated alerts for impending bills, projected balance shortfalls, and irregular income milestones.
+            </p>
+          </div>
+        ) : (
+          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.45 }}>
+            Automated alerts for bills, shortfalls, and income milestones.
           </p>
-        </div>
+        )}
 
-        <div className="page-actions-group">
+        <div className="page-actions-group" style={embedded ? { gap: 8 } : undefined}>
           <button
             type="button"
             className="btn-secondary"
+            style={embedded ? { padding: '6px 10px', fontSize: 12 } : undefined}
             onClick={() => setShowConfig(!showConfig)}
           >
-            <Settings size={15} />
-            <span>Alert Preferences</span>
+            <Settings size={14} />
+            <span>Alert Rules</span>
           </button>
 
           <button
             type="button"
             className="btn-secondary"
+            style={embedded ? { padding: '6px 10px', fontSize: 12 } : undefined}
             onClick={markAllNotificationsRead}
-            disabled={notifications.every(n => n.isRead)}
+            disabled={safeNotifications.every(n => n.isRead)}
           >
-            <CheckCheck size={15} />
+            <CheckCheck size={14} />
             <span>Mark All Read</span>
           </button>
 
           <button
             type="button"
             className="btn-secondary"
-            style={{ color: '#EF4444' }}
+            style={{ color: '#EF4444', ...(embedded ? { padding: '6px 10px', fontSize: 12 } : {}) }}
             onClick={clearNotifications}
-            disabled={notifications.length === 0}
+            disabled={safeNotifications.length === 0}
           >
-            <Trash2 size={15} />
-            <span>Clear All</span>
+            <Trash2 size={14} />
+            <span>Clear</span>
           </button>
         </div>
       </div>
@@ -122,9 +135,9 @@ export function NotificationsPage() {
       {/* Tabs */}
       <div className="filter-chips-row" style={{ display: 'flex', gap: 6, marginBottom: 20, background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', maxWidth: '100%', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
         {[
-          { id: 'all', label: `All Alerts (${notifications.length})` },
-          { id: 'unread', label: `Unread (${notifications.filter(n => !n.isRead).length})` },
-          { id: 'critical', label: `Critical Risk (${notifications.filter(n => n.severity === 'critical').length})` }
+          { id: 'all', label: `All Alerts (${safeNotifications.length})` },
+          { id: 'unread', label: `Unread (${safeNotifications.filter(n => !n.isRead).length})` },
+          { id: 'critical', label: `Critical Risk (${safeNotifications.filter(n => n.severity === 'critical').length})` }
         ].map(tab => (
           <button
             key={tab.id}

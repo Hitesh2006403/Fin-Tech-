@@ -14,7 +14,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 
-export function CashFlowForecast() {
+export function CashFlowForecast({ embedded = false }) {
   const { balanceDetails, incomes, expenses, preferences, currentDateStr, setActiveRoute } = useApp();
 
   const [timeRange, setTimeRange] = useState(preferences?.defaultHorizonDays ?? 30); // 7, 14, 30, 60, 90
@@ -44,28 +44,46 @@ export function CashFlowForecast() {
   };
 
   return (
-    <div className="page-container">
+    <div className={embedded ? 'workspace-tab-content' : 'page-container'}>
       
       {/* Header */}
-      <div className="page-header-row">
-        <div>
-          <h1 className="page-title">Cash-Flow Forecast</h1>
-          <p className="page-subtitle">
+      {embedded ? (
+        <div className="workspace-subbar">
+          <p className="workspace-subbar-desc">
             Projected day-by-day liquidity balance across different income certainty scenarios.
           </p>
+          <div className="page-actions-group">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleExportCSV}
+            >
+              <Download size={15} />
+              <span>Export Forecast (CSV)</span>
+            </button>
+          </div>
         </div>
+      ) : (
+        <div className="page-header-row">
+          <div>
+            <h1 className="page-title">Cash-Flow Forecast</h1>
+            <p className="page-subtitle">
+              Projected day-by-day liquidity balance across different income certainty scenarios.
+            </p>
+          </div>
 
-        <div className="page-actions-group">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={handleExportCSV}
-          >
-            <Download size={15} />
-            <span>Export Forecast (CSV)</span>
-          </button>
+          <div className="page-actions-group">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleExportCSV}
+            >
+              <Download size={15} />
+              <span>Export Forecast (CSV)</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Scenario & Horizon Controls Strip */}
       <div className="card" style={{ padding: '16px 20px', marginBottom: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>

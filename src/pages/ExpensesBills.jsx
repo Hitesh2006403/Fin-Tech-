@@ -15,7 +15,7 @@ import {
   Layers
 } from 'lucide-react';
 
-export function ExpensesBills() {
+export function ExpensesBills({ embedded = false }) {
   const { expenses, currentDateStr, addExpense, editExpense, deleteExpense, markExpensePaid, setQuickAddModalOpen } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -76,26 +76,42 @@ export function ExpensesBills() {
   };
 
   return (
-    <div className="page-container">
+    <div className={embedded ? 'workspace-tab-content' : 'page-container'}>
       
       {/* Header */}
-      <div className="page-header-row">
-        <div>
-          <h1 className="page-title">Expenses & Bills Management</h1>
-          <p className="page-subtitle">
+      {embedded ? (
+        <div className="workspace-subbar">
+          <p className="workspace-subbar-desc">
             Manage upcoming obligations, loan EMIs, rent deadlines, and late fee consequences.
           </p>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => setQuickAddModalOpen(true)}
+          >
+            <Plus size={16} />
+            <span>Add New Bill</span>
+          </button>
         </div>
+      ) : (
+        <div className="page-header-row">
+          <div>
+            <h1 className="page-title">Expenses & Bills Management</h1>
+            <p className="page-subtitle">
+              Manage upcoming obligations, loan EMIs, rent deadlines, and late fee consequences.
+            </p>
+          </div>
 
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={() => setQuickAddModalOpen(true)}
-        >
-          <Plus size={16} />
-          <span>Add New Bill</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => setQuickAddModalOpen(true)}
+          >
+            <Plus size={16} />
+            <span>Add New Bill</span>
+          </button>
+        </div>
+      )}
 
       {/* Metrics Row */}
       <div className="kpi-strip-grid">

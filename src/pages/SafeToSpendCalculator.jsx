@@ -13,7 +13,7 @@ import {
   Receipt
 } from 'lucide-react';
 
-export function SafeToSpendCalculator() {
+export function SafeToSpendCalculator({ embedded = false }) {
   const { balanceDetails, incomes, expenses, preferences, setPreferences, setActiveRoute, currentDateStr } = useApp();
 
   const [bufferInput, setBufferInput] = useState(preferences.safetyBuffer ?? 0);
@@ -43,26 +43,42 @@ export function SafeToSpendCalculator() {
   });
 
   return (
-    <div className="page-container">
+    <div className={embedded ? 'workspace-tab-content' : 'page-container'}>
       
       {/* Header */}
-      <div className="page-header-row">
-        <div>
-          <h1 className="page-title">Safe-to-Spend Calculator</h1>
-          <p className="page-subtitle">
-            The heart of irregular income peace of mind. Know exactly what you can spend today without compromising upcoming rent, loan EMIs, or emergency reserves.
+      {embedded ? (
+        <div className="workspace-subbar">
+          <p className="workspace-subbar-desc">
+            Know what you can safely spend today without compromising upcoming obligations or emergency reserves.
           </p>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setActiveRoute('/forecast?tab=delay-simulator')}
+          >
+            <span>Test in Delay Simulator</span>
+            <ArrowRight size={14} />
+          </button>
         </div>
+      ) : (
+        <div className="page-header-row">
+          <div>
+            <h1 className="page-title">Safe-to-Spend Calculator</h1>
+            <p className="page-subtitle">
+              The heart of irregular income peace of mind. Know exactly what you can spend today without compromising upcoming rent, loan EMIs, or emergency reserves.
+            </p>
+          </div>
 
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={() => setActiveRoute('simulator')}
-        >
-          <span>Test in Delay Simulator</span>
-          <ArrowRight size={14} />
-        </button>
-      </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setActiveRoute('/forecast?tab=delay-simulator')}
+          >
+            <span>Test in Delay Simulator</span>
+            <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Main Result: Distinctive Hero Banner */}
       <div className="safe-to-spend-hero-banner">

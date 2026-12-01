@@ -12,7 +12,9 @@ import {
   CheckCircle2,
   Clock,
   Sparkles,
-  Plus
+  Plus,
+  PiggyBank,
+  Sliders
 } from 'lucide-react';
 
 export function OverviewDashboard() {
@@ -27,10 +29,13 @@ export function OverviewDashboard() {
     overdueBills: contextOverdueBills,
     standardForecast,
     dashboardInsights,
+    leanSavings,
+    leanWeekCalculations,
     expenses,
     incomes,
     setActiveRoute,
     setQuickAddModalOpen,
+    setNotificationsDrawerOpen,
     preferences,
     dismissAlert
   } = useApp();
@@ -38,10 +43,18 @@ export function OverviewDashboard() {
   const safeIncomes = Array.isArray(incomes) ? incomes : [];
   const safeExpenses = Array.isArray(expenses) ? expenses : [];
   const safeBalance = balanceDetails || { availableCash: 0 };
-  const safeSpend = safeToSpend || { safeToSpendToday: 0, projectedShortfall: 0 };
+  const safeSpend = safeToSpend || { safeToSpendToday: 0, projectedShortfall: 0, totalObligationsProtected: 0 };
   const safeForecast = standardForecast?.forecast || [];
   const safePrefs = preferences || { startingBalance: 0, safetyBuffer: 0 };
   const safeInsights = dashboardInsights || { alerts: [], primaryInsight: null };
+  const safeLeanCalc = leanWeekCalculations || {
+    targetReserve: 0,
+    currentDesignatedReserve: leanSavings?.currentDesignatedReserve ?? 0,
+    progressPct: 0,
+    numWeeks: leanSavings?.weeks ?? 4,
+    weeklyContribution: leanSavings?.weeklyContribution ?? 0
+  };
+  const fundedPct = Math.min(100, Math.max(0, Math.round(safeLeanCalc.progressPct ?? safeLeanCalc.percentageFunded ?? 0)));
 
   const hasRecords = safeIncomes.length > 0 || safeExpenses.length > 0;
 
@@ -211,7 +224,7 @@ export function OverviewDashboard() {
       {/* B. Exactly Four Primary KPI Cards */}
       <div className="kpi-cards-grid-4">
         {/* Card 1: Available Balance */}
-        <div className="kpi-card" onClick={() => setActiveRoute('income')}>
+        <div className="kpi-card" onClick={() => setActiveRoute('/ledger?tab=income')} style={{ cursor: 'pointer' }}>
           <div className="kpi-top-row">
             <span className="kpi-label">Available Balance</span>
             <div className="kpi-icon-container blue">
@@ -230,7 +243,7 @@ export function OverviewDashboard() {
         {/* Card 2: Safe-to-Spend Today */}
         <div
           className="kpi-card"
-          onClick={() => setActiveRoute('safe-to-spend')}
+          onClick={() => setActiveRoute('/forecast?tab=safe-to-spend')}
           style={{ cursor: 'pointer' }}
         >
           <div className="kpi-top-row">
@@ -253,7 +266,7 @@ export function OverviewDashboard() {
         </div>
 
         {/* Card 3: Confirmed Upcoming Income */}
-        <div className="kpi-card" onClick={() => setActiveRoute('income')} style={{ cursor: 'pointer' }}>
+        <div className="kpi-card" onClick={() => setActiveRoute('/ledger?tab=income')} style={{ cursor: 'pointer' }}>
           <div className="kpi-top-row">
             <span className="kpi-label">Confirmed Upcoming Income</span>
             <div className="kpi-icon-container emerald">
@@ -270,7 +283,7 @@ export function OverviewDashboard() {
         </div>
 
         {/* Card 4: Upcoming Bills */}
-        <div className="kpi-card" onClick={() => setActiveRoute('expenses')} style={{ cursor: 'pointer' }}>
+        <div className="kpi-card" onClick={() => setActiveRoute('/ledger?tab=bills')} style={{ cursor: 'pointer' }}>
           <div className="kpi-top-row">
             <span className="kpi-label">Upcoming Bills</span>
             <div className="kpi-icon-container amber">
@@ -283,6 +296,97 @@ export function OverviewDashboard() {
           <div className="kpi-subtitle-meta">
             <span>Due in the next 7 days.</span>
             <span className="kpi-status-badge warning">Committed</span>
+          </div>
+        </div>
+      </div>
+
+      {/* B2. Compact Quick-Action Summary Widgets (Safe-to-Spend & Lean-Week Savings) */}
+      <div className="overview-quick-widgets-grid">
+        {/* Quick Widget 1: Safe-to-Spend Summary */}
+        <div className="card quick-summary-widget">
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className={`kpi-icon-container ${(safeSpend.safeToSpendToday || 0) > 0 ? 'emerald' : 'red'}`}>
+                <ShieldCheck size={18} />
+              </div>
+              <div>
+                <h3 className="card-title-h3" style={{ fontSize: 15 }}>Safe-to-Spend Guardrail</h3>
+                <p className="card-subtitle-p">Daily discretionary allowance after bill &amp; buffer protection</p>
+              </div>
+            </div>
+            <strong style={{ fontSize: 20, fontWeight: 800, color: (safeSpend.safeToSpendToday || 0) > 0 ? '#059669' : '#EF4444', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+              {formatINR(safeSpend.safeToSpendToday)}
+            </strong>
+          </div>
+
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: '10px 14px', borderRadius: 12, background: '#F1F5F9', border: '1px solid #DCE4EB', fontSize: 12.5, color: '#64748B' }}>
+            <span>Protected Buffer: <strong style={{ color: '#172033', fontVariantNumeric: 'tabular-nums' }}>{formatINR(safePrefs.safetyBuffer ?? 0)}</strong></span>
+            <span>•</span>
+            <span>Essential Commitments: <strong style={{ color: '#172033', fontVariantNumeric: 'tabular-nums' }}>{formatINR(safeSpend.totalObligationsProtected ?? 0)}</strong></span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ fontSize: 12.5, padding: '7px 14px' }}
+              onClick={() => setActiveRoute('/forecast?tab=delay-simulator')}
+            >
+              <Sliders size={13} />
+              <span>Test Payment Delay</span>
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ fontSize: 12.5, padding: '7px 14px' }}
+              onClick={() => setActiveRoute('/forecast?tab=safe-to-spend')}
+            >
+              <span>Open Safe-to-Spend</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+        </div>
+
+        {/* Quick Widget 2: Lean-Week Savings Summary */}
+        <div className="card quick-summary-widget">
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className="kpi-icon-container blue">
+                <PiggyBank size={18} />
+              </div>
+              <div>
+                <h3 className="card-title-h3" style={{ fontSize: 15 }}>Lean-Week Savings Reserve</h3>
+                <p className="card-subtitle-p">{safeLeanCalc.numWeeks || 4}-week low-income cushion target</p>
+              </div>
+            </div>
+            <strong style={{ fontSize: 20, fontWeight: 800, color: '#047857', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+              {formatINR(safeLeanCalc.currentDesignatedReserve ?? 0)}
+            </strong>
+          </div>
+
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748B', marginBottom: 6 }}>
+              <span>Funded: <strong style={{ color: '#172033', fontVariantNumeric: 'tabular-nums' }}>{fundedPct}%</strong></span>
+              <span>Target: <strong style={{ color: '#172033', fontVariantNumeric: 'tabular-nums' }}>{formatINR(safeLeanCalc.targetReserve ?? 0)}</strong></span>
+            </div>
+            <div style={{ height: 8, borderRadius: 9999, background: '#E9EEF3', boxShadow: 'inset 2px 2px 4px rgba(163, 177, 198, 0.35), inset -2px -2px 4px rgba(255, 255, 255, 0.85)', overflow: 'hidden' }}>
+              <div style={{ width: `${fundedPct}%`, height: '100%', background: 'linear-gradient(90deg, #059669 0%, #10B981 100%)', borderRadius: 9999, transition: 'width 0.3s ease' }} />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, color: '#64748B' }}>
+              Weekly rule: <strong style={{ color: '#172033', fontVariantNumeric: 'tabular-nums' }}>{formatINR(safeLeanCalc.weeklyContribution ?? 0)}/wk</strong>
+            </span>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ fontSize: 12.5, padding: '7px 14px' }}
+              onClick={() => setActiveRoute('/forecast?tab=lean-week-savings')}
+            >
+              <span>Manage Lean-Week Buffer</span>
+              <ArrowRight size={13} />
+            </button>
           </div>
         </div>
       </div>
@@ -418,7 +522,7 @@ export function OverviewDashboard() {
               <button
                 type="button"
                 style={{ background: 'none', border: 'none', color: '#059669', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
-                onClick={() => setActiveRoute('notifications')}
+                onClick={() => setNotificationsDrawerOpen(true)}
               >
                 Notification Center
               </button>

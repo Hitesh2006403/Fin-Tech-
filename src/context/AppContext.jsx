@@ -63,16 +63,44 @@ export function AppProvider({ children }) {
     return raw;
   }, [location.pathname]);
 
-  const setActiveRoute = useCallback((route) => {
-    if (!route) return;
-    const dest = route.startsWith('/') ? route : `/${route}`;
-    navigate(dest);
-  }, [navigate]);
-
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickAddModalOpen, setQuickAddModalOpen] = useState(false);
+  const [notificationsDrawerOpen, setNotificationsDrawerOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [backendComputed, setBackendComputed] = useState(null);
+
+  const setActiveRoute = useCallback((route) => {
+    if (!route) return;
+    const normalized = String(route).replace(/^\//, '').toLowerCase();
+    if (normalized === 'notifications') {
+      setNotificationsDrawerOpen(true);
+      return;
+    }
+    if (normalized === 'settings') {
+      setSettingsModalOpen(true);
+      return;
+    }
+    const routeAliasMap = {
+      dashboard: '/dashboard',
+      ledger: '/ledger',
+      income: '/ledger?tab=income',
+      expenses: '/ledger?tab=bills',
+      transactions: '/ledger?tab=bills',
+      bills: '/ledger?tab=bills',
+      prioritization: '/ledger?tab=prioritization',
+      forecast: '/forecast?tab=forecast',
+      simulator: '/forecast?tab=delay-simulator',
+      'delay-simulator': '/forecast?tab=delay-simulator',
+      'safe-to-spend': '/forecast?tab=safe-to-spend',
+      savings: '/forecast?tab=lean-week-savings',
+      'lean-week-savings': '/forecast?tab=lean-week-savings',
+      analyzer: '/analyzer',
+      advisor: '/analyzer'
+    };
+    const dest = routeAliasMap[normalized] || (route.startsWith('/') ? route : `/${route}`);
+    navigate(dest);
+  }, [navigate]);
 
   // Check HttpOnly session on initial load from backend with timeout guard
   useEffect(() => {
@@ -674,6 +702,10 @@ export function AppProvider({ children }) {
     setMobileMenuOpen,
     quickAddModalOpen,
     setQuickAddModalOpen,
+    notificationsDrawerOpen,
+    setNotificationsDrawerOpen,
+    settingsModalOpen,
+    setSettingsModalOpen,
 
     // Calculated values (from authoritative backend snapshot)
     currentDateStr,
@@ -735,6 +767,8 @@ export function AppProvider({ children }) {
     setActiveRoute,
     mobileMenuOpen,
     quickAddModalOpen,
+    notificationsDrawerOpen,
+    settingsModalOpen,
     balanceDetails,
     safeToSpend,
     standardForecast,

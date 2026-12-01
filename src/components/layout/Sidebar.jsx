@@ -2,29 +2,21 @@ import React from 'react';
 import { useApp } from '../../context/AppContext.jsx';
 import {
   LayoutDashboard,
-  TrendingUp,
-  Receipt,
-  ShieldCheck,
+  Wallet,
   LineChart,
-  Sliders,
-  ArrowDownUp,
-  PiggyBank,
-  Bell,
-  Settings,
+  Sparkles,
   X,
   ShieldAlert,
-  Sparkles
+  ChevronRight
 } from 'lucide-react';
-
 import { useNavigate, useLocation } from 'react-router-dom';
 
 export function Sidebar() {
   const {
-    activeRoute,
     setActiveRoute,
     mobileMenuOpen,
     setMobileMenuOpen,
-    unreadNotificationCount,
+    setSettingsModalOpen,
     user
   } = useApp();
 
@@ -39,17 +31,25 @@ export function Sidebar() {
 
   const navItems = [
     { id: 'dashboard', path: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-    { id: 'income', path: '/income', label: 'Income', icon: TrendingUp },
-    { id: 'expenses', path: '/expenses', label: 'Expenses & Bills', icon: Receipt },
-    { id: 'safe-to-spend', path: '/safe-to-spend', label: 'Safe-to-Spend', icon: ShieldCheck },
-    { id: 'forecast', path: '/forecast', label: 'Cash-Flow Forecast', icon: LineChart },
-    { id: 'simulator', path: '/simulator', label: 'Delay Simulator', icon: Sliders, badge: 'Key Feature' },
-    { id: 'prioritization', path: '/prioritization', label: 'Bill Prioritization', icon: ArrowDownUp },
-    { id: 'savings', path: '/savings', label: 'Lean-Week Savings', icon: PiggyBank },
-    { id: 'analyzer', path: '/analyzer', label: 'Personal Finance Analyzer', icon: Sparkles, badge: 'AI' },
-    { id: 'notifications', path: '/notifications', label: 'Notifications', icon: Bell, count: unreadNotificationCount },
-    { id: 'settings', path: '/settings', label: 'Settings', icon: Settings },
+    { id: 'ledger', path: '/ledger', label: 'Cash & Ledger', icon: Wallet },
+    { id: 'forecast', path: '/forecast', label: 'Forecast & Simulator', icon: LineChart },
+    { id: 'analyzer', path: '/analyzer', label: 'AI Advisor', icon: Sparkles, badge: 'AI' }
   ];
+
+  const isItemActive = (item) => {
+    const p = location.pathname;
+    if (item.id === 'dashboard') return p === '/dashboard' || p === '/';
+    if (item.id === 'ledger') {
+      return p.startsWith('/ledger') || ['/income', '/expenses', '/transactions', '/prioritization'].includes(p);
+    }
+    if (item.id === 'forecast') {
+      return p.startsWith('/forecast') || ['/simulator', '/safe-to-spend', '/savings'].includes(p);
+    }
+    if (item.id === 'analyzer') {
+      return p.startsWith('/analyzer') || p.startsWith('/advisor');
+    }
+    return p === item.path;
+  };
 
   const handleNavClick = (item) => {
     navigate(item.path);
@@ -92,94 +92,87 @@ export function Sidebar() {
           </button>
         </div>
 
-      {/* Nav List */}
-      <div className="sidebar-nav-container">
-        <div className="sidebar-section-label">Core Planning</div>
+        {/* Consolidated 4 Core Workspaces */}
+        <nav className="sidebar-nav-container" aria-label="Primary workspaces">
+          <div className="sidebar-section-label">Workspaces</div>
 
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = location.pathname === item.path ||
-            (item.id === 'dashboard' && location.pathname === '/') ||
-            (item.id === 'expenses' && location.pathname === '/transactions');
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = isItemActive(item);
 
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-link-btn ${isActive ? 'active' : ''}`}
-              onClick={() => handleNavClick(item)}
-            >
-              <Icon size={18} />
-              <span>{item.label}</span>
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`nav-link-btn ${active ? 'active' : ''}`}
+                onClick={() => handleNavClick(item)}
+                aria-current={active ? 'page' : undefined}
+              >
+                <Icon size={18} />
+                <span>{item.label}</span>
 
-              {item.badge && (
-                <span className="badge badge-success" style={{ marginLeft: 'auto', fontSize: 10, padding: '2px 8px' }}>
-                  {item.badge}
-                </span>
-              )}
+                {item.badge && (
+                  <span className="sidebar-ai-pill">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
-              {item.count > 0 && (
-                <span className="nav-badge-pill">
-                  {item.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Sidebar Footer */}
-      <div className="sidebar-footer">
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '10px 12px',
-            marginBottom: 10,
-            borderRadius: 12,
-            background: '#E9EEF3',
-            border: '1px solid #DCE4EB',
-            boxShadow: '4px 4px 10px rgba(163, 177, 198, 0.28), -4px -4px 10px rgba(255, 255, 255, 0.85)'
-          }}
-        >
-          <div className="user-avatar-circle" style={{ width: 34, height: 34, flexShrink: 0 }}>
-            {user?.avatarInitials || 'AV'}
-          </div>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#172033', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {user?.name || 'User'}
-            </div>
-            <div style={{ fontSize: 11, color: '#64748B', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {user?.role || 'Freelance Planner'}
-            </div>
-          </div>
-        </div>
-        <div className="environment-status-pill">
-          <span className="env-label">Mode: Live Treasury</span>
-          <span className="env-status-dot"></span>
-        </div>
-        {isAdminUser && (
+        {/* Pinned Footer: Clickable User Profile Card + Status Indicator */}
+        <div className="sidebar-footer">
           <button
             type="button"
-            className="btn-secondary"
+            className="sidebar-profile-trigger"
             onClick={() => {
-              navigate('/admin');
+              setSettingsModalOpen(true);
               setMobileMenuOpen(false);
             }}
-            style={{
-              marginTop: 10,
-              width: '100%',
-              fontSize: 12,
-              padding: '8px 12px'
-            }}
+            title="Open profile & preferences"
+            aria-label="Open profile and preferences settings"
           >
-            <ShieldAlert size={14} color="#059669" />
-            <span>Admin Console</span>
+            <div className="user-avatar-circle" style={{ width: 34, height: 34, flexShrink: 0 }}>
+              {user?.avatarInitials || 'AV'}
+            </div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#172033', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {user?.name || 'User'}
+              </div>
+              <div style={{ fontSize: 11, color: '#64748B', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {user?.role || 'Freelance Product Architect'}
+              </div>
+            </div>
+            <ChevronRight size={14} color="#64748B" style={{ flexShrink: 0 }} />
           </button>
-        )}
-      </div>
-    </aside>
-  </>
-);
+
+          <div className="environment-status-pill">
+            <span className="env-label">Mode: Live Treasury</span>
+            <span className="env-status-dot" />
+          </div>
+
+          {isAdminUser && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                navigate('/admin');
+                setMobileMenuOpen(false);
+              }}
+              style={{
+                marginTop: 10,
+                width: '100%',
+                fontSize: 12,
+                padding: '8px 12px'
+              }}
+            >
+              <ShieldAlert size={14} color="#059669" />
+              <span>Admin Console</span>
+            </button>
+          )}
+        </div>
+      </aside>
+    </>
+  );
 }

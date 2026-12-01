@@ -15,7 +15,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 
-export function IncomeManagement() {
+export function IncomeManagement({ embedded = false }) {
   const { incomes, currentDateStr, addIncome, editIncome, deleteIncome, markIncomeReceived, setQuickAddModalOpen } = useApp();
 
   const todayStr = currentDateStr || getTodayInTimezone();
@@ -72,26 +72,42 @@ export function IncomeManagement() {
   };
 
   return (
-    <div className="page-container">
+    <div className={embedded ? 'workspace-tab-content' : 'page-container'}>
       
       {/* Page Header */}
-      <div className="page-header-row">
-        <div>
-          <h1 className="page-title">Income Management</h1>
-          <p className="page-subtitle">
+      {embedded ? (
+        <div className="workspace-subbar">
+          <p className="workspace-subbar-desc">
             Track irregular client retainers, milestone payments, and uncertain project proposals.
           </p>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => setQuickAddModalOpen(true)}
+          >
+            <Plus size={16} />
+            <span>Add New Income</span>
+          </button>
         </div>
+      ) : (
+        <div className="page-header-row">
+          <div>
+            <h1 className="page-title">Income Management</h1>
+            <p className="page-subtitle">
+              Track irregular client retainers, milestone payments, and uncertain project proposals.
+            </p>
+          </div>
 
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={() => setQuickAddModalOpen(true)}
-        >
-          <Plus size={16} />
-          <span>Add New Income</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => setQuickAddModalOpen(true)}
+          >
+            <Plus size={16} />
+            <span>Add New Income</span>
+          </button>
+        </div>
+      )}
 
       {/* Summary KPI Strip */}
       <div className="kpi-strip-grid">

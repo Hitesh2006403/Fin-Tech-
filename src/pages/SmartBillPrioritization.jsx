@@ -13,7 +13,7 @@ import {
   Layers
 } from 'lucide-react';
 
-export function SmartBillPrioritization() {
+export function SmartBillPrioritization({ embedded = false }) {
   const { billRanking, balanceDetails, markExpensePaid, setActiveRoute } = useApp();
   const [filterPriority, setFilterPriority] = useState('all');
 
@@ -25,25 +25,40 @@ export function SmartBillPrioritization() {
   });
 
   return (
-    <div className="page-container">
+    <div className={embedded ? 'workspace-tab-content' : 'page-container'}>
       
       {/* Header */}
-      <div className="page-header-row">
-        <div>
-          <h1 className="page-title">Smart Bill Prioritization</h1>
-          <p className="page-subtitle">
-            What should I pay first? Mathematical ranking based on credit risk, late fee penalties, grace periods, and your current liquidity runway.
+      {embedded ? (
+        <div className="workspace-subbar">
+          <p className="workspace-subbar-desc">
+            Mathematical urgency ranking based on credit risk, late fee penalties, grace periods, and current runway.
           </p>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setActiveRoute('/ledger?tab=bills')}
+          >
+            <span>Manage Expenses</span>
+          </button>
         </div>
+      ) : (
+        <div className="page-header-row">
+          <div>
+            <h1 className="page-title">Smart Bill Prioritization</h1>
+            <p className="page-subtitle">
+              What should I pay first? Mathematical ranking based on credit risk, late fee penalties, grace periods, and your current liquidity runway.
+            </p>
+          </div>
 
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={() => setActiveRoute('expenses')}
-        >
-          <span>Manage Expenses</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setActiveRoute('/ledger?tab=bills')}
+          >
+            <span>Manage Expenses</span>
+          </button>
+        </div>
+      )}
 
       {/* Top 3 Recommended Actions Strip */}
       <div className="recommendations-3col-grid">

@@ -17,7 +17,7 @@ import {
   Zap
 } from 'lucide-react';
 
-export function PaymentDelaySimulator() {
+export function PaymentDelaySimulator({ embedded = false }) {
   const { balanceDetails, incomes, expenses, preferences, currentDateStr } = useApp();
 
   // Find candidate confirmed / expected incomes to simulate
@@ -81,44 +81,76 @@ export function PaymentDelaySimulator() {
   const simulatedDate = addDays(originalDate, delayDays);
 
   return (
-    <div className="page-container">
+    <div className={embedded ? 'workspace-tab-content' : 'page-container'}>
       
       {/* Header */}
-      <div className="page-header-row">
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px', color: 'var(--accent-primary)', background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.3)', padding: '4px 10px', borderRadius: 8, boxShadow: '0 0 12px rgba(56, 189, 248, 0.15)' }}>
-              Hackathon Signature Feature
+      {embedded ? (
+        <div className="workspace-subbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--accent-primary)', background: 'rgba(5, 150, 105, 0.1)', border: '1px solid rgba(5, 150, 105, 0.25)', padding: '3px 9px', borderRadius: 9999 }}>
+              Key Feature
             </span>
-            <span style={{ color: 'var(--border-color)' }}>•</span>
-            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Zero-Risk Sandboxed Simulation</span>
+            <p className="workspace-subbar-desc">
+              Stress-test your 45-day liquidity runway when client payments arrive late.
+            </p>
           </div>
-          <h1 className="page-title">Payment Delay Simulator</h1>
-          <p className="page-subtitle">
-            What happens if your client pays 10, 15, or 25 days late? Stress-test your liquidity runway before shocks happen.
-          </p>
-        </div>
+          <div className="page-actions-group">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleReset}
+            >
+              <RotateCcw size={15} />
+              <span>Reset Baseline</span>
+            </button>
 
-        <div className="page-actions-group">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={handleReset}
-          >
-            <RotateCcw size={15} />
-            <span>Reset Baseline</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={handleSaveScenario}
-          >
-            <Save size={15} />
-            <span>Save Scenario</span>
-          </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleSaveScenario}
+            >
+              <Save size={15} />
+              <span>Save Scenario</span>
+            </button>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="page-header-row">
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px', color: 'var(--accent-primary)', background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.3)', padding: '4px 10px', borderRadius: 8, boxShadow: '0 0 12px rgba(56, 189, 248, 0.15)' }}>
+                Key Feature
+              </span>
+              <span style={{ color: 'var(--border-color)' }}>•</span>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Zero-Risk Sandboxed Simulation</span>
+            </div>
+            <h1 className="page-title">Payment Delay Simulator</h1>
+            <p className="page-subtitle">
+              What happens if your client pays 10, 15, or 25 days late? Stress-test your liquidity runway before shocks happen.
+            </p>
+          </div>
+
+          <div className="page-actions-group">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleReset}
+            >
+              <RotateCcw size={15} />
+              <span>Reset Baseline</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleSaveScenario}
+            >
+              <Save size={15} />
+              <span>Save Scenario</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {saveSuccessMsg && (
         <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
