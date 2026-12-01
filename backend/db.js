@@ -1409,12 +1409,221 @@ export const db = {
       id: `scen_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
       createdAt: new Date().toISOString()
     };
-    data.scenarios.unshift(newScenario);
+    if (existingIdx >= 0) {
+      data.scenarios[existingIdx] = newScenario;
+    } else {
+      data.scenarios.unshift(newScenario);
+    }
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
     syncScenarioToSupabase(userId, newScenario);
     return newScenario;
+  },
+
+  // Personal Finance Analyzer Statement Previews & Chat History (User-Isolated)
+  getAnalyzerStatements(userId) {
+    const data = this.getUserFinancials(userId);
+    return Array.isArray(data.analyzerStatements) ? data.analyzerStatements : [];
+  },
+
+  getAnalyzerStatementById(userId, statementId) {
+    if (!statementId) return null;
+    const list = this.getAnalyzerStatements(userId);
+    return list.find(s => s && s.statementId === statementId) || null;
+  },
+
+  saveAnalyzerStatement(userId, statement) {
+    const data = this.getUserFinancials(userId);
+    if (!Array.isArray(data.analyzerStatements)) data.analyzerStatements = [];
+    const existingIdx = data.analyzerStatements.findIndex(s => s && s.statementId === statement.statementId);
+    if (existingIdx >= 0) {
+      data.analyzerStatements[existingIdx] = statement;
+    } else {
+      data.analyzerStatements.unshift(statement);
+    }
+    // Keep most recent 15 statements per user
+    if (data.analyzerStatements.length > 15) {
+      data.analyzerStatements = data.analyzerStatements.slice(0, 15);
+    }
+    const financials = readJSON(FINANCIALS_FILE, {});
+    financials[userId] = data;
+    writeJSON(FINANCIALS_FILE, financials);
+
+    if (supabase) {
+      supabase.from('analyzer_statements').upsert({
+        id: statement.statementId,
+        user_id: userId,
+        file_name: statement.fileName,
+        file_type: statement.fileType,
+        row_count: statement.summary?.totalRows || 0,
+        imported_count: statement.importedCount || 0,
+        total_credits: statement.summary?.totalCredits || 0,
+        total_debits: statement.summary?.totalDebits || 0,
+        extracted_summary: statement.summary || {},
+        created_at: statement.uploadedAt || new Date().toISOString()
+      }).then(() => {}).catch(() => {});
+    }
+
+    return statement;
+  },
+
+  deleteAnalyzerStatement(userId, statementId) {
+    const data = this.getUserFinancials(userId);
+    if (!Array.isArray(data.analyzerStatements)) return false;
+    const before = data.analyzerStatements.length;
+    data.analyzerStatements = data.analyzerStatements.filter(s => s && s.statementId !== statementId);
+    if (data.analyzerStatements.length === before) return false;
+    const financials = readJSON(FINANCIALS_FILE, {});
+    financials[userId] = data;
+    writeJSON(FINANCIALS_FILE, financials);
+
+    if (supabase) {
+      supabase.from('analyzer_statements').delete().eq('id', statementId).eq('user_id', userId).then(() => {}).catch(() => {});
+    }
+    return true;
+  },
+
+  importAnalyzerStatementRows(userId, statementId, selectedRows = null) {
+    const statement = this.getAnalyzerStatementById(userId, statementId);
+    if (!statement) return null;
+
+    const data = this.getUserFinancials(userId);
+    const existingIncomeFps = new Set(
+      (data.incomes || []).map(i => `${i.actualDate || i.expectedDate || ''}|${String(i.title || '').toLowerCase().trim()}|${Math.round(Number(i.amount || 0) * 100) / 100}`)
+    );
+    const existingExpenseFps = new Set(
+      (data.expenses || []).map(e => `${e.paidDate || e.dueDate || ''}|${String(e.title || '').toLowerCase().trim()}|${Math.round(Number(e.amount || 0) * 100) / 100}`)
+    );
+
+    const rowsToProcess = Array.isArray(selectedRows) && selectedRows.length > 0
+      ? selectedRows
+      : (statement.rows || []).filter(r => r.selectedForImport && r.validationStatus === 'valid');
+
+    let importedCount = 0;
+    let skippedDuplicates = 0;
+    const importedIds = new Set();
+
+    for (const row of rowsToProcess) {
+      if (!row || !row.amount || Number(row.amount) <= 0 || row.validationStatus === 'invalid') continue;
+      const dateStr = normalizeISODate(row.date) || getTodayInTimezone();
+      const amount = Math.round(Number(row.amount) * 100) / 100;
+      const cleanTitle = String(row.title || 'Imported Transaction').trim();
+      const fp = `${dateStr}|${cleanTitle.toLowerCase()}|${amount}`;
+
+      if (row.type === 'income') {
+        if (existingIncomeFps.has(fp)) {
+          skippedDuplicates += 1;
+          continue;
+        }
+        existingIncomeFps.add(fp);
+        this.addIncome(userId, {
+          title: cleanTitle,
+          source: row.category || 'Bank Statement Import',
+          amount,
+          expectedDate: dateStr,
+          actualDate: dateStr,
+          status: 'received',
+          recurring: 'one-time',
+          notes: `Imported from ${statement.fileName}`
+        });
+        importedCount += 1;
+        if (row.id) importedIds.add(row.id);
+      } else {
+        if (existingExpenseFps.has(fp)) {
+          skippedDuplicates += 1;
+          continue;
+        }
+        existingExpenseFps.add(fp);
+        this.addExpense(userId, {
+          title: cleanTitle,
+          category: row.category || 'Uncategorized',
+          amount,
+          dueDate: dateStr,
+          paidDate: dateStr,
+          isEssential: Boolean(row.isEssential),
+          priority: row.isEssential ? 'high' : 'low',
+          recurring: 'one-time',
+          status: 'paid',
+          notes: `Imported from ${statement.fileName}`
+        });
+        importedCount += 1;
+        if (row.id) importedIds.add(row.id);
+      }
+    }
+
+    // Update statement row flags on disk cleanly
+    const refreshedData = this.getUserFinancials(userId);
+    const stmtIdx = (refreshedData.analyzerStatements || []).findIndex(s => s && s.statementId === statementId);
+    if (stmtIdx >= 0) {
+      const targetStmt = refreshedData.analyzerStatements[stmtIdx];
+      targetStmt.importedCount = (targetStmt.importedCount || 0) + importedCount;
+      targetStmt.rows = (targetStmt.rows || []).map(r =>
+        importedIds.has(r.id) ? { ...r, validationStatus: 'duplicate', selectedForImport: false, warnings: [...(r.warnings || []), 'Imported into FinSight ledger'] } : r
+      );
+      const financials = readJSON(FINANCIALS_FILE, {});
+      financials[userId] = refreshedData;
+      writeJSON(FINANCIALS_FILE, financials);
+      this.saveAnalyzerStatement(userId, targetStmt);
+    }
+
+    return {
+      importedCount,
+      skippedDuplicates,
+      statement: this.getAnalyzerStatementById(userId, statementId)
+    };
+  },
+
+  getAnalyzerChatHistory(userId) {
+    const data = this.getUserFinancials(userId);
+    return Array.isArray(data.analyzerChatHistory) ? data.analyzerChatHistory : [];
+  },
+
+  appendAnalyzerChatMessage(userId, { role, message, mode = 'multi', citations = [], statementId = null }) {
+    const data = this.getUserFinancials(userId);
+    if (!Array.isArray(data.analyzerChatHistory)) data.analyzerChatHistory = [];
+    const entry = {
+      id: `chat_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      role,
+      message,
+      mode,
+      citations,
+      statementId,
+      createdAt: new Date().toISOString()
+    };
+    data.analyzerChatHistory.push(entry);
+    if (data.analyzerChatHistory.length > 40) {
+      data.analyzerChatHistory = data.analyzerChatHistory.slice(-40);
+    }
+    const financials = readJSON(FINANCIALS_FILE, {});
+    financials[userId] = data;
+    writeJSON(FINANCIALS_FILE, financials);
+
+    if (supabase) {
+      supabase.from('analyzer_chat_history').insert({
+        id: entry.id,
+        user_id: userId,
+        statement_id: statementId,
+        role,
+        mode,
+        message,
+        citations,
+        created_at: entry.createdAt
+      }).then(() => {}).catch(() => {});
+    }
+    return data.analyzerChatHistory;
+  },
+
+  clearAnalyzerChatHistory(userId) {
+    const data = this.getUserFinancials(userId);
+    data.analyzerChatHistory = [];
+    const financials = readJSON(FINANCIALS_FILE, {});
+    financials[userId] = data;
+    writeJSON(FINANCIALS_FILE, financials);
+    if (supabase) {
+      supabase.from('analyzer_chat_history').delete().eq('user_id', userId).then(() => {}).catch(() => {});
+    }
+    return [];
   },
 
   resetUserToDemo(userId) {

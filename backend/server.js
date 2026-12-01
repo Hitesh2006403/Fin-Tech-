@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
+import multer from 'multer';
 import { fileURLToPath } from 'url';
 import {
   processGoogleAuth,
@@ -20,6 +21,9 @@ import {
   getTodayInTimezone,
   normalizeTimezone
 } from './services/financialService.js';
+import { analyzeUserFinances } from './services/analyzerService.js';
+import { parseFinancialStatement } from './services/statementParserService.js';
+import { generateAnalyzerInsights, answerFinancialQuestion } from './services/analyzerRagService.js';
 import {
   isSupabaseConfigured,
   supabase,
@@ -1296,6 +1300,219 @@ app.post('/api/demo/clear', requireAuth, (req, res) => {
   db.clearUserData(req.user.id);
   const data = db.getUserFinancialSnapshot(req.user.id);
   res.json({ success: true, message: 'Cleared all financial records', data, financials: data });
+});
+
+// ==========================================
+// 8b. PERSONAL FINANCE ANALYZER & RAG API ROUTES (USER-ISOLATED)
+// ==========================================
+
+const analyzerUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }
+});
+
+function sanitizeStatementPreview(stmt) {
+  if (!stmt) return null;
+  const { extractedText, ...rest } = stmt;
+  return {
+    ...rest,
+    hasExtractedText: Boolean(extractedText),
+    extractedPreviewLength: extractedText ? extractedText.length : 0
+  };
+}
+
+app.get('/api/analyzer/overview', requireAuth, async (req, res) => {
+  try {
+    const financialData = await db.getUserFinancialSnapshotAsync(req.user.id);
+    const filters = {
+      startDate: req.query.startDate || null,
+      endDate: req.query.endDate || null,
+      month: req.query.month || 'all',
+      scenario: req.query.scenario || undefined
+    };
+    const mode = req.query.mode === 'single' ? 'single' : 'multi';
+
+    const analysis = analyzeUserFinances({
+      financialData,
+      userProfile: req.user,
+      filters
+    });
+
+    const statements = db.getAnalyzerStatements(req.user.id);
+    const insights = await generateAnalyzerInsights({ analysis, statements, mode });
+    const chatHistory = db.getAnalyzerChatHistory(req.user.id);
+
+    return res.json({
+      success: true,
+      analysis,
+      insights,
+      statements: statements.map(sanitizeStatementPreview),
+      chatHistory,
+      aiStatus: {
+        openRouterConfigured: Boolean((process.env.OPENROUTER_API_KEY || '').trim()),
+        huggingFaceConfigured: Boolean((process.env.HF_API_KEY || '').trim()),
+        activeMode: insights.mode
+      }
+    });
+  } catch (err) {
+    console.error('[Analyzer Overview Error]:', err);
+    return res.status(500).json({ error: 'Failed to compute Personal Finance Analyzer overview.' });
+  }
+});
+
+app.post('/api/analyzer/insights', requireAuth, async (req, res) => {
+  try {
+    const { startDate, endDate, month, scenario, mode = 'multi' } = req.body || {};
+    const financialData = await db.getUserFinancialSnapshotAsync(req.user.id);
+    const analysis = analyzeUserFinances({
+      financialData,
+      userProfile: req.user,
+      filters: { startDate, endDate, month, scenario }
+    });
+    const statements = db.getAnalyzerStatements(req.user.id);
+    const insights = await generateAnalyzerInsights({
+      analysis,
+      statements,
+      mode: mode === 'single' ? 'single' : 'multi'
+    });
+    return res.json({ success: true, insights, analysis });
+  } catch (err) {
+    console.error('[Analyzer Insights Error]:', err);
+    return res.status(500).json({ error: 'Failed to generate AI financial insights.' });
+  }
+});
+
+app.post('/api/analyzer/ask', requireAuth, async (req, res) => {
+  try {
+    const { question, startDate, endDate, month, scenario, mode = 'multi' } = req.body || {};
+    if (!question || typeof question !== 'string' || !question.trim()) {
+      return res.status(400).json({ error: 'A question is required.' });
+    }
+
+    const cleanMode = mode === 'single' ? 'single' : 'multi';
+    const financialData = await db.getUserFinancialSnapshotAsync(req.user.id);
+    const analysis = analyzeUserFinances({
+      financialData,
+      userProfile: req.user,
+      filters: { startDate, endDate, month, scenario }
+    });
+    const statements = db.getAnalyzerStatements(req.user.id);
+    const existingHistory = db.getAnalyzerChatHistory(req.user.id);
+
+    const result = await answerFinancialQuestion({
+      question: question.trim(),
+      analysis,
+      statements,
+      conversationHistory: existingHistory,
+      mode: cleanMode
+    });
+
+    db.appendAnalyzerChatMessage(req.user.id, {
+      role: 'user',
+      message: question.trim(),
+      mode: cleanMode
+    });
+    const updatedHistory = db.appendAnalyzerChatMessage(req.user.id, {
+      role: 'assistant',
+      message: result.answer,
+      mode: result.mode,
+      citations: result.citations
+    });
+
+    return res.json({
+      success: true,
+      reply: result,
+      chatHistory: updatedHistory
+    });
+  } catch (err) {
+    console.error('[Analyzer Ask Error]:', err);
+    return res.status(500).json({ error: 'Failed to answer financial question.' });
+  }
+});
+
+app.delete('/api/analyzer/chat', requireAuth, (req, res) => {
+  const chatHistory = db.clearAnalyzerChatHistory(req.user.id);
+  return res.json({ success: true, chatHistory });
+});
+
+app.get('/api/analyzer/statements', requireAuth, (req, res) => {
+  const statements = db.getAnalyzerStatements(req.user.id);
+  return res.json({
+    success: true,
+    statements: statements.map(sanitizeStatementPreview)
+  });
+});
+
+app.post('/api/analyzer/statements/upload', requireAuth, (req, res) => {
+  analyzerUpload.single('file')(req, res, async (uploadErr) => {
+    if (uploadErr) {
+      return res.status(400).json({ error: uploadErr.message || 'Statement file upload failed.' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: 'Please attach a CSV or PDF statement file.' });
+    }
+
+    try {
+      const existingFinancials = await db.getUserFinancialSnapshotAsync(req.user.id);
+      const parsed = await parseFinancialStatement({
+        buffer: req.file.buffer,
+        fileName: req.file.originalname,
+        mimeType: req.file.mimetype,
+        existingFinancials
+      });
+      db.saveAnalyzerStatement(req.user.id, parsed);
+      return res.status(201).json({
+        success: true,
+        statement: sanitizeStatementPreview(parsed)
+      });
+    } catch (parseErr) {
+      return res.status(400).json({ error: parseErr.message || 'Unable to parse statement file.' });
+    }
+  });
+});
+
+app.post('/api/analyzer/statements/import', requireAuth, async (req, res) => {
+  try {
+    const { statementId, rows, filters } = req.body || {};
+    if (!statementId) {
+      return res.status(400).json({ error: 'statementId is required.' });
+    }
+
+    const importResult = db.importAnalyzerStatementRows(req.user.id, statementId, rows);
+    if (!importResult) {
+      return res.status(404).json({ error: 'Uploaded statement not found for your account.' });
+    }
+
+    const financialData = await db.getUserFinancialSnapshotAsync(req.user.id);
+    const analysis = analyzeUserFinances({
+      financialData,
+      userProfile: req.user,
+      filters: filters || {}
+    });
+    const statements = db.getAnalyzerStatements(req.user.id);
+    const insights = await generateAnalyzerInsights({ analysis, statements, mode: 'multi' });
+
+    return res.json({
+      success: true,
+      importedCount: importResult.importedCount,
+      skippedDuplicates: importResult.skippedDuplicates,
+      statement: sanitizeStatementPreview(importResult.statement),
+      snapshot: financialData,
+      analysis,
+      insights
+    });
+  } catch (err) {
+    console.error('[Analyzer Import Error]:', err);
+    return res.status(500).json({ error: 'Failed to import statement records.' });
+  }
+});
+
+app.delete('/api/analyzer/statements/:id', requireAuth, (req, res) => {
+  const deleted = db.deleteAnalyzerStatement(req.user.id, req.params.id);
+  if (!deleted) {
+    return res.status(404).json({ error: 'Statement not found.' });
+  }
+  return res.json({ success: true });
 });
 
 // 9. Database & Supabase Status

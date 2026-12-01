@@ -15,6 +15,7 @@ import { CashFlowForecast } from './pages/CashFlowForecast.jsx';
 import { PaymentDelaySimulator } from './pages/PaymentDelaySimulator.jsx';
 import { SmartBillPrioritization } from './pages/SmartBillPrioritization.jsx';
 import { LeanWeekSavings } from './pages/LeanWeekSavings.jsx';
+import { PersonalFinanceAnalyzer } from './pages/PersonalFinanceAnalyzer.jsx';
 import { NotificationsPage } from './pages/NotificationsPage.jsx';
 import { ProfileSettings } from './pages/ProfileSettings.jsx';
 import { AuthPage } from './pages/AuthPage.jsx';
@@ -246,6 +247,7 @@ function AppRoutes() {
           <Route path="/simulator" element={<PaymentDelaySimulator />} />
           <Route path="/prioritization" element={<SmartBillPrioritization />} />
           <Route path="/savings" element={<LeanWeekSavings />} />
+          <Route path="/analyzer" element={<PersonalFinanceAnalyzer />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/settings" element={<ProfileSettings />} />
         </Route>

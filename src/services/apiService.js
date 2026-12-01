@@ -434,5 +434,115 @@ export const apiService = {
       activeDatabase: 'Browser Local Storage',
       supabaseConfigured: false
     };
+  },
+
+  /**
+   * Personal Finance Analyzer API (strictly authenticated & user-isolated)
+   */
+  async getAnalyzerOverview({ startDate = '', endDate = '', month = 'all', scenario = '', mode = 'multi' } = {}) {
+    const params = new URLSearchParams();
+    if (startDate) params.set('startDate', startDate);
+    if (endDate) params.set('endDate', endDate);
+    if (month && month !== 'all') params.set('month', month);
+    if (scenario) params.set('scenario', scenario);
+    if (mode) params.set('mode', mode);
+
+    const qs = params.toString();
+    const res = await fetch(`${API_BASE}/analyzer/overview${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+      headers: getAuthHeaders(),
+      credentials: 'include'
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error || `Failed to load Personal Finance Analyzer (${res.status}).`);
+    }
+    return json;
+  },
+
+  async generateAnalyzerInsights({ startDate = '', endDate = '', month = 'all', scenario = '', mode = 'multi' } = {}) {
+    const res = await fetch(`${API_BASE}/analyzer/insights`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ startDate: startDate || null, endDate: endDate || null, month, scenario: scenario || undefined, mode })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to generate AI financial insights.');
+    }
+    return json;
+  },
+
+  async askAnalyzerQuestion({ question, startDate = '', endDate = '', month = 'all', scenario = '', mode = 'multi' }) {
+    const res = await fetch(`${API_BASE}/analyzer/ask`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ question, startDate: startDate || null, endDate: endDate || null, month, scenario: scenario || undefined, mode })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to answer financial question.');
+    }
+    return json;
+  },
+
+  async clearAnalyzerChat() {
+    const res = await fetch(`${API_BASE}/analyzer/chat`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+      credentials: 'include'
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to clear chat history.');
+    }
+    return json;
+  },
+
+  async uploadAnalyzerStatement(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+    const { 'Content-Type': _ignored, ...authOnlyHeaders } = getAuthHeaders();
+
+    const res = await fetch(`${API_BASE}/analyzer/statements/upload`, {
+      method: 'POST',
+      headers: authOnlyHeaders,
+      credentials: 'include',
+      body: formData
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to parse uploaded statement.');
+    }
+    return json;
+  },
+
+  async importAnalyzerStatement({ statementId, rows, filters }) {
+    const res = await fetch(`${API_BASE}/analyzer/statements/import`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ statementId, rows, filters })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to import statement records.');
+    }
+    return json;
+  },
+
+  async deleteAnalyzerStatement(statementId) {
+    const res = await fetch(`${API_BASE}/analyzer/statements/${encodeURIComponent(statementId)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+      credentials: 'include'
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to delete statement.');
+    }
+    return json;
   }
 };

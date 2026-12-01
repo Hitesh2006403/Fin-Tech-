@@ -44,6 +44,7 @@ export function Header() {
     '/simulator': 'Delay Simulator',
     '/prioritization': 'Bill Prioritization',
     '/savings': 'Savings & Buffer',
+    '/analyzer': 'Personal Finance Analyzer',
     '/notifications': 'Notifications',
     '/settings': 'Settings'
   };

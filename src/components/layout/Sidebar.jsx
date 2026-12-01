@@ -12,7 +12,8 @@ import {
   Bell,
   Settings,
   X,
-  ShieldAlert
+  ShieldAlert,
+  Sparkles
 } from 'lucide-react';
 
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -45,6 +46,7 @@ export function Sidebar() {
     { id: 'simulator', path: '/simulator', label: 'Delay Simulator', icon: Sliders, badge: 'Key Feature' },
     { id: 'prioritization', path: '/prioritization', label: 'Bill Prioritization', icon: ArrowDownUp },
     { id: 'savings', path: '/savings', label: 'Lean-Week Savings', icon: PiggyBank },
+    { id: 'analyzer', path: '/analyzer', label: 'Personal Finance Analyzer', icon: Sparkles, badge: 'AI' },
     { id: 'notifications', path: '/notifications', label: 'Notifications', icon: Bell, count: unreadNotificationCount },
     { id: 'settings', path: '/settings', label: 'Settings', icon: Settings },
   ];
