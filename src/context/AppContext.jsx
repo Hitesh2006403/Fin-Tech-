@@ -169,6 +169,11 @@ export function AppProvider({ children }) {
         apiService.getFinancials(user.id)
           .then(data => {
             if (isCancelled || !data) return;
+            if (data.isBreakdownFallback) {
+              setIsBreakdownFallback(true);
+              setFallbackReason(prev => prev || data.fallbackReason || null);
+              return;
+            }
             if (data.preferences) setPreferencesState(prev => ({ ...prev, ...data.preferences }));
             if (Array.isArray(data.incomes)) setIncomes(data.incomes);
             if (Array.isArray(data.expenses)) setExpenses(data.expenses);
@@ -177,8 +182,8 @@ export function AppProvider({ children }) {
             }
             if (Array.isArray(data.notifications)) setNotifications(data.notifications);
             if (data.computed) setBackendComputed(data.computed);
-            setIsBreakdownFallback(Boolean(data.isBreakdownFallback));
-            setFallbackReason(data.fallbackReason || null);
+            setIsBreakdownFallback(false);
+            setFallbackReason(null);
           })
           .catch(() => {});
       }
@@ -281,6 +286,18 @@ export function AppProvider({ children }) {
     setFallbackReason(snapshot.fallbackReason || null);
   }, []);
 
+  const handleMutationSync = useCallback((res) => {
+    if (!res) return;
+    if (res.snapshot) {
+      applySnapshot(res.snapshot);
+      return;
+    }
+    if (res.syncedToBackend === false && res.syncError) {
+      setIsBreakdownFallback(true);
+      setFallbackReason(res.syncError);
+    }
+  }, [applySnapshot]);
+
   // Income Actions
   const addIncome = useCallback((incomeData) => {
     const newIncome = {
@@ -291,25 +308,25 @@ export function AppProvider({ children }) {
     setBackendComputed(null);
     setIncomes(prev => [newIncome, ...prev]);
     apiService.addIncome(userId, newIncome)
-      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .then(handleMutationSync)
       .catch(e => console.warn('Sync addIncome error:', e));
-  }, [userId, applySnapshot]);
+  }, [userId, handleMutationSync]);
 
   const editIncome = useCallback((id, updatedData) => {
     setBackendComputed(null);
     setIncomes(prev => prev.map(inc => inc.id === id ? { ...inc, ...updatedData, amount: Number(updatedData.amount || 0) } : inc));
     apiService.updateIncome(userId, id, updatedData)
-      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .then(handleMutationSync)
       .catch(e => console.warn('Sync editIncome error:', e));
-  }, [userId, applySnapshot]);
+  }, [userId, handleMutationSync]);
 
   const deleteIncome = useCallback((id) => {
     setBackendComputed(null);
     setIncomes(prev => prev.filter(inc => inc.id !== id));
     apiService.deleteIncome(userId, id)
-      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .then(handleMutationSync)
       .catch(e => console.warn('Sync deleteIncome error:', e));
-  }, [userId, applySnapshot]);
+  }, [userId, handleMutationSync]);
 
   const markIncomeReceived = useCallback((id, actualDate = currentDateStr) => {
     setBackendComputed(null);
@@ -324,9 +341,9 @@ export function AppProvider({ children }) {
       return inc;
     }));
     apiService.updateIncome(userId, id, { status: 'received', actualDate })
-      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .then(handleMutationSync)
       .catch(e => console.warn('Sync markIncomeReceived error:', e));
-  }, [userId, currentDateStr, applySnapshot]);
+  }, [userId, currentDateStr, handleMutationSync]);
 
   // Expense Actions
   const addExpense = useCallback((expenseData) => {
@@ -339,25 +356,25 @@ export function AppProvider({ children }) {
     setBackendComputed(null);
     setExpenses(prev => [newExpense, ...prev]);
     apiService.addExpense(userId, newExpense)
-      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .then(handleMutationSync)
       .catch(e => console.warn('Sync addExpense error:', e));
-  }, [userId, applySnapshot]);
+  }, [userId, handleMutationSync]);
 
   const editExpense = useCallback((id, updatedData) => {
     setBackendComputed(null);
     setExpenses(prev => prev.map(exp => exp.id === id ? { ...exp, ...updatedData, amount: Number(updatedData.amount || 0) } : exp));
     apiService.updateExpense(userId, id, updatedData)
-      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .then(handleMutationSync)
       .catch(e => console.warn('Sync editExpense error:', e));
-  }, [userId, applySnapshot]);
+  }, [userId, handleMutationSync]);
 
   const deleteExpense = useCallback((id) => {
     setBackendComputed(null);
     setExpenses(prev => prev.filter(exp => exp.id !== id));
     apiService.deleteExpense(userId, id)
-      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .then(handleMutationSync)
       .catch(e => console.warn('Sync deleteExpense error:', e));
-  }, [userId, applySnapshot]);
+  }, [userId, handleMutationSync]);
 
   const markExpensePaid = useCallback((id, paidDate = currentDateStr) => {
     setBackendComputed(null);
@@ -372,9 +389,9 @@ export function AppProvider({ children }) {
       return exp;
     }));
     apiService.updateExpense(userId, id, { status: 'paid', paidDate })
-      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .then(handleMutationSync)
       .catch(e => console.warn('Sync markExpensePaid error:', e));
-  }, [userId, currentDateStr, applySnapshot]);
+  }, [userId, currentDateStr, handleMutationSync]);
 
   // Preferences Actions
   const setPreferences = useCallback((updater) => {
@@ -382,11 +399,11 @@ export function AppProvider({ children }) {
     setPreferencesState(prev => {
       const nextVal = typeof updater === 'function' ? updater(prev) : updater;
       apiService.updatePreferences(userId, nextVal)
-        .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+        .then(handleMutationSync)
         .catch(e => console.warn('Sync updatePreferences error:', e));
       return nextVal;
     });
-  }, [userId, applySnapshot]);
+  }, [userId, handleMutationSync]);
 
   // Lean-Week Savings Actions
   const updateLeanSavings = useCallback((newData) => {
@@ -394,11 +411,11 @@ export function AppProvider({ children }) {
     setLeanSavings(prev => {
       const updated = { ...prev, ...newData };
       apiService.updateSavings(userId, updated)
-        .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+        .then(handleMutationSync)
         .catch(e => console.warn('Sync updateSavings error:', e));
       return updated;
     });
-  }, [userId, applySnapshot]);
+  }, [userId, handleMutationSync]);
 
   const contributeToSavings = useCallback((amount) => {
     const addAmt = Number(amount || 0);
@@ -410,11 +427,11 @@ export function AppProvider({ children }) {
         currentDesignatedReserve: prev.currentDesignatedReserve + addAmt
       };
       apiService.contributeSavings(userId, addAmt)
-        .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+        .then(handleMutationSync)
         .catch(e => console.warn('Sync contributeSavings error:', e));
       return updated;
     });
-  }, [userId, applySnapshot]);
+  }, [userId, handleMutationSync]);
 
   // Notification Actions
   const markNotificationRead = useCallback((id) => {

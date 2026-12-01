@@ -143,6 +143,7 @@ export const apiService = {
    * Updates user preferences (starting balance, safety buffer, default horizon)
    */
   async updatePreferences(userId, prefs) {
+    let syncError = null;
     try {
       const res = await fetch(`${API_BASE}/preferences`, {
         method: 'PUT',
@@ -152,21 +153,24 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return { preferences: json.preferences, snapshot: json.snapshot };
+        return { preferences: json.preferences, snapshot: json.snapshot, syncedToBackend: true };
       }
+      syncError = `HTTP ${res.status} updating preferences`;
     } catch (err) {
+      syncError = err.message || 'Network error updating preferences';
       console.warn('Update preferences network error:', err);
     }
     const part = getLocalPartition(userId);
     part.preferences = { ...part.preferences, ...prefs };
     saveLocalPartition(userId, part);
-    return part.preferences;
+    return { ...part.preferences, syncedToBackend: false, syncError };
   },
 
   /**
    * Records a new income item
    */
   async addIncome(userId, incomeData) {
+    let syncError = null;
     try {
       const res = await fetch(`${API_BASE}/incomes`, {
         method: 'POST',
@@ -176,9 +180,11 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return { income: json.income, snapshot: json.snapshot };
+        return { income: json.income, snapshot: json.snapshot, syncedToBackend: true };
       }
+      syncError = `Income saved locally only (backend HTTP ${res.status}). Sign in again or retry sync to persist to Supabase.`;
     } catch (err) {
+      syncError = `Income saved locally only (${err.message || 'Network error'}). Retry sync to persist to Supabase.`;
       console.warn('Add income network error:', err);
     }
     const part = getLocalPartition(userId);
@@ -189,13 +195,14 @@ export const apiService = {
     };
     part.incomes.unshift(newInc);
     saveLocalPartition(userId, part);
-    return newInc;
+    return { ...newInc, syncedToBackend: false, syncError };
   },
 
   /**
    * Updates an existing income item
    */
   async updateIncome(userId, id, updates) {
+    let syncError = null;
     try {
       const res = await fetch(`${API_BASE}/incomes/${encodeURIComponent(id)}`, {
         method: 'PUT',
@@ -205,21 +212,25 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return { income: json.income, snapshot: json.snapshot };
+        return { income: json.income, snapshot: json.snapshot, syncedToBackend: true };
       }
+      syncError = `Income update cached locally (backend HTTP ${res.status}).`;
     } catch (err) {
+      syncError = `Income update cached locally (${err.message || 'Network error'}).`;
       console.warn('Update income network error:', err);
     }
     const part = getLocalPartition(userId);
     part.incomes = part.incomes.map(i => i.id === id ? { ...i, ...updates } : i);
     saveLocalPartition(userId, part);
-    return part.incomes.find(i => i.id === id);
+    const item = part.incomes.find(i => i.id === id);
+    return item ? { ...item, syncedToBackend: false, syncError } : { syncedToBackend: false, syncError };
   },
 
   /**
    * Deletes an income item
    */
   async deleteIncome(userId, id) {
+    let syncError = null;
     try {
       const res = await fetch(`${API_BASE}/incomes/${encodeURIComponent(id)}`, {
         method: 'DELETE',
@@ -228,21 +239,24 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return { success: true, snapshot: json.snapshot };
+        return { success: true, snapshot: json.snapshot, syncedToBackend: true };
       }
+      syncError = `Income deletion cached locally (backend HTTP ${res.status}).`;
     } catch (err) {
+      syncError = `Income deletion cached locally (${err.message || 'Network error'}).`;
       console.warn('Delete income network error:', err);
     }
     const part = getLocalPartition(userId);
     part.incomes = part.incomes.filter(i => i.id !== id);
     saveLocalPartition(userId, part);
-    return true;
+    return { success: true, syncedToBackend: false, syncError };
   },
 
   /**
    * Records a new expense or bill
    */
   async addExpense(userId, expenseData) {
+    let syncError = null;
     try {
       const res = await fetch(`${API_BASE}/expenses`, {
         method: 'POST',
@@ -252,9 +266,11 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return { expense: json.expense, snapshot: json.snapshot };
+        return { expense: json.expense, snapshot: json.snapshot, syncedToBackend: true };
       }
+      syncError = `Expense saved locally only (backend HTTP ${res.status}). Sign in again or retry sync to persist to Supabase.`;
     } catch (err) {
+      syncError = `Expense saved locally only (${err.message || 'Network error'}). Retry sync to persist to Supabase.`;
       console.warn('Add expense network error:', err);
     }
     const part = getLocalPartition(userId);
@@ -266,13 +282,14 @@ export const apiService = {
     };
     part.expenses.unshift(newExp);
     saveLocalPartition(userId, part);
-    return newExp;
+    return { ...newExp, syncedToBackend: false, syncError };
   },
 
   /**
    * Updates an existing expense or bill
    */
   async updateExpense(userId, id, updates) {
+    let syncError = null;
     try {
       const res = await fetch(`${API_BASE}/expenses/${encodeURIComponent(id)}`, {
         method: 'PUT',
@@ -282,21 +299,25 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return { expense: json.expense, snapshot: json.snapshot };
+        return { expense: json.expense, snapshot: json.snapshot, syncedToBackend: true };
       }
+      syncError = `Expense update cached locally (backend HTTP ${res.status}).`;
     } catch (err) {
+      syncError = `Expense update cached locally (${err.message || 'Network error'}).`;
       console.warn('Update expense network error:', err);
     }
     const part = getLocalPartition(userId);
     part.expenses = part.expenses.map(e => e.id === id ? { ...e, ...updates } : e);
     saveLocalPartition(userId, part);
-    return part.expenses.find(e => e.id === id);
+    const item = part.expenses.find(e => e.id === id);
+    return item ? { ...item, syncedToBackend: false, syncError } : { syncedToBackend: false, syncError };
   },
 
   /**
    * Deletes an expense or bill
    */
   async deleteExpense(userId, id) {
+    let syncError = null;
     try {
       const res = await fetch(`${API_BASE}/expenses/${encodeURIComponent(id)}`, {
         method: 'DELETE',
@@ -305,21 +326,24 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return { success: true, snapshot: json.snapshot };
+        return { success: true, snapshot: json.snapshot, syncedToBackend: true };
       }
+      syncError = `Expense deletion cached locally (backend HTTP ${res.status}).`;
     } catch (err) {
+      syncError = `Expense deletion cached locally (${err.message || 'Network error'}).`;
       console.warn('Delete expense network error:', err);
     }
     const part = getLocalPartition(userId);
     part.expenses = part.expenses.filter(e => e.id !== id);
     saveLocalPartition(userId, part);
-    return true;
+    return { success: true, syncedToBackend: false, syncError };
   },
 
   /**
    * Updates lean-week savings targets
    */
   async updateSavings(userId, updates) {
+    let syncError = null;
     try {
       const res = await fetch(`${API_BASE}/savings`, {
         method: 'PUT',
@@ -329,21 +353,24 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return { savingsGoals: json.leanSavings || json.savingsGoals, snapshot: json.snapshot };
+        return { savingsGoals: json.leanSavings || json.savingsGoals, snapshot: json.snapshot, syncedToBackend: true };
       }
+      syncError = `Savings update cached locally (backend HTTP ${res.status}).`;
     } catch (err) {
+      syncError = `Savings update cached locally (${err.message || 'Network error'}).`;
       console.warn('Update savings network error:', err);
     }
     const part = getLocalPartition(userId);
     part.savingsGoals = { ...part.savingsGoals, ...updates };
     saveLocalPartition(userId, part);
-    return part.savingsGoals;
+    return { ...part.savingsGoals, syncedToBackend: false, syncError };
   },
 
   /**
    * Deposits into designated savings reserve
    */
   async contributeSavings(userId, amount) {
+    let syncError = null;
     try {
       const res = await fetch(`${API_BASE}/savings/deposit`, {
         method: 'POST',
@@ -353,15 +380,17 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return { savingsGoals: json.leanSavings || json.savingsGoals, snapshot: json.snapshot };
+        return { savingsGoals: json.leanSavings || json.savingsGoals, snapshot: json.snapshot, syncedToBackend: true };
       }
+      syncError = `Savings deposit cached locally (backend HTTP ${res.status}).`;
     } catch (err) {
+      syncError = `Savings deposit cached locally (${err.message || 'Network error'}).`;
       console.warn('Contribute savings network error:', err);
     }
     const part = getLocalPartition(userId);
     part.savingsGoals.currentDesignatedReserve = (part.savingsGoals.currentDesignatedReserve || 0) + Number(amount || 0);
     saveLocalPartition(userId, part);
-    return part.savingsGoals;
+    return { ...part.savingsGoals, syncedToBackend: false, syncError };
   },
 
   /**

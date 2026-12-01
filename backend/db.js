@@ -326,9 +326,9 @@ let sessions = readJSON(SESSIONS_FILE, {});
 // ==========================================
 
 async function syncProfileToSupabase(user) {
-  if (!supabase || !user) return;
+  if (!supabase || !user) return { ok: false, error: null };
   try {
-    await supabase.from('profiles').upsert({
+    const { error } = await supabase.from('profiles').upsert({
       id: user.id,
       name: user.name || 'User',
       email: user.email,
@@ -341,15 +341,18 @@ async function syncProfileToSupabase(user) {
       created_at: user.createdAt || new Date().toISOString(),
       updated_at: user.updatedAt || new Date().toISOString()
     });
+    if (error) console.warn('[db] Supabase profile upsert error:', error.message);
+    return { ok: !error, error: error?.message || null };
   } catch (err) {
-    // Non-blocking sync failure silently ignored
+    console.warn('[db] Supabase profile upsert exception:', err.message);
+    return { ok: false, error: err.message };
   }
 }
 
 async function syncPreferencesToSupabase(userId, prefs) {
-  if (!supabase || !userId) return;
+  if (!supabase || !userId) return { ok: false, error: null };
   try {
-    await supabase.from('user_preferences').upsert(
+    const { error } = await supabase.from('user_preferences').upsert(
       {
         user_id: userId,
         starting_balance: prefs.startingBalance ?? 0,
@@ -364,15 +367,18 @@ async function syncPreferencesToSupabase(userId, prefs) {
       },
       { onConflict: 'user_id' }
     );
+    if (error) console.warn('[db] Supabase preferences upsert error:', error.message);
+    return { ok: !error, error: error?.message || null };
   } catch (err) {
-    // Non-blocking sync failure silently ignored
+    console.warn('[db] Supabase preferences upsert exception:', err.message);
+    return { ok: false, error: err.message };
   }
 }
 
 async function syncIncomeToSupabase(userId, inc) {
-  if (!supabase || !userId || !inc) return;
+  if (!supabase || !userId || !inc) return { ok: false, error: null };
   try {
-    await supabase.from('income_entries').upsert({
+    const { error } = await supabase.from('income_entries').upsert({
       id: inc.id,
       user_id: userId,
       title: inc.title,
@@ -386,24 +392,30 @@ async function syncIncomeToSupabase(userId, inc) {
       is_demo: Boolean(inc.isDemo),
       created_at: inc.createdAt || new Date().toISOString()
     });
+    if (error) console.warn('[db] Supabase income upsert error:', error.message);
+    return { ok: !error, error: error?.message || null };
   } catch (err) {
-    // Non-blocking sync failure silently ignored
+    console.warn('[db] Supabase income upsert exception:', err.message);
+    return { ok: false, error: err.message };
   }
 }
 
 async function deleteIncomeFromSupabase(userId, incomeId) {
-  if (!supabase || !userId || !incomeId) return;
+  if (!supabase || !userId || !incomeId) return { ok: false, error: null };
   try {
-    await supabase.from('income_entries').delete().eq('id', incomeId).eq('user_id', userId);
+    const { error } = await supabase.from('income_entries').delete().eq('id', incomeId).eq('user_id', userId);
+    if (error) console.warn('[db] Supabase income delete error:', error.message);
+    return { ok: !error, error: error?.message || null };
   } catch (err) {
-    // Non-blocking
+    console.warn('[db] Supabase income delete exception:', err.message);
+    return { ok: false, error: err.message };
   }
 }
 
 async function syncExpenseToSupabase(userId, exp) {
-  if (!supabase || !userId || !exp) return;
+  if (!supabase || !userId || !exp) return { ok: false, error: null };
   try {
-    await supabase.from('expenses').upsert({
+    const { error } = await supabase.from('expenses').upsert({
       id: exp.id,
       user_id: userId,
       title: exp.title,
@@ -422,43 +434,55 @@ async function syncExpenseToSupabase(userId, exp) {
       is_demo: Boolean(exp.isDemo),
       created_at: exp.createdAt || new Date().toISOString()
     });
+    if (error) console.warn('[db] Supabase expense upsert error:', error.message);
+    return { ok: !error, error: error?.message || null };
   } catch (err) {
-    // Non-blocking sync failure silently ignored
+    console.warn('[db] Supabase expense upsert exception:', err.message);
+    return { ok: false, error: err.message };
   }
 }
 
 async function deleteExpenseFromSupabase(userId, expenseId) {
-  if (!supabase || !userId || !expenseId) return;
+  if (!supabase || !userId || !expenseId) return { ok: false, error: null };
   try {
-    await supabase.from('expenses').delete().eq('id', expenseId).eq('user_id', userId);
+    const { error } = await supabase.from('expenses').delete().eq('id', expenseId).eq('user_id', userId);
+    if (error) console.warn('[db] Supabase expense delete error:', error.message);
+    return { ok: !error, error: error?.message || null };
   } catch (err) {
-    // Non-blocking
+    console.warn('[db] Supabase expense delete exception:', err.message);
+    return { ok: false, error: err.message };
   }
 }
 
 async function syncSavingsToSupabase(userId, sav) {
-  if (!supabase || !userId || !sav) return;
+  if (!supabase || !userId || !sav) return { ok: false, skipped: true };
   try {
-    await supabase.from('savings_goals').upsert(
+    const { error } = await supabase.from('savings_goals').upsert(
       {
         user_id: userId,
         weeks: sav.weeks ?? 4,
-        expected_low_income_per_week: sav.expectedLowIncomePerWeek ?? 5000,
-        essential_weekly_expenses: sav.essentialWeeklyExpenses ?? 12000,
-        current_designated_reserve: sav.currentDesignatedReserve ?? 14000,
-        weekly_contribution: sav.weeklyContribution ?? 3500
+        expected_low_income_per_week: sav.expectedLowIncomePerWeek ?? 0,
+        essential_weekly_expenses: sav.essentialWeeklyExpenses ?? 0,
+        current_designated_reserve: sav.currentDesignatedReserve ?? 0,
+        weekly_contribution: sav.weeklyContribution ?? 0
       },
       { onConflict: 'user_id' }
     );
+    if (error) {
+      console.error('Supabase syncSavings error:', error.message);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
   } catch (err) {
-    // Non-blocking
+    console.error('Supabase syncSavings exception:', err.message);
+    return { ok: false, error: err.message };
   }
 }
 
 async function syncScenarioToSupabase(userId, scen) {
-  if (!supabase || !userId || !scen) return;
+  if (!supabase || !userId || !scen) return { ok: false, skipped: true };
   try {
-    await supabase.from('simulation_scenarios').upsert({
+    const { error } = await supabase.from('simulation_scenarios').upsert({
       id: scen.id,
       user_id: userId,
       title: scen.title || 'Saved Scenario',
@@ -470,15 +494,21 @@ async function syncScenarioToSupabase(userId, scen) {
       min_balance: scen.minBalance || 0,
       created_at: scen.createdAt || new Date().toISOString()
     });
+    if (error) {
+      console.error('Supabase syncScenario error:', error.message);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
   } catch (err) {
-    // Non-blocking
+    console.error('Supabase syncScenario exception:', err.message);
+    return { ok: false, error: err.message };
   }
 }
 
 async function syncTransactionToSupabase(userId, tx) {
-  if (!supabase || !userId || !tx) return;
+  if (!supabase || !userId || !tx) return { ok: false, skipped: true };
   try {
-    await supabase.from('transactions').upsert({
+    const { error } = await supabase.from('transactions').upsert({
       id: tx.id,
       user_id: userId,
       title: tx.title,
@@ -490,8 +520,14 @@ async function syncTransactionToSupabase(userId, tx) {
       is_demo: Boolean(tx.isDemo),
       created_at: tx.createdAt || new Date().toISOString()
     });
+    if (error) {
+      console.error('Supabase syncTransaction error:', error.message);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
   } catch (err) {
-    // Non-blocking
+    console.error('Supabase syncTransaction exception:', err.message);
+    return { ok: false, error: err.message };
   }
 }
 
@@ -582,6 +618,16 @@ export const db = {
     return newUser;
   },
 
+  async createUserAsync(userData) {
+    const newUser = this.createUser(userData);
+    await syncProfileToSupabase(newUser);
+    return newUser;
+  },
+
+  async syncUserToSupabaseAsync(user) {
+    return await syncProfileToSupabase(user);
+  },
+
   updateUser(id, updates) {
     users = readJSON(USERS_FILE, users);
     const index = users.findIndex(u => u.id === id);
@@ -596,6 +642,14 @@ export const db = {
     writeJSON(USERS_FILE, users);
     syncProfileToSupabase(users[index]);
     return users[index];
+  },
+
+  async updateUserAsync(id, updates) {
+    const updated = this.updateUser(id, updates);
+    if (updated) {
+      await syncProfileToSupabase(updated);
+    }
+    return updated;
   },
 
   updateUserPasswordByEmail(email, newPassword) {
@@ -1115,9 +1169,9 @@ export const db = {
     let financials = readJSON(FINANCIALS_FILE, {});
     const existing = financials[userId];
 
-    // On a fresh deployment / container where local JSON doesn't yet have this user's partition,
-    // hydrate their individual financial records directly from Supabase PostgreSQL first.
-    if (!existing && supabase) {
+    // On a fresh deployment / serverless container (or when not yet hydrated from Supabase),
+    // hydrate user financial records directly from Supabase PostgreSQL first.
+    if ((!existing || (isServerless && !existing._hydratedFromSupabase)) && supabase) {
       try {
         const [prefRes, incRes, expRes, savRes, txRes, notifRes, profRes] = await Promise.all([
           supabase.from('user_preferences').select('*').eq('user_id', userId).maybeSingle(),
@@ -1217,6 +1271,7 @@ export const db = {
             scenarios: []
           };
           hydrated.notifications = syncDynamicNotifications(hydrated);
+          hydrated._hydratedFromSupabase = true;
           financials = readJSON(FINANCIALS_FILE, {});
           financials[userId] = hydrated;
           writeJSON(FINANCIALS_FILE, financials);
@@ -1276,6 +1331,12 @@ export const db = {
     return data.preferences;
   },
 
+  async updateUserPreferencesAsync(userId, prefs) {
+    const updated = this.updateUserPreferences(userId, prefs);
+    await syncPreferencesToSupabase(userId, updated);
+    return updated;
+  },
+
   addIncome(userId, incomeData) {
     const data = this.getUserFinancials(userId);
     const { userId: _u, user_id: _uid, id: _id, ...safeFields } = incomeData || {};
@@ -1301,6 +1362,17 @@ export const db = {
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
     syncIncomeToSupabase(userId, newIncome);
+    return newIncome;
+  },
+
+  async addIncomeAsync(userId, incomeData) {
+    const newIncome = this.addIncome(userId, incomeData);
+    await syncIncomeToSupabase(userId, newIncome);
+    if (newIncome.status === 'received') {
+      const data = this.getUserFinancials(userId);
+      const tx = (data.transactions || []).find(t => t.relatedRecordId === newIncome.id && t.type === 'income');
+      if (tx) await syncTransactionToSupabase(userId, tx);
+    }
     return newIncome;
   },
 
@@ -1334,6 +1406,18 @@ export const db = {
     return data.incomes[idx];
   },
 
+  async updateIncomeAsync(userId, incomeId, updates) {
+    const updated = this.updateIncome(userId, incomeId, updates);
+    if (!updated) return null;
+    await syncIncomeToSupabase(userId, updated);
+    if (updated.status === 'received') {
+      const data = this.getUserFinancials(userId);
+      const tx = (data.transactions || []).find(t => t.relatedRecordId === updated.id && t.type === 'income');
+      if (tx) await syncTransactionToSupabase(userId, tx);
+    }
+    return updated;
+  },
+
   deleteIncome(userId, incomeId) {
     const data = this.getUserFinancials(userId);
     data.incomes = data.incomes.filter(i => i.id !== incomeId);
@@ -1343,6 +1427,12 @@ export const db = {
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
     deleteIncomeFromSupabase(userId, incomeId);
+    return true;
+  },
+
+  async deleteIncomeAsync(userId, incomeId) {
+    this.deleteIncome(userId, incomeId);
+    await deleteIncomeFromSupabase(userId, incomeId);
     return true;
   },
 
@@ -1372,6 +1462,17 @@ export const db = {
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
     syncExpenseToSupabase(userId, newExpense);
+    return newExpense;
+  },
+
+  async addExpenseAsync(userId, expenseData) {
+    const newExpense = this.addExpense(userId, expenseData);
+    await syncExpenseToSupabase(userId, newExpense);
+    if (newExpense.status === 'paid') {
+      const data = this.getUserFinancials(userId);
+      const tx = (data.transactions || []).find(t => t.relatedRecordId === newExpense.id && t.type === 'expense');
+      if (tx) await syncTransactionToSupabase(userId, tx);
+    }
     return newExpense;
   },
 
@@ -1405,6 +1506,18 @@ export const db = {
     return data.expenses[idx];
   },
 
+  async updateExpenseAsync(userId, expenseId, updates) {
+    const updated = this.updateExpense(userId, expenseId, updates);
+    if (!updated) return null;
+    await syncExpenseToSupabase(userId, updated);
+    if (updated.status === 'paid') {
+      const data = this.getUserFinancials(userId);
+      const tx = (data.transactions || []).find(t => t.relatedRecordId === updated.id && t.type === 'expense');
+      if (tx) await syncTransactionToSupabase(userId, tx);
+    }
+    return updated;
+  },
+
   deleteExpense(userId, expenseId) {
     const data = this.getUserFinancials(userId);
     data.expenses = data.expenses.filter(e => e.id !== expenseId);
@@ -1417,6 +1530,12 @@ export const db = {
     return true;
   },
 
+  async deleteExpenseAsync(userId, expenseId) {
+    this.deleteExpense(userId, expenseId);
+    await deleteExpenseFromSupabase(userId, expenseId);
+    return true;
+  },
+
   updateSavings(userId, updates) {
     const data = this.getUserFinancials(userId);
     data.leanSavings = { ...data.leanSavings, ...updates };
@@ -1426,6 +1545,12 @@ export const db = {
     writeJSON(FINANCIALS_FILE, financials);
     syncSavingsToSupabase(userId, data.leanSavings);
     return data.leanSavings;
+  },
+
+  async updateSavingsAsync(userId, updates) {
+    const updated = this.updateSavings(userId, updates);
+    await syncSavingsToSupabase(userId, updated);
+    return updated;
   },
 
   contributeSavings(userId, amount) {
@@ -1447,6 +1572,19 @@ export const db = {
       syncSavingsToSupabase(userId, data.leanSavings);
     }
     return data.leanSavings;
+  },
+
+  async contributeSavingsAsync(userId, amount) {
+    const updated = this.contributeSavings(userId, amount);
+    await syncSavingsToSupabase(userId, updated);
+    if (Number(amount || 0) > 0) {
+      const data = this.getUserFinancials(userId);
+      const depositTx = (data.transactions || []).find(t => t.type === 'savings_deposit');
+      if (depositTx) {
+        await syncTransactionToSupabase(userId, depositTx);
+      }
+    }
+    return updated;
   },
 
   markNotificationRead(userId, notifId) {
@@ -1478,11 +1616,13 @@ export const db = {
 
   saveScenario(userId, scenario) {
     const data = this.getUserFinancials(userId);
+    if (!Array.isArray(data.scenarios)) data.scenarios = [];
     const newScenario = {
       ...scenario,
-      id: `scen_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
-      createdAt: new Date().toISOString()
+      id: scenario?.id || `scen_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+      createdAt: scenario?.createdAt || new Date().toISOString()
     };
+    const existingIdx = data.scenarios.findIndex(s => s.id === newScenario.id);
     if (existingIdx >= 0) {
       data.scenarios[existingIdx] = newScenario;
     } else {
@@ -1492,6 +1632,12 @@ export const db = {
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
     syncScenarioToSupabase(userId, newScenario);
+    return newScenario;
+  },
+
+  async saveScenarioAsync(userId, scenario) {
+    const newScenario = this.saveScenario(userId, scenario);
+    await syncScenarioToSupabase(userId, newScenario);
     return newScenario;
   },
 
@@ -1818,6 +1964,26 @@ export const db = {
     return financials[userId];
   },
 
+  async resetUserToDemoAsync(userId) {
+    const reset = this.resetUserToDemo(userId);
+    if (supabase) {
+      try {
+        await Promise.all([
+          supabase.from('income_entries').delete().eq('user_id', userId),
+          supabase.from('expenses').delete().eq('user_id', userId),
+          supabase.from('transactions').delete().eq('user_id', userId),
+          syncPreferencesToSupabase(userId, reset.preferences),
+          syncSavingsToSupabase(userId, reset.leanSavings),
+          ...(reset.incomes || []).map(i => syncIncomeToSupabase(userId, i)),
+          ...(reset.expenses || []).map(e => syncExpenseToSupabase(userId, e))
+        ]);
+      } catch (err) {
+        console.error('Supabase resetUserToDemoAsync error:', err.message);
+      }
+    }
+    return reset;
+  },
+
   clearUserData(userId) {
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = {
@@ -1843,10 +2009,30 @@ export const db = {
         weeklyContribution: 0
       },
       notifications: [],
+      transactions: [],
       scenarios: []
     };
     writeJSON(FINANCIALS_FILE, financials);
     return financials[userId];
+  },
+
+  async clearUserDataAsync(userId) {
+    const cleared = this.clearUserData(userId);
+    if (supabase) {
+      try {
+        await Promise.all([
+          supabase.from('income_entries').delete().eq('user_id', userId),
+          supabase.from('expenses').delete().eq('user_id', userId),
+          supabase.from('transactions').delete().eq('user_id', userId),
+          supabase.from('simulation_scenarios').delete().eq('user_id', userId),
+          syncPreferencesToSupabase(userId, cleared.preferences),
+          syncSavingsToSupabase(userId, cleared.leanSavings)
+        ]);
+      } catch (err) {
+        console.error('Supabase clearUserDataAsync error:', err.message);
+      }
+    }
+    return cleared;
   },
 
   // ==========================================

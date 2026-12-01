@@ -67,6 +67,7 @@ const configuredOrigins = [
 ].filter(Boolean).flatMap(o => o.split(',').map(s => s.trim()));
 
 const defaultOrigins = [
+  'https://fin-tech-xmwg.vercel.app',
   'https://fin-tech-vert-alpha.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
@@ -238,6 +239,7 @@ app.post('/api/auth/google', async (req, res) => {
     }
 
     const isAdmin = db.isAuthorizedAdminEmail(result.user.email);
+    await db.syncUserToSupabaseAsync(result.user);
 
     // Success: create session & set HttpOnly cookie (Requirement 9)
     const { sessionId } = db.createSession(result.user.id);
@@ -390,7 +392,7 @@ app.post('/api/auth/register', async (req, res) => {
 
     const isAdmin = db.isAuthorizedAdminEmail(normalizedEmail);
 
-    const newUser = db.createUser({
+    const newUser = await db.createUserAsync({
       email: normalizedEmail,
       name: name || (isAdmin ? 'Super Administrator' : 'Planner User'),
       password,
@@ -463,12 +465,12 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 // 7. Complete Onboarding
-app.post('/api/auth/onboarding', (req, res) => {
+app.post('/api/auth/onboarding', async (req, res) => {
   if (!req.user) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  const updatedUser = db.updateUser(req.user.id, {
+  const updatedUser = await db.updateUserAsync(req.user.id, {
     onboardingCompleted: true
   });
 
@@ -1219,73 +1221,73 @@ app.post('/api/financials/calculate', requireAuth, (req, res) => {
 });
 
 // 2. Update user planning preferences
-app.put('/api/preferences', requireAuth, (req, res) => {
-  const updated = db.updateUserPreferences(req.user.id, req.body);
-  const snapshot = db.getUserFinancialSnapshot(req.user.id);
+app.put('/api/preferences', requireAuth, async (req, res) => {
+  const updated = await db.updateUserPreferencesAsync(req.user.id, req.body);
+  const snapshot = await db.getUserFinancialSnapshotAsync(req.user.id);
   res.json({ success: true, preferences: updated, snapshot });
 });
 
 // 3. Incomes CRUD
-app.post('/api/incomes', requireAuth, (req, res) => {
+app.post('/api/incomes', requireAuth, async (req, res) => {
   const { title, amount, expectedDate, status } = req.body;
   if (!title || amount === undefined || !expectedDate || !status) {
     return res.status(400).json({ error: 'Title, amount, expected date, and status are required' });
   }
-  const income = db.addIncome(req.user.id, req.body);
+  const income = await db.addIncomeAsync(req.user.id, req.body);
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.status(201).json({ success: true, income, snapshot });
 });
 
-app.put('/api/incomes/:id', requireAuth, (req, res) => {
-  const updated = db.updateIncome(req.user.id, req.params.id, req.body);
+app.put('/api/incomes/:id', requireAuth, async (req, res) => {
+  const updated = await db.updateIncomeAsync(req.user.id, req.params.id, req.body);
   if (!updated) return res.status(404).json({ error: 'Income entry not found' });
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.json({ success: true, income: updated, snapshot });
 });
 
-app.delete('/api/incomes/:id', requireAuth, (req, res) => {
-  db.deleteIncome(req.user.id, req.params.id);
+app.delete('/api/incomes/:id', requireAuth, async (req, res) => {
+  await db.deleteIncomeAsync(req.user.id, req.params.id);
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.json({ success: true, message: 'Income deleted', snapshot });
 });
 
 // 4. Expenses & Bills CRUD
-app.post('/api/expenses', requireAuth, (req, res) => {
+app.post('/api/expenses', requireAuth, async (req, res) => {
   const { title, category, amount, dueDate } = req.body;
   if (!title || !category || amount === undefined || !dueDate) {
     return res.status(400).json({ error: 'Title, category, amount, and due date are required' });
   }
-  const expense = db.addExpense(req.user.id, req.body);
+  const expense = await db.addExpenseAsync(req.user.id, req.body);
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.status(201).json({ success: true, expense, snapshot });
 });
 
-app.put('/api/expenses/:id', requireAuth, (req, res) => {
-  const updated = db.updateExpense(req.user.id, req.params.id, req.body);
+app.put('/api/expenses/:id', requireAuth, async (req, res) => {
+  const updated = await db.updateExpenseAsync(req.user.id, req.params.id, req.body);
   if (!updated) return res.status(404).json({ error: 'Expense entry not found' });
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.json({ success: true, expense: updated, snapshot });
 });
 
-app.delete('/api/expenses/:id', requireAuth, (req, res) => {
-  db.deleteExpense(req.user.id, req.params.id);
+app.delete('/api/expenses/:id', requireAuth, async (req, res) => {
+  await db.deleteExpenseAsync(req.user.id, req.params.id);
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.json({ success: true, message: 'Expense deleted', snapshot });
 });
 
 // 5. Lean-Week Savings
-app.put('/api/savings', requireAuth, (req, res) => {
-  const updated = db.updateSavings(req.user.id, req.body);
+app.put('/api/savings', requireAuth, async (req, res) => {
+  const updated = await db.updateSavingsAsync(req.user.id, req.body);
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.json({ success: true, leanSavings: updated, savingsGoals: updated, snapshot });
 });
 
-app.post('/api/savings/deposit', requireAuth, (req, res) => {
+app.post('/api/savings/deposit', requireAuth, async (req, res) => {
   const { amount } = req.body;
   if (!amount || Number(amount) <= 0) {
     return res.status(400).json({ error: 'Valid deposit amount required' });
   }
-  const updated = db.contributeSavings(req.user.id, amount);
+  const updated = await db.contributeSavingsAsync(req.user.id, amount);
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.json({ success: true, leanSavings: updated, savingsGoals: updated, snapshot });
 });
@@ -1307,21 +1309,21 @@ app.delete('/api/notifications', requireAuth, (req, res) => {
 });
 
 // 7. Payment Delay Scenarios
-app.post('/api/scenarios', requireAuth, (req, res) => {
-  const scenario = db.saveScenario(req.user.id, req.body);
+app.post('/api/scenarios', requireAuth, async (req, res) => {
+  const scenario = await db.saveScenarioAsync(req.user.id, req.body);
   res.status(201).json({ success: true, scenario });
 });
 
 // 8. Demo Data Actions
-app.post('/api/demo/reset', requireAuth, (req, res) => {
-  db.resetUserToDemo(req.user.id);
-  const data = db.getUserFinancialSnapshot(req.user.id);
+app.post('/api/demo/reset', requireAuth, async (req, res) => {
+  await db.resetUserToDemoAsync(req.user.id);
+  const data = await db.getUserFinancialSnapshotAsync(req.user.id);
   res.json({ success: true, message: 'Reset to demo dataset', data, financials: data });
 });
 
-app.post('/api/demo/clear', requireAuth, (req, res) => {
-  db.clearUserData(req.user.id);
-  const data = db.getUserFinancialSnapshot(req.user.id);
+app.post('/api/demo/clear', requireAuth, async (req, res) => {
+  await db.clearUserDataAsync(req.user.id);
+  const data = await db.getUserFinancialSnapshotAsync(req.user.id);
   res.json({ success: true, message: 'Cleared all financial records', data, financials: data });
 });
 
