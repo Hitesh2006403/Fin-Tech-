@@ -104,7 +104,7 @@ export function Header() {
         </div>
 
         {user?.isGuest && (
-          <div className="badge badge-info">
+          <div className="badge badge-info header-guest-badge">
             <span>Guest Demo Mode</span>
           </div>
         )}

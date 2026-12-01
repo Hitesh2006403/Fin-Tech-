@@ -653,7 +653,7 @@ export function UpdatePasswordPage() {
           </button>
 
           <span style={{ fontSize: 11.5, color: '#64748B' }}>
-            FinSight Security • 2026
+            &copy; {new Date().getFullYear()} FinSight Security
           </span>
         </div>
       </div>

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext.jsx';
-import { X, TrendingUp, Receipt } from 'lucide-react';
+import { X, TrendingUp, Receipt, AlertCircle } from 'lucide-react';
 import { toISODate } from '../../services/financialEngine.js';
 
 export function QuickAddModal() {
   const { quickAddModalOpen, setQuickAddModalOpen, addIncome, addExpense } = useApp();
   const [tab, setTab] = useState('income'); // 'income' | 'expense'
+  const [formError, setFormError] = useState('');
 
   // Income fields
   const [incomeTitle, setIncomeTitle] = useState('');
@@ -29,32 +30,53 @@ export function QuickAddModal() {
 
   const handleIncomeSubmit = (e) => {
     e.preventDefault();
-    if (!incomeTitle || !incomeAmount) return;
+    setFormError('');
+    const amt = Number(incomeAmount);
+    if (!incomeTitle.trim()) {
+      setFormError('Please enter a title for this income stream.');
+      return;
+    }
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setFormError('Please enter a positive income amount greater than ₹0.');
+      return;
+    }
 
     addIncome({
-      title: incomeTitle,
-      source: incomeSource || 'Client Direct',
-      amount: Number(incomeAmount),
+      title: incomeTitle.trim(),
+      source: incomeSource.trim() || 'Client Direct',
+      amount: amt,
       expectedDate: incomeDate,
       actualDate: incomeStatus === 'received' ? incomeDate : null,
       status: incomeStatus,
-      notes: incomeNotes
+      notes: incomeNotes.trim()
     });
 
     // Reset & close
     setIncomeTitle('');
     setIncomeAmount('');
+    setIncomeSource('');
+    setIncomeNotes('');
+    setFormError('');
     setQuickAddModalOpen(false);
   };
 
   const handleExpenseSubmit = (e) => {
     e.preventDefault();
-    if (!expenseTitle || !expenseAmount) return;
+    setFormError('');
+    const amt = Number(expenseAmount);
+    if (!expenseTitle.trim()) {
+      setFormError('Please enter a bill or expense title.');
+      return;
+    }
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setFormError('Please enter a positive bill amount greater than ₹0.');
+      return;
+    }
 
     addExpense({
-      title: expenseTitle,
+      title: expenseTitle.trim(),
       category: expenseCategory,
-      amount: Number(expenseAmount),
+      amount: amt,
       dueDate: expenseDate,
       paidDate: expenseIsPaid ? expenseDate : null,
       isEssential: expenseEssential,
@@ -67,7 +89,9 @@ export function QuickAddModal() {
     // Reset & close
     setExpenseTitle('');
     setExpenseAmount('');
+    setExpenseLateFee('');
     setExpenseIsPaid(false);
+    setFormError('');
     setQuickAddModalOpen(false);
   };
 
@@ -136,6 +160,12 @@ export function QuickAddModal() {
 
         {/* Modal Body */}
         <div className="modal-body-area">
+          {formError && (
+            <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#B91C1C', padding: '10px 14px', borderRadius: 10, marginBottom: 14, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AlertCircle size={15} />
+              <span>{formError}</span>
+            </div>
+          )}
           {tab === 'income' ? (
             <form onSubmit={handleIncomeSubmit}>
               <div className="form-group-item">

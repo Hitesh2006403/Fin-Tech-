@@ -20,7 +20,7 @@ import {
   Mail
 } from 'lucide-react';
 import { Background3D } from '../components/common/Background3D.jsx';
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import { authService } from '../services/authService.js';
 import { navigationTracker } from '../services/navigationTracker.js';
 
@@ -560,9 +560,13 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
         </div>
 
         {/* Footer */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #DCE4EB', paddingTop: 20, fontSize: 12, color: '#64748B' }}>
-          <span>Indian Currency Architecture (₹ INR)</span>
-          <span>Google OAuth 2.0 & SOC-2 Verified</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, borderTop: '1px solid #DCE4EB', paddingTop: 20, fontSize: 12, color: '#64748B' }}>
+          <span>&copy; {new Date().getFullYear()} FinSight &middot; Indian Currency Architecture (₹ INR)</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <Link to="/login" style={{ color: '#059669', textDecoration: 'none', fontWeight: 600 }}>Sign In</Link>
+            <Link to="/register" style={{ color: '#059669', textDecoration: 'none', fontWeight: 600 }}>Create Account</Link>
+            <Link to="/forgot-password" style={{ color: '#059669', textDecoration: 'none', fontWeight: 600 }}>Recovery</Link>
+          </div>
         </div>
       </div>
 
@@ -766,7 +770,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                       className="form-input-control"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="alex@example.com"
+                      placeholder="Enter your email address"
                       required
                       disabled={loading}
                     />
@@ -776,13 +780,13 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                 <div className="form-group-item">
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                     <label className="form-label-title" style={{ margin: 0, color: '#172033' }}>Password</label>
-                    <a
-                      href="#forgot"
-                      style={{ fontSize: 12, color: '#059669', textDecoration: 'none', fontWeight: 600 }}
-                      onClick={(e) => { e.preventDefault(); navigateToMode('forgot'); }}
+                    <button
+                      type="button"
+                      style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, color: '#059669', cursor: 'pointer', fontWeight: 600 }}
+                      onClick={() => navigateToMode('forgot')}
                     >
                       Forgot password?
-                    </a>
+                    </button>
                   </div>
                   <div style={{ position: 'relative' }}>
                     <input
@@ -911,7 +915,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                     <input
                       type="text"
                       className="form-input-control"
-                      placeholder="e.g. Alex Vance"
+                      placeholder="Enter your full name"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       required
@@ -924,7 +928,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                     <input
                       type="email"
                       className="form-input-control"
-                      placeholder="name@example.com"
+                      placeholder="Enter your email address"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -1323,7 +1327,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                       <input
                         type="email"
                         className="form-input-control"
-                        placeholder="name@example.com"
+                        placeholder="Enter your email address"
                         value={forgotEmail || email}
                         onChange={(e) => {
                           setForgotEmail(e.target.value);

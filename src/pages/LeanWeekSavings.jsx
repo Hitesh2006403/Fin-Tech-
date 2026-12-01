@@ -31,6 +31,7 @@ export function LeanWeekSavings({ embedded = false }) {
 
   const [addReserveAmount, setAddReserveAmount] = useState('');
   const [reserveSuccessMsg, setReserveSuccessMsg] = useState('');
+  const [reserveErrorMsg, setReserveErrorMsg] = useState('');
 
   // Live calculation from shared financial engine
   const calculation = calculateLeanWeekSavings({
@@ -42,21 +43,32 @@ export function LeanWeekSavings({ embedded = false }) {
   });
 
   const handleApplyAssumptions = () => {
+    setReserveErrorMsg('');
+    if (Number(weeksInput) < 1 || Number(lowIncomeInput) < 0 || Number(essentialExpenseInput) < 0 || Number(weeklyContribInput) < 0) {
+      setReserveErrorMsg('Reserve parameters must be valid non-negative numbers with at least 1 lean week.');
+      return;
+    }
     updateLeanSavings({
       weeks: Number(weeksInput),
       expectedLowIncomePerWeek: Number(lowIncomeInput),
       essentialWeeklyExpenses: Number(essentialExpenseInput),
       weeklyContribution: Number(weeklyContribInput)
     });
+    setReserveSuccessMsg('Lean-week buffer rules updated and target recalculated!');
+    setTimeout(() => setReserveSuccessMsg(''), 3000);
   };
 
   const handleDeposit = (e) => {
     e.preventDefault();
+    setReserveErrorMsg('');
     const amt = Number(addReserveAmount);
-    if (amt <= 0) return;
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setReserveErrorMsg('Enter a positive rupee amount to earmark into your reserve.');
+      return;
+    }
 
     if (amt > balanceDetails.availableCash) {
-      alert('Deposit amount exceeds your current recorded available cash.');
+      setReserveErrorMsg(`Deposit (${formatINR(amt)}) exceeds your recorded available cash (${formatINR(balanceDetails.availableCash)}).`);
       return;
     }
 
@@ -101,8 +113,15 @@ export function LeanWeekSavings({ embedded = false }) {
         </div>
       )}
 
+      {reserveErrorMsg && (
+        <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.30)', color: '#B91C1C', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
+          <AlertTriangle size={16} />
+          <span style={{ fontWeight: 600 }}>{reserveErrorMsg}</span>
+        </div>
+      )}
+
       {reserveSuccessMsg && (
-        <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div role="status" style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={16} />
           <span style={{ fontWeight: 600 }}>{reserveSuccessMsg}</span>
         </div>

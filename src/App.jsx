@@ -98,11 +98,101 @@ function HomeRoute() {
   return <Navigate to="/dashboard" replace />;
 }
 
+const ROUTE_META = {
+  '/dashboard': {
+    title: 'Overview | FinSight Treasury',
+    description: 'Real-time available balance, safe-to-spend allowance, 30-day cash-flow trajectory, and lean-week savings reserve overview.'
+  },
+  '/ledger': {
+    title: 'Cash & Ledger | FinSight Treasury',
+    description: 'Track irregular client income streams, upcoming bills, and priority payment rankings in one consolidated ledger.'
+  },
+  '/forecast': {
+    title: 'Forecast & Simulator | FinSight Treasury',
+    description: 'Project multi-week cash runway, stress-test payment delays, calibrate safe-to-spend limits, and fund lean-week reserves.'
+  },
+  '/analyzer': {
+    title: 'AI Advisor | FinSight Treasury',
+    description: 'AI-powered spending intelligence, bank statement parsing, and financial insights grounded in your verified ledger.'
+  },
+  '/login': {
+    title: 'Sign In | FinSight Treasury',
+    description: 'Sign in to FinSight Uncertain Income Planner to manage cash reserves, bills, and payment delay forecasts.'
+  },
+  '/register': {
+    title: 'Create Account | FinSight Treasury',
+    description: 'Create your FinSight Treasury account to track irregular income, protect bills, and monitor cash-flow safety.'
+  },
+  '/setup': {
+    title: 'Account Setup | FinSight Treasury',
+    description: 'Configure your opening balance, safety buffer, and irregular income planning horizon.'
+  },
+  '/forgot-password': {
+    title: 'Reset Password | FinSight Treasury',
+    description: 'Request a secure password recovery link for your FinSight Treasury account.'
+  },
+  '/reset-password': {
+    title: 'Update Password | FinSight Treasury',
+    description: 'Choose a new password for your FinSight Treasury account.'
+  },
+  '/update-password': {
+    title: 'Update Password | FinSight Treasury',
+    description: 'Choose a new password for your FinSight Treasury account.'
+  },
+  '/settings': {
+    title: 'Settings & Preferences | FinSight Treasury',
+    description: 'Manage your FinSight profile, financial rules, password security, and CSV exports.'
+  },
+  '/notifications': {
+    title: 'Notifications | FinSight Treasury',
+    description: 'View upcoming bill reminders, low-balance alerts, and treasury notifications.'
+  }
+};
+
+function getRouteMeta(pathname, search) {
+  const params = new URLSearchParams(search || '');
+  const tab = (params.get('tab') || '').toLowerCase();
+  if (pathname === '/ledger') {
+    if (tab === 'bills') return { title: 'Expenses & Bills · Cash & Ledger | FinSight Treasury', description: ROUTE_META['/ledger'].description };
+    if (tab === 'prioritization') return { title: 'Bill Prioritization · Cash & Ledger | FinSight Treasury', description: ROUTE_META['/ledger'].description };
+    return { title: 'Income · Cash & Ledger | FinSight Treasury', description: ROUTE_META['/ledger'].description };
+  }
+  if (pathname === '/forecast') {
+    if (tab === 'delay-simulator') return { title: 'Delay Simulator · Forecast | FinSight Treasury', description: ROUTE_META['/forecast'].description };
+    if (tab === 'safe-to-spend') return { title: 'Safe-to-Spend · Forecast | FinSight Treasury', description: ROUTE_META['/forecast'].description };
+    if (tab === 'lean-week-savings') return { title: 'Lean-Week Savings · Forecast | FinSight Treasury', description: ROUTE_META['/forecast'].description };
+    return { title: 'Cash-Flow Forecast · Forecast | FinSight Treasury', description: ROUTE_META['/forecast'].description };
+  }
+  if (pathname.startsWith('/admin')) {
+    return {
+      title: 'Admin Console | FinSight Treasury',
+      description: 'FinSight Super Administrator dashboard for user management, transaction auditing, system reports, and security logs.'
+    };
+  }
+  if (ROUTE_META[pathname]) return ROUTE_META[pathname];
+  if (pathname === '/') return ROUTE_META['/dashboard'];
+  return {
+    title: '404 Page Not Found | FinSight Treasury',
+    description: 'The requested FinSight Treasury page could not be found.'
+  };
+}
+
 function NavigationWatcher() {
   const location = useLocation();
 
   React.useEffect(() => {
     navigationTracker.record(location.pathname + location.search);
+    const meta = getRouteMeta(location.pathname, location.search);
+    if (typeof document !== 'undefined') {
+      document.title = meta.title;
+      let descTag = document.querySelector('meta[name="description"]');
+      if (!descTag) {
+        descTag = document.createElement('meta');
+        descTag.setAttribute('name', 'description');
+        document.head.appendChild(descTag);
+      }
+      descTag.setAttribute('content', meta.description);
+    }
   }, [location.pathname, location.search]);
 
   return null;
@@ -157,7 +247,7 @@ function SetupWizardRoute() {
 
 // User App Shell Layout
 function MainAppShellLayout() {
-  const { user, authLoading, isBreakdownFallback, fallbackReason, refreshData, isSyncing } = useApp();
+  const { user, authLoading, isBreakdownFallback, fallbackReason, refreshData, isSyncing, statusToast, dismissToast } = useApp();
   const location = useLocation();
 
   if (authLoading) {
@@ -211,6 +301,22 @@ function MainAppShellLayout() {
       <NotificationsDrawer />
       <SettingsModal />
       <MobileBottomNav />
+      {statusToast && (
+        <div
+          role={statusToast.type === 'error' ? 'alert' : 'status'}
+          className={`global-status-toast ${statusToast.type === 'error' ? 'error' : 'success'}`}
+        >
+          <span>{statusToast.message}</span>
+          <button
+            type="button"
+            onClick={dismissToast}
+            aria-label="Dismiss message"
+            style={{ background: 'none', border: 'none', color: 'inherit', fontWeight: 700, cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
+          >
+            &times;
+          </button>
+        </div>
+      )}
     </div>
   );
 }

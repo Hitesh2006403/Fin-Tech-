@@ -69,7 +69,23 @@ export function AppProvider({ children }) {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [backendComputed, setBackendComputed] = useState(null);
+  const [statusToast, setStatusToast] = useState(null);
+  const toastTimerRef = useRef(null);
   const sessionEpochRef = useRef(0);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setStatusToast(null);
+  }, []);
+
+  const showToast = useCallback((message, type = 'success') => {
+    if (!message) return;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setStatusToast({ id: Date.now(), type, message });
+    toastTimerRef.current = setTimeout(() => {
+      setStatusToast(null);
+    }, 3600);
+  }, []);
 
   const setActiveRoute = useCallback((route) => {
     if (!route) return;
@@ -316,17 +332,25 @@ export function AppProvider({ children }) {
     setFallbackReason(snapshot.fallbackReason || null);
   }, []);
 
-  const handleMutationSync = useCallback((res) => {
+  const handleMutationSync = useCallback((res, successMessage = null) => {
     if (!res) return;
     if (res.snapshot) {
       applySnapshot(res.snapshot);
+      if (successMessage) showToast(successMessage, 'success');
+      return;
+    }
+    if (user?.isGuest) {
+      if (successMessage) showToast(successMessage, 'success');
       return;
     }
     if (res.syncedToBackend === false && res.syncError) {
       setIsBreakdownFallback(true);
       setFallbackReason(res.syncError);
+      showToast(res.syncError, 'error');
+      return;
     }
-  }, [applySnapshot]);
+    if (successMessage) showToast(successMessage, 'success');
+  }, [applySnapshot, showToast, user?.isGuest]);
 
   // Income Actions
   const addIncome = useCallback((incomeData) => {
@@ -338,25 +362,34 @@ export function AppProvider({ children }) {
     setBackendComputed(null);
     setIncomes(prev => [newIncome, ...prev]);
     apiService.addIncome(userId, newIncome)
-      .then(handleMutationSync)
-      .catch(e => console.warn('Sync addIncome error:', e));
-  }, [userId, handleMutationSync]);
+      .then(res => handleMutationSync(res, `Added income "${newIncome.title}".`))
+      .catch(e => {
+        console.warn('Sync addIncome error:', e);
+        showToast('Failed to save income entry to server.', 'error');
+      });
+  }, [userId, handleMutationSync, showToast]);
 
   const editIncome = useCallback((id, updatedData) => {
     setBackendComputed(null);
     setIncomes(prev => prev.map(inc => inc.id === id ? { ...inc, ...updatedData, amount: Number(updatedData.amount || 0) } : inc));
     apiService.updateIncome(userId, id, updatedData)
-      .then(handleMutationSync)
-      .catch(e => console.warn('Sync editIncome error:', e));
-  }, [userId, handleMutationSync]);
+      .then(res => handleMutationSync(res, 'Income record updated.'))
+      .catch(e => {
+        console.warn('Sync editIncome error:', e);
+        showToast('Failed to update income entry.', 'error');
+      });
+  }, [userId, handleMutationSync, showToast]);
 
   const deleteIncome = useCallback((id) => {
     setBackendComputed(null);
     setIncomes(prev => prev.filter(inc => inc.id !== id));
     apiService.deleteIncome(userId, id)
-      .then(handleMutationSync)
-      .catch(e => console.warn('Sync deleteIncome error:', e));
-  }, [userId, handleMutationSync]);
+      .then(res => handleMutationSync(res, 'Income record removed.'))
+      .catch(e => {
+        console.warn('Sync deleteIncome error:', e);
+        showToast('Failed to remove income record.', 'error');
+      });
+  }, [userId, handleMutationSync, showToast]);
 
   const markIncomeReceived = useCallback((id, actualDate = currentDateStr) => {
     setBackendComputed(null);
@@ -371,9 +404,12 @@ export function AppProvider({ children }) {
       return inc;
     }));
     apiService.updateIncome(userId, id, { status: 'received', actualDate })
-      .then(handleMutationSync)
-      .catch(e => console.warn('Sync markIncomeReceived error:', e));
-  }, [userId, currentDateStr, handleMutationSync]);
+      .then(res => handleMutationSync(res, 'Income marked as received in bank.'))
+      .catch(e => {
+        console.warn('Sync markIncomeReceived error:', e);
+        showToast('Failed to mark income received.', 'error');
+      });
+  }, [userId, currentDateStr, handleMutationSync, showToast]);
 
   // Expense Actions
   const addExpense = useCallback((expenseData) => {
@@ -386,25 +422,34 @@ export function AppProvider({ children }) {
     setBackendComputed(null);
     setExpenses(prev => [newExpense, ...prev]);
     apiService.addExpense(userId, newExpense)
-      .then(handleMutationSync)
-      .catch(e => console.warn('Sync addExpense error:', e));
-  }, [userId, handleMutationSync]);
+      .then(res => handleMutationSync(res, `Added bill "${newExpense.title}".`))
+      .catch(e => {
+        console.warn('Sync addExpense error:', e);
+        showToast('Failed to save bill entry to server.', 'error');
+      });
+  }, [userId, handleMutationSync, showToast]);
 
   const editExpense = useCallback((id, updatedData) => {
     setBackendComputed(null);
     setExpenses(prev => prev.map(exp => exp.id === id ? { ...exp, ...updatedData, amount: Number(updatedData.amount || 0) } : exp));
     apiService.updateExpense(userId, id, updatedData)
-      .then(handleMutationSync)
-      .catch(e => console.warn('Sync editExpense error:', e));
-  }, [userId, handleMutationSync]);
+      .then(res => handleMutationSync(res, 'Bill record updated.'))
+      .catch(e => {
+        console.warn('Sync editExpense error:', e);
+        showToast('Failed to update bill record.', 'error');
+      });
+  }, [userId, handleMutationSync, showToast]);
 
   const deleteExpense = useCallback((id) => {
     setBackendComputed(null);
     setExpenses(prev => prev.filter(exp => exp.id !== id));
     apiService.deleteExpense(userId, id)
-      .then(handleMutationSync)
-      .catch(e => console.warn('Sync deleteExpense error:', e));
-  }, [userId, handleMutationSync]);
+      .then(res => handleMutationSync(res, 'Bill record removed.'))
+      .catch(e => {
+        console.warn('Sync deleteExpense error:', e);
+        showToast('Failed to remove bill record.', 'error');
+      });
+  }, [userId, handleMutationSync, showToast]);
 
   const markExpensePaid = useCallback((id, paidDate = currentDateStr) => {
     setBackendComputed(null);
@@ -419,9 +464,12 @@ export function AppProvider({ children }) {
       return exp;
     }));
     apiService.updateExpense(userId, id, { status: 'paid', paidDate })
-      .then(handleMutationSync)
-      .catch(e => console.warn('Sync markExpensePaid error:', e));
-  }, [userId, currentDateStr, handleMutationSync]);
+      .then(res => handleMutationSync(res, 'Bill marked as paid.'))
+      .catch(e => {
+        console.warn('Sync markExpensePaid error:', e);
+        showToast('Failed to mark bill as paid.', 'error');
+      });
+  }, [userId, currentDateStr, handleMutationSync, showToast]);
 
   // Preferences Actions
   const setPreferences = useCallback((updater) => {
@@ -762,6 +810,9 @@ export function AppProvider({ children }) {
     isSyncing,
     isBreakdownFallback,
     fallbackReason,
+    statusToast,
+    showToast,
+    dismissToast,
     clearUserData,
     loginWithGoogle,
     linkGoogleAccount,
@@ -814,6 +865,9 @@ export function AppProvider({ children }) {
     isSyncing,
     isBreakdownFallback,
     fallbackReason,
+    statusToast,
+    showToast,
+    dismissToast,
     clearUserData,
     loginWithGoogle,
     linkGoogleAccount,

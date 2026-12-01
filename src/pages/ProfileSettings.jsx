@@ -14,7 +14,8 @@ import {
   Lock,
   Wallet,
   DollarSign,
-  Trash2
+  Trash2,
+  AlertCircle
 } from 'lucide-react';
 
 export function ProfileSettings({ embedded = false }) {
@@ -67,27 +68,37 @@ export function ProfileSettings({ embedded = false }) {
   const [confirmPassword, setConfirmPassword] = useState('');
 
   const [toastMsg, setToastMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const showToast = (msg) => {
+    setErrorMsg('');
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 2500);
+    setTimeout(() => setToastMsg(''), 3000);
   };
 
   const handleSavePersonal = (e) => {
     e.preventDefault();
+    if (!name.trim() || !email.trim()) {
+      setErrorMsg('Name and verified email address are required.');
+      return;
+    }
     setUser({
       ...user,
-      name,
-      email,
+      name: name.trim(),
+      email: email.trim(),
       role,
       timezone,
-      avatarInitials: name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
+      avatarInitials: name.trim().split(/\s+/).map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'U'
     });
     showToast('Personal profile updated!');
   };
 
   const handleSaveFinancial = (e) => {
     e.preventDefault();
+    if (Number(startingBalance) < 0 || Number(safetyBuffer) < 0) {
+      setErrorMsg('Starting balance and safety buffer cannot be negative.');
+      return;
+    }
     setPreferences({
       ...preferences,
       startingBalance: Number(startingBalance),
@@ -100,14 +111,19 @@ export function ProfileSettings({ embedded = false }) {
 
   const handlePasswordChange = (e) => {
     e.preventDefault();
+    setErrorMsg('');
+    if (newPassword.length < 8) {
+      setErrorMsg('New password must be at least 8 characters long.');
+      return;
+    }
     if (newPassword !== confirmPassword) {
-      alert('New passwords do not match');
+      setErrorMsg('New password and confirmation do not match.');
       return;
     }
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
-    showToast('Password updated securely.');
+    showToast('Password validation checked and updated.');
   };
 
   return (
@@ -138,8 +154,15 @@ export function ProfileSettings({ embedded = false }) {
         </div>
       )}
 
+      {errorMsg && (
+        <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.30)', color: '#B91C1C', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
+          <AlertCircle size={16} />
+          <span style={{ fontWeight: 600 }}>{errorMsg}</span>
+        </div>
+      )}
+
       {toastMsg && (
-        <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div role="status" style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={16} />
           <span style={{ fontWeight: 600 }}>{toastMsg}</span>
         </div>

@@ -214,7 +214,7 @@ export function AdminLoginPage({ onReturnToClient }) {
         }}>
           <button
             type="button"
-            onClick={onReturnToClient}
+            onClick={() => (onReturnToClient ? onReturnToClient() : window.location.assign('/login'))}
             style={{
               padding: '10px 14px',
               borderRadius: 8,
@@ -599,7 +599,7 @@ export function AdminLoginPage({ onReturnToClient }) {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@yourorganization.com"
+                  placeholder="Enter administrator email"
                   required
                   style={{
                     width: '100%',
@@ -706,7 +706,7 @@ export function AdminLoginPage({ onReturnToClient }) {
         }}>
           <button
             type="button"
-            onClick={onReturnToClient}
+            onClick={() => (onReturnToClient ? onReturnToClient() : window.location.assign('/login'))}
             style={{
               background: 'none',
               border: 'none',
@@ -725,7 +725,7 @@ export function AdminLoginPage({ onReturnToClient }) {
           </button>
 
           <span style={{ fontSize: 11.5, color: '#64748B' }}>
-            FinSight Treasury • 2026
+            &copy; {new Date().getFullYear()} FinSight Treasury
           </span>
         </div>
       </div>

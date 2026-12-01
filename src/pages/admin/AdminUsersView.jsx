@@ -221,7 +221,7 @@ export function AdminUsersView() {
                       </td>
 
                       <td style={{ padding: '14px', fontSize: 12.5, color: '#94A3B8' }}>
-                        {u.joinedOn || '18 Oct 2025'}
+                        {u.joinedOn || '—'}
                       </td>
 
                       <td style={{ padding: '14px', textAlign: 'right' }}>
