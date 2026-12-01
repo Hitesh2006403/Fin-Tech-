@@ -56,7 +56,7 @@ export function CashFlowChart({
 
   if (!forecastData || forecastData.length === 0 || !metrics) {
     return (
-      <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8', background: 'rgba(15, 23, 42, 0.5)', borderRadius: 12, border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+      <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B', background: '#F1F5F9', borderRadius: 14, border: '1px solid #DCE4EB', boxShadow: 'inset 3px 3px 7px rgba(163, 177, 198, 0.25), inset -3px -3px 7px rgba(255, 255, 255, 0.85)' }}>
         No forecast points available
       </div>
     );
@@ -88,37 +88,37 @@ export function CashFlowChart({
       
       {/* Top Chart Header / Controls */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#F8FAFC' }}>
-            <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#38BDF8', boxShadow: '0 0 8px #38BDF8' }}></span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#172033' }}>
+            <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#059669' }}></span>
             <span>Projected Balance</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 500, color: '#F59E0B' }}>
-            <span style={{ width: 12, height: 2, background: '#F59E0B' }}></span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#B45309' }}>
+            <span style={{ width: 12, height: 2.5, background: '#F59E0B', borderRadius: 2 }}></span>
             <span>Safety Buffer ({formatINR(safetyBuffer)})</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 500, color: '#10B981' }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981', boxShadow: '0 0 6px #10B981' }}></span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#047857' }}>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }}></span>
             <span>Income Event</span>
           </div>
         </div>
 
         {showControls && onRangeChange && (
-          <div style={{ display: 'flex', background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255, 255, 255, 0.08)', padding: 3, borderRadius: 8, gap: 3, backdropFilter: 'blur(8px)' }}>
+          <div style={{ display: 'flex', background: '#E9EEF3', border: '1px solid #DCE4EB', padding: 4, borderRadius: 10, gap: 4, boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
             {[7, 14, 30, 60].map(r => (
               <button
                 key={r}
                 type="button"
                 style={{
                   border: 'none',
-                  background: timeRange === r ? 'linear-gradient(135deg, #38BDF8 0%, #6366F1 100%)' : 'transparent',
-                  color: timeRange === r ? '#0B1220' : '#94A3B8',
-                  fontWeight: timeRange === r ? 700 : 500,
+                  background: timeRange === r ? '#059669' : 'transparent',
+                  color: timeRange === r ? '#FFFFFF' : '#64748B',
+                  fontWeight: timeRange === r ? 700 : 600,
                   fontSize: 11.5,
-                  padding: '4px 10px',
-                  borderRadius: 6,
+                  padding: '5px 11px',
+                  borderRadius: 7,
                   cursor: 'pointer',
-                  boxShadow: timeRange === r ? '0 0 12px rgba(56, 189, 248, 0.35)' : 'none',
+                  boxShadow: timeRange === r ? '2px 2px 6px rgba(5, 150, 105, 0.28)' : 'none',
                   transition: 'all 0.15s ease'
                 }}
                 onClick={() => onRangeChange(r)}
@@ -131,7 +131,7 @@ export function CashFlowChart({
       </div>
 
       {/* SVG Chart Graphic - Fluid Responsive Scaling */}
-      <div style={{ width: '100%', position: 'relative', overflow: 'hidden' }}>
+      <div style={{ width: '100%', position: 'relative', overflow: 'hidden', background: '#F1F5F9', borderRadius: 14, border: '1px solid #DCE4EB', padding: '8px 4px', boxShadow: 'inset 3px 3px 7px rgba(163, 177, 198, 0.22), inset -3px -3px 7px rgba(255, 255, 255, 0.8)' }}>
         <svg
           viewBox={`0 0 ${chartWidth} ${height}`}
           style={{ width: '100%', height: 'auto', display: 'block' }}
@@ -139,25 +139,21 @@ export function CashFlowChart({
         >
           <defs>
             <linearGradient id="balanceAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.25" />
-              <stop offset="60%" stopColor="#38BDF8" stopOpacity="0.06" />
-              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+              <stop offset="0%" stopColor="#059669" stopOpacity="0.22" />
+              <stop offset="65%" stopColor="#10B981" stopOpacity="0.06" />
+              <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
             </linearGradient>
 
             <linearGradient id="deficitAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#EF4444" stopOpacity="0.3" />
-              <stop offset="100%" stopColor="#EF4444" stopOpacity="0.05" />
+              <stop offset="0%" stopColor="#EF4444" stopOpacity="0.24" />
+              <stop offset="100%" stopColor="#EF4444" stopOpacity="0.04" />
             </linearGradient>
-
-            <filter id="neonGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#38BDF8" floodOpacity="0.6" />
-            </filter>
           </defs>
 
           {/* Horizontal Grid lines */}
-          <line x1={paddingX} y1={paddingY} x2={chartWidth - paddingX} y2={paddingY} stroke="rgba(255, 255, 255, 0.06)" strokeWidth="1" />
-          <line x1={paddingX} y1={paddingY + chartHeight * 0.5} x2={chartWidth - paddingX} y2={paddingY + chartHeight * 0.5} stroke="rgba(255, 255, 255, 0.06)" strokeWidth="1" />
-          <line x1={paddingX} y1={paddingY + chartHeight} x2={chartWidth - paddingX} y2={paddingY + chartHeight} stroke="rgba(255, 255, 255, 0.1)" strokeWidth="1" />
+          <line x1={paddingX} y1={paddingY} x2={chartWidth - paddingX} y2={paddingY} stroke="#DCE4EB" strokeWidth="1" />
+          <line x1={paddingX} y1={paddingY + chartHeight * 0.5} x2={chartWidth - paddingX} y2={paddingY + chartHeight * 0.5} stroke="#DCE4EB" strokeWidth="1" />
+          <line x1={paddingX} y1={paddingY + chartHeight} x2={chartWidth - paddingX} y2={paddingY + chartHeight} stroke="#CBD5E1" strokeWidth="1" />
 
           {/* Zero Balance Line (if within range) */}
           {minBal < 0 && (
@@ -196,15 +192,14 @@ export function CashFlowChart({
           {/* Shaded Area */}
           <path d={`M ${areaPath}`} fill="url(#balanceAreaGrad)" />
 
-          {/* Main Curve with Neon Glow */}
+          {/* Main Curve */}
           <path
             d={`M ${linePath}`}
             fill="none"
-            stroke="#38BDF8"
+            stroke="#059669"
             strokeWidth="2.75"
             strokeLinecap="round"
             strokeLinejoin="round"
-            filter="url(#neonGlow)"
           />
 
           {/* Event Markers on Curve */}
@@ -219,10 +214,10 @@ export function CashFlowChart({
             return (
               <g key={i}>
                 {hasIncome && (
-                  <circle cx={cx} cy={cy} r="4.5" fill="#10B981" stroke="#0B1220" strokeWidth="2" />
+                  <circle cx={cx} cy={cy} r="4.5" fill="#10B981" stroke="#FFFFFF" strokeWidth="2" />
                 )}
                 {hasExpense && !hasIncome && (
-                  <circle cx={cx} cy={cy} r="3.5" fill="#EF4444" stroke="#0B1220" strokeWidth="1.5" />
+                  <circle cx={cx} cy={cy} r="3.5" fill="#EF4444" stroke="#FFFFFF" strokeWidth="1.5" />
                 )}
               </g>
             );
@@ -236,11 +231,11 @@ export function CashFlowChart({
                 y1={paddingY}
                 x2={activeX}
                 y2={paddingY + chartHeight}
-                stroke="rgba(56, 189, 248, 0.4)"
-                strokeWidth="1"
+                stroke="rgba(5, 150, 105, 0.45)"
+                strokeWidth="1.25"
                 strokeDasharray="3 3"
               />
-              <circle cx={activeX} cy={activeY} r="6" fill="#38BDF8" stroke="#0B1220" strokeWidth="2.5" />
+              <circle cx={activeX} cy={activeY} r="6" fill="#059669" stroke="#FFFFFF" strokeWidth="2.5" />
             </g>
           )}
 
@@ -262,7 +257,7 @@ export function CashFlowChart({
           })}
 
           {/* Date Axis Labels */}
-          <g fill="#94A3B8" fontSize="10.5" fontWeight="500">
+          <g fill="#64748B" fontSize="10.5" fontWeight="600">
             <text x={paddingX} y={height - 6} textAnchor="start">
               {forecastData[0]?.date?.slice(5)} (Start)
             </text>
@@ -280,48 +275,45 @@ export function CashFlowChart({
       {activePoint && (
         <div
           style={{
-            marginTop: 12,
-            background: 'rgba(15, 23, 42, 0.88)',
-            backdropFilter: 'blur(16px)',
-            WebkitBackdropFilter: 'blur(16px)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            borderTop: '1px solid rgba(255, 255, 255, 0.2)',
-            borderRadius: 10,
-            padding: '10px 16px',
+            marginTop: 14,
+            background: '#F1F5F9',
+            border: '1px solid #DCE4EB',
+            borderRadius: 12,
+            padding: '12px 16px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            boxShadow: '0 8px 25px rgba(0,0,0,0.45), 0 0 20px rgba(56, 189, 248, 0.1)',
+            boxShadow: '4px 4px 10px rgba(163, 177, 198, 0.25), -4px -4px 10px rgba(255, 255, 255, 0.85)',
             fontSize: 12.5,
             flexWrap: 'wrap',
             gap: 10
           }}
         >
           <div>
-            <span style={{ color: '#94A3B8', fontWeight: 500 }}>Selected Date: </span>
-            <strong style={{ color: '#F8FAFC' }}>{activePoint.date}</strong>
+            <span style={{ color: '#64748B', fontWeight: 500 }}>Selected Date: </span>
+            <strong style={{ color: '#172033' }}>{activePoint.date}</strong>
             {activePoint.isNegative && (
-              <span style={{ marginLeft: 8, color: '#EF4444', fontWeight: 700 }}>• Cash Deficit</span>
+              <span style={{ marginLeft: 8, color: '#B91C1C', fontWeight: 700 }}>• Cash Deficit</span>
             )}
             {activePoint.isBelowBuffer && !activePoint.isNegative && (
-              <span style={{ marginLeft: 8, color: '#F59E0B', fontWeight: 600 }}>• Below Safety Buffer</span>
+              <span style={{ marginLeft: 8, color: '#B45309', fontWeight: 600 }}>• Below Safety Buffer</span>
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontVariantNumeric: 'tabular-nums' }}>
             {activePoint.incomes?.length > 0 && (
-              <span style={{ color: '#10B981', fontWeight: 600 }}>
+              <span style={{ color: '#047857', fontWeight: 700 }}>
                 Inflow: +{formatINR(activePoint.incomes.reduce((s, i) => s + (i.effectiveAmount || i.amount), 0))}
               </span>
             )}
             {activePoint.expenses?.length > 0 && (
-              <span style={{ color: '#EF4444', fontWeight: 600 }}>
+              <span style={{ color: '#B91C1C', fontWeight: 700 }}>
                 Outflow: -{formatINR(activePoint.expenses.reduce((s, e) => s + Number(e.amount), 0))}
               </span>
             )}
             <div>
-              <span style={{ color: '#94A3B8' }}>Projected Balance: </span>
-              <strong style={{ color: activePoint.isNegative ? '#EF4444' : '#38BDF8', fontSize: 14 }}>
+              <span style={{ color: '#64748B' }}>Projected Balance: </span>
+              <strong style={{ color: activePoint.isNegative ? '#B91C1C' : '#059669', fontSize: 14.5 }}>
                 {formatINR(activePoint.closingBalance)}
               </strong>
             </div>

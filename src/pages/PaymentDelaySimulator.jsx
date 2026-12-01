@@ -120,7 +120,7 @@ export function PaymentDelaySimulator() {
       </div>
 
       {saveSuccessMsg && (
-        <div style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#34D399', padding: '12px 18px', borderRadius: 10, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10, backdropFilter: 'blur(10px)', boxShadow: '0 0 20px rgba(16, 185, 129, 0.15)' }}>
+        <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={16} />
           <span style={{ fontWeight: 600 }}>{saveSuccessMsg}</span>
         </div>
@@ -150,12 +150,12 @@ export function PaymentDelaySimulator() {
           </div>
 
           {/* 2. Delay Slider (0 to 30 days) */}
-          <div className="sim-slider-container" style={{ background: 'rgba(15, 23, 42, 0.6)', border: '1px solid var(--border-glass)', borderRadius: 12, padding: '18px 16px' }}>
+          <div className="sim-slider-container">
             <div className="sim-slider-header" style={{ marginBottom: 10 }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
                 Payment Delay Duration:
               </span>
-              <strong style={{ fontSize: 17, color: 'var(--accent-primary)', fontFeatureSettings: 'tnum', textShadow: '0 0 12px rgba(56, 189, 248, 0.35)' }}>
+              <strong style={{ fontSize: 17, color: 'var(--accent-primary)', fontVariantNumeric: 'tabular-nums' }}>
                 {delayDays} Days
               </strong>
             </div>
@@ -180,9 +180,9 @@ export function PaymentDelaySimulator() {
             <div style={{
               marginTop: 14,
               padding: '10px 14px',
-              background: 'rgba(11, 18, 32, 0.7)',
-              borderRadius: 8,
-              border: '1px solid var(--border-glass)',
+              background: '#E9EEF3',
+              borderRadius: 10,
+              border: '1px solid #DCE4EB',
               fontSize: 12,
               color: 'var(--text-secondary)',
               display: 'flex',
@@ -192,7 +192,7 @@ export function PaymentDelaySimulator() {
               gap: 8
             }}>
               <div>Original: <strong style={{ color: 'var(--text-primary)' }}>{originalDate}</strong></div>
-              <div>Simulated: <strong style={{ color: delayDays > 0 ? '#EF4444' : '#10B981', textShadow: delayDays > 0 ? '0 0 10px rgba(239, 68, 68, 0.3)' : '0 0 10px rgba(16, 185, 129, 0.3)' }}>{simulatedDate}</strong></div>
+              <div>Simulated: <strong style={{ color: delayDays > 0 ? '#B91C1C' : '#047857' }}>{simulatedDate}</strong></div>
             </div>
           </div>
 
@@ -215,7 +215,7 @@ export function PaymentDelaySimulator() {
           <div className="form-group-item">
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
               <label className="form-label-title" style={{ margin: 0 }}>Client Scope Deduction / TDS</label>
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--accent-primary)', textShadow: '0 0 10px rgba(56, 189, 248, 0.3)' }}>{incomeReductionPct}%</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--accent-primary)' }}>{incomeReductionPct}%</span>
             </div>
             <input
               type="range"
@@ -230,18 +230,18 @@ export function PaymentDelaySimulator() {
 
           {/* Saved Scenarios List */}
           {savedScenarios.length > 0 && (
-            <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--border-glass)' }}>
+            <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid #DCE4EB' }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 12 }}>
                 Saved Sandboxes ({savedScenarios.length})
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {savedScenarios.map(sc => (
-                  <div key={sc.id} style={{ padding: '10px 14px', background: 'rgba(15, 23, 42, 0.6)', borderRadius: 8, border: '1px solid var(--border-glass)', fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div key={sc.id} style={{ padding: '10px 14px', background: '#F1F5F9', borderRadius: 10, border: '1px solid #DCE4EB', fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{sc.title}</div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>Saved at {sc.savedAt}</div>
                     </div>
-                    <strong style={{ color: sc.maxShortfall > 0 ? '#EF4444' : '#10B981', fontFeatureSettings: 'tnum', textShadow: sc.maxShortfall > 0 ? '0 0 10px rgba(239, 68, 68, 0.3)' : '0 0 10px rgba(16, 185, 129, 0.3)' }}>
+                    <strong style={{ color: sc.maxShortfall > 0 ? '#B91C1C' : '#047857', fontVariantNumeric: 'tabular-nums' }}>
                       {sc.maxShortfall > 0 ? `Deficit -${formatINR(sc.maxShortfall)}` : 'Solvent'}
                     </strong>
                   </div>
@@ -258,10 +258,10 @@ export function PaymentDelaySimulator() {
           {/* Dynamic KPI Cards Strip */}
           <div className="sim-impact-kpi-grid">
             <div className={`sim-impact-card ${simulated.maxShortfall > 0 ? 'danger' : ''}`}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: simulated.maxShortfall > 0 ? '#FCA5A5' : 'var(--text-muted)', marginBottom: 6 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: simulated.maxShortfall > 0 ? '#B91C1C' : 'var(--text-muted)', marginBottom: 6 }}>
                 Peak Shortfall
               </div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: simulated.maxShortfall > 0 ? '#EF4444' : '#10B981', fontFeatureSettings: 'tnum', textShadow: simulated.maxShortfall > 0 ? '0 0 16px rgba(239, 68, 68, 0.4)' : '0 0 16px rgba(16, 185, 129, 0.4)' }}>
+              <div style={{ fontSize: 22, fontWeight: 800, color: simulated.maxShortfall > 0 ? '#B91C1C' : '#047857', fontVariantNumeric: 'tabular-nums' }}>
                 {simulated.maxShortfall > 0 ? `-${formatINR(simulated.maxShortfall)}` : '₹0 (Solvent)'}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -270,10 +270,10 @@ export function PaymentDelaySimulator() {
             </div>
 
             <div className={`sim-impact-card ${simulated.daysBelowBuffer > 0 ? 'warning' : ''}`}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: simulated.daysBelowBuffer > 0 ? '#FDE68A' : 'var(--text-muted)', marginBottom: 6 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: simulated.daysBelowBuffer > 0 ? '#B45309' : 'var(--text-muted)', marginBottom: 6 }}>
                 Days Below Buffer
               </div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: simulated.daysBelowBuffer > 0 ? '#F59E0B' : 'var(--text-primary)', fontFeatureSettings: 'tnum', textShadow: simulated.daysBelowBuffer > 0 ? '0 0 16px rgba(245, 158, 11, 0.4)' : 'none' }}>
+              <div style={{ fontSize: 22, fontWeight: 800, color: simulated.daysBelowBuffer > 0 ? '#B45309' : 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
                 {simulated.daysBelowBuffer} Days
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -285,7 +285,7 @@ export function PaymentDelaySimulator() {
               <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 6 }}>
                 Lowest Balance
               </div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: simulated.minimumBalance < 0 ? '#EF4444' : 'var(--accent-primary)', fontFeatureSettings: 'tnum', textShadow: simulated.minimumBalance < 0 ? '0 0 16px rgba(239, 68, 68, 0.4)' : '0 0 16px rgba(56, 189, 248, 0.4)' }}>
+              <div style={{ fontSize: 22, fontWeight: 800, color: simulated.minimumBalance < 0 ? '#B91C1C' : 'var(--accent-primary)', fontVariantNumeric: 'tabular-nums' }}>
                 {formatINR(simulated.minimumBalance)}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -361,9 +361,9 @@ export function PaymentDelaySimulator() {
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         padding: '10px 14px',
-                        background: 'rgba(15, 23, 42, 0.6)',
-                        borderRadius: 8,
-                        border: '1px solid var(--border-glass)',
+                        background: '#F1F5F9',
+                        borderRadius: 10,
+                        border: '1px solid #DCE4EB',
                         fontSize: 12.5,
                         flexWrap: 'wrap',
                         gap: 8

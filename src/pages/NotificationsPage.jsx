@@ -87,7 +87,7 @@ export function NotificationsPage() {
 
       {/* Config Drawer (Expandable) */}
       {showConfig && (
-        <div className="card" style={{ marginBottom: 24, background: 'rgba(15, 23, 42, 0.75)', border: '1px solid var(--border-glass)' }}>
+        <div className="card" style={{ marginBottom: 24 }}>
           <h3 className="card-title-h3" style={{ marginBottom: 14 }}>Notification Configuration</h3>
           
           <div className="form-grid-2">
@@ -120,7 +120,7 @@ export function NotificationsPage() {
       )}
 
       {/* Tabs */}
-      <div className="filter-chips-row" style={{ display: 'flex', gap: 6, marginBottom: 20, background: 'rgba(11, 18, 32, 0.8)', padding: 4, borderRadius: 10, border: '1px solid var(--border-glass)', maxWidth: '100%' }}>
+      <div className="filter-chips-row" style={{ display: 'flex', gap: 6, marginBottom: 20, background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', maxWidth: '100%', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
         {[
           { id: 'all', label: `All Alerts (${notifications.length})` },
           { id: 'unread', label: `Unread (${notifications.filter(n => !n.isRead).length})` },
@@ -130,16 +130,16 @@ export function NotificationsPage() {
             key={tab.id}
             type="button"
             style={{
-              border: activeTab === tab.id ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid transparent',
-              background: activeTab === tab.id ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.25) 0%, rgba(167, 139, 250, 0.25) 100%)' : 'transparent',
-              color: activeTab === tab.id ? '#FFFFFF' : 'var(--text-secondary)',
-              fontWeight: activeTab === tab.id ? 700 : 500,
+              border: 'none',
+              background: activeTab === tab.id ? '#059669' : 'transparent',
+              color: activeTab === tab.id ? '#FFFFFF' : '#64748B',
+              fontWeight: activeTab === tab.id ? 700 : 600,
               fontSize: 12.5,
-              padding: '6px 14px',
+              padding: '7px 14px',
               borderRadius: 8,
               cursor: 'pointer',
-              transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-              boxShadow: activeTab === tab.id ? '0 0 12px rgba(56, 189, 248, 0.2)' : 'none'
+              transition: 'all 0.18s ease',
+              boxShadow: activeTab === tab.id ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none'
             }}
             onClick={() => setActiveTab(tab.id)}
           >
@@ -169,10 +169,10 @@ export function NotificationsPage() {
                   alignItems: 'flex-start',
                   justifyContent: 'space-between',
                   gap: 16,
-                  background: notif.isRead ? 'rgba(15, 23, 42, 0.55)' : 'rgba(23, 37, 84, 0.35)',
+                  background: notif.isRead ? '#E9EEF3' : '#F1F5F9',
                   borderLeftWidth: 4,
-                  borderLeftColor: isCritical ? '#EF4444' : 'var(--accent-primary)',
-                  boxShadow: notif.isRead ? 'var(--shadow-sm)' : '0 8px 24px -4px rgba(56, 189, 248, 0.15)',
+                  borderLeftColor: isCritical ? '#EF4444' : '#059669',
+                  boxShadow: notif.isRead ? 'var(--neu-raised-sm)' : 'var(--neu-raised)',
                   cursor: 'pointer'
                 }}
                 onClick={() => handleNotificationClick(notif)}

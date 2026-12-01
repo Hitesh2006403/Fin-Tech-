@@ -117,7 +117,7 @@ export function ExpensesBills() {
             <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Due in 7 Days</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B', boxShadow: '0 0 8px rgba(245, 158, 11, 0.7)' }}></span>
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#F59E0B', fontFeatureSettings: 'tnum', textShadow: '0 0 14px rgba(245, 158, 11, 0.35)' }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#B45309', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalDue7Days)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -125,15 +125,15 @@ export function ExpensesBills() {
           </div>
         </div>
 
-        <div className="card" style={{ padding: '18px 20px', borderColor: overdueBills.length > 0 ? 'rgba(239, 68, 68, 0.4)' : 'var(--border-glass)' }}>
+        <div className="card" style={{ padding: '18px 20px', borderColor: overdueBills.length > 0 ? 'rgba(239, 68, 68, 0.4)' : 'var(--border-color)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: overdueBills.length > 0 ? '#FCA5A5' : 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Overdue Bills</span>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444', boxShadow: '0 0 8px rgba(239, 68, 68, 0.7)' }}></span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: overdueBills.length > 0 ? '#B91C1C' : 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Overdue Bills</span>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444' }}></span>
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#EF4444', fontFeatureSettings: 'tnum', textShadow: '0 0 14px rgba(239, 68, 68, 0.4)' }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#B91C1C', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalOverdue)}
           </div>
-          <div style={{ fontSize: 11.5, color: overdueBills.length > 0 ? '#FCA5A5' : 'var(--text-secondary)', marginTop: 4 }}>
+          <div style={{ fontSize: 11.5, color: overdueBills.length > 0 ? '#B91C1C' : 'var(--text-secondary)', marginTop: 4 }}>
             {overdueBills.length > 0 ? `${overdueBills.length} past due (penalty risk)` : 'Zero overdue payments'}
           </div>
         </div>
@@ -143,7 +143,7 @@ export function ExpensesBills() {
             <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Essential Commitments</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent-secondary)', boxShadow: '0 0 8px rgba(167, 139, 250, 0.7)' }}></span>
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--accent-secondary)', fontFeatureSettings: 'tnum', textShadow: '0 0 14px rgba(167, 139, 250, 0.35)' }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#172033', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalEssentialUnpaid)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -183,7 +183,7 @@ export function ExpensesBills() {
           </select>
 
           {/* Status Tabs */}
-          <div style={{ display: 'flex', background: 'rgba(11, 18, 32, 0.8)', padding: 4, borderRadius: 10, border: '1px solid var(--border-glass)', gap: 4 }}>
+          <div style={{ display: 'flex', background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', gap: 4, boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
             {[
               { id: 'unpaid', label: 'Unpaid' },
               { id: 'overdue', label: 'Overdue' },
@@ -194,16 +194,16 @@ export function ExpensesBills() {
                 key={tab.id}
                 type="button"
                 style={{
-                  border: statusFilter === tab.id ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid transparent',
-                  background: statusFilter === tab.id ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.25) 0%, rgba(167, 139, 250, 0.25) 100%)' : 'transparent',
-                  color: statusFilter === tab.id ? '#FFFFFF' : 'var(--text-secondary)',
-                  fontWeight: statusFilter === tab.id ? 700 : 500,
+                  border: 'none',
+                  background: statusFilter === tab.id ? '#059669' : 'transparent',
+                  color: statusFilter === tab.id ? '#FFFFFF' : '#64748B',
+                  fontWeight: statusFilter === tab.id ? 700 : 600,
                   fontSize: 12.5,
-                  padding: '6px 14px',
+                  padding: '7px 14px',
                   borderRadius: 8,
                   cursor: 'pointer',
-                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                  boxShadow: statusFilter === tab.id ? '0 0 12px rgba(56, 189, 248, 0.2)' : 'none'
+                  transition: 'all 0.18s ease',
+                  boxShadow: statusFilter === tab.id ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none'
                 }}
                 onClick={() => setStatusFilter(tab.id)}
               >
@@ -263,7 +263,7 @@ export function ExpensesBills() {
                       </td>
 
                       <td style={{ fontSize: 13 }}>
-                        <span style={{ color: isOverdue ? '#EF4444' : 'var(--text-secondary)', fontWeight: isOverdue ? 700 : 500, textShadow: isOverdue ? '0 0 8px rgba(239, 68, 68, 0.4)' : 'none' }}>
+                        <span style={{ color: isOverdue ? '#B91C1C' : 'var(--text-secondary)', fontWeight: isOverdue ? 700 : 500 }}>
                           {exp.dueDate}
                         </span>
                         {isOverdue && (

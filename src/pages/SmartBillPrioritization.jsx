@@ -77,7 +77,7 @@ export function SmartBillPrioritization() {
 
       {/* Filter Tabs */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-        <div className="filter-chips-row" style={{ background: 'rgba(11, 18, 32, 0.8)', padding: 4, borderRadius: 10, border: '1px solid var(--border-glass)', gap: 4 }}>
+        <div className="filter-chips-row" style={{ background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', gap: 4, boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
           {[
             { id: 'all', label: 'All Ranked Bills' },
             { id: 'critical', label: 'Critical' },
@@ -89,16 +89,16 @@ export function SmartBillPrioritization() {
               key={tab.id}
               type="button"
               style={{
-                border: filterPriority === tab.id ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid transparent',
-                background: filterPriority === tab.id ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.25) 0%, rgba(167, 139, 250, 0.25) 100%)' : 'transparent',
-                color: filterPriority === tab.id ? '#FFFFFF' : 'var(--text-secondary)',
-                fontWeight: filterPriority === tab.id ? 700 : 500,
+                border: 'none',
+                background: filterPriority === tab.id ? '#059669' : 'transparent',
+                color: filterPriority === tab.id ? '#FFFFFF' : '#64748B',
+                fontWeight: filterPriority === tab.id ? 700 : 600,
                 fontSize: 12.5,
-                padding: '6px 14px',
+                padding: '7px 14px',
                 borderRadius: 8,
                 cursor: 'pointer',
-                transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                boxShadow: filterPriority === tab.id ? '0 0 12px rgba(56, 189, 248, 0.2)' : 'none'
+                transition: 'all 0.18s ease',
+                boxShadow: filterPriority === tab.id ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none'
               }}
               onClick={() => setFilterPriority(tab.id)}
             >
@@ -108,7 +108,7 @@ export function SmartBillPrioritization() {
         </div>
 
         <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-          Available Cash to Allocate: <strong style={{ color: '#10B981', fontSize: 14, textShadow: '0 0 10px rgba(16, 185, 129, 0.35)', marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
+          Available Cash to Allocate: <strong style={{ color: '#047857', fontSize: 14, marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
         </div>
       </div>
 
@@ -126,7 +126,7 @@ export function SmartBillPrioritization() {
             >
               {/* Rank Number & Priority Badge */}
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--accent-primary)', textShadow: '0 0 10px rgba(56, 189, 248, 0.3)' }}>
+                <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--accent-primary)' }}>
                   #{index + 1}
                 </span>
                 <span className={`priority-tier-badge ${bill.priority}`}>
@@ -193,8 +193,8 @@ export function SmartBillPrioritization() {
       </div>
 
       {/* Disclaimers & Methodology Note */}
-      <div style={{ background: 'rgba(15, 23, 42, 0.65)', border: '1px solid var(--border-glass)', borderRadius: 12, padding: '16px 20px', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5, backdropFilter: 'blur(10px)' }}>
-        <strong style={{ color: 'var(--text-primary)' }}>Ranking Methodology: </strong>
+      <div className="card-inset" style={{ fontSize: 12.5, color: '#64748B', lineHeight: 1.55 }}>
+        <strong style={{ color: '#172033' }}>Ranking Methodology: </strong>
         Bills are evaluated across 5 explainable factors: due date proximity, debt/credit bureau impact (EMI & Rent), essential survival status, punitive late fee penalties, and grace period leeway. Prioritization is for scenario planning and does not constitute formal legal or financial advice.
       </div>
 

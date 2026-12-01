@@ -62,7 +62,7 @@ export function CashFlowForecast() {
         {/* Scenario Toggle */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, maxWidth: '100%' }}>
           <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', flexShrink: 0 }}>Scenario:</span>
-          <div className="filter-chips-row" style={{ display: 'flex', background: 'rgba(11, 18, 32, 0.8)', padding: 4, borderRadius: 10, border: '1px solid var(--border-glass)', gap: 4, maxWidth: '100%' }}>
+          <div className="filter-chips-row" style={{ display: 'flex', background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', gap: 4, maxWidth: '100%', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
             {[
               { id: 'conservative', label: 'Conservative', note: 'No future income counted' },
               { id: 'expected', label: 'Expected', note: 'Confirmed contracts only' },
@@ -72,16 +72,16 @@ export function CashFlowForecast() {
                 key={sc.id}
                 type="button"
                 style={{
-                  border: scenario === sc.id ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid transparent',
-                  background: scenario === sc.id ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.25) 0%, rgba(167, 139, 250, 0.25) 100%)' : 'transparent',
-                  color: scenario === sc.id ? '#FFFFFF' : 'var(--text-secondary)',
-                  fontWeight: scenario === sc.id ? 700 : 500,
+                  border: 'none',
+                  background: scenario === sc.id ? '#059669' : 'transparent',
+                  color: scenario === sc.id ? '#FFFFFF' : '#64748B',
+                  fontWeight: scenario === sc.id ? 700 : 600,
                   fontSize: 12.5,
                   padding: '7px 14px',
                   borderRadius: 8,
                   cursor: 'pointer',
-                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                  boxShadow: scenario === sc.id ? '0 0 12px rgba(56, 189, 248, 0.2)' : 'none'
+                  transition: 'all 0.18s ease',
+                  boxShadow: scenario === sc.id ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none'
                 }}
                 onClick={() => setScenario(sc.id)}
               >
@@ -94,22 +94,22 @@ export function CashFlowForecast() {
         {/* Time Horizon Toggle */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, maxWidth: '100%' }}>
           <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', flexShrink: 0 }}>Horizon:</span>
-          <div className="filter-chips-row" style={{ display: 'flex', background: 'rgba(11, 18, 32, 0.8)', padding: 4, borderRadius: 10, border: '1px solid var(--border-glass)', gap: 4, maxWidth: '100%' }}>
+          <div className="filter-chips-row" style={{ display: 'flex', background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', gap: 4, maxWidth: '100%', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
             {[7, 14, 30, 60, 90].map(d => (
               <button
                 key={d}
                 type="button"
                 style={{
-                  border: timeRange === d ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid transparent',
-                  background: timeRange === d ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.25) 0%, rgba(167, 139, 250, 0.25) 100%)' : 'transparent',
-                  color: timeRange === d ? '#FFFFFF' : 'var(--text-secondary)',
-                  fontWeight: timeRange === d ? 700 : 500,
+                  border: 'none',
+                  background: timeRange === d ? '#059669' : 'transparent',
+                  color: timeRange === d ? '#FFFFFF' : '#64748B',
+                  fontWeight: timeRange === d ? 700 : 600,
                   fontSize: 12.5,
                   padding: '7px 12px',
                   borderRadius: 8,
                   cursor: 'pointer',
-                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                  boxShadow: timeRange === d ? '0 0 12px rgba(56, 189, 248, 0.2)' : 'none'
+                  transition: 'all 0.18s ease',
+                  boxShadow: timeRange === d ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none'
                 }}
                 onClick={() => setTimeRange(d)}
               >
@@ -158,7 +158,7 @@ export function CashFlowForecast() {
 
       {/* Detailed Day-by-Day Forecast Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-glass)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ padding: '18px 24px', borderBottom: '1px solid #DCE4EB', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
             <h3 className="card-title-h3">Day-by-Day Financial Breakdown</h3>
             <p className="card-subtitle-p">Chronological cash position and scheduled transactions.</p>
@@ -186,7 +186,7 @@ export function CashFlowForecast() {
                   <tr
                     key={day.date}
                     style={{
-                      background: day.isNegative ? 'rgba(239, 68, 68, 0.12)' : day.isBelowBuffer ? 'rgba(245, 158, 11, 0.08)' : idx % 2 === 0 ? 'rgba(15, 23, 42, 0.35)' : 'rgba(23, 37, 84, 0.15)'
+                      background: day.isNegative ? 'rgba(239, 68, 68, 0.08)' : day.isBelowBuffer ? 'rgba(245, 158, 11, 0.08)' : idx % 2 === 0 ? '#E9EEF3' : '#F1F5F9'
                     }}
                   >
                     <td style={{ fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
@@ -196,7 +196,7 @@ export function CashFlowForecast() {
                     <td>
                       {totalIn > 0 ? (
                         <div>
-                          <strong style={{ color: '#10B981', fontSize: 13, textShadow: '0 0 8px rgba(16, 185, 129, 0.3)' }}>+{formatINR(totalIn)}</strong>
+                          <strong style={{ color: '#047857', fontSize: 13 }}>+{formatINR(totalIn)}</strong>
                           <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
                             {day.incomes.map(i => i.title).join(', ')}
                           </div>
@@ -209,7 +209,7 @@ export function CashFlowForecast() {
                     <td>
                       {totalOut > 0 ? (
                         <div>
-                          <strong style={{ color: '#EF4444', fontSize: 13, textShadow: '0 0 8px rgba(239, 68, 68, 0.3)' }}>-{formatINR(totalOut)}</strong>
+                          <strong style={{ color: '#B91C1C', fontSize: 13 }}>-{formatINR(totalOut)}</strong>
                           <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
                             {day.expenses.map(e => e.title).join(', ')}
                           </div>
@@ -219,7 +219,7 @@ export function CashFlowForecast() {
                       )}
                     </td>
 
-                    <td className="num-val" style={{ color: day.isNegative ? '#EF4444' : 'var(--text-primary)', fontSize: 14, fontWeight: 700, textShadow: day.isNegative ? '0 0 10px rgba(239, 68, 68, 0.4)' : 'none' }}>
+                    <td className="num-val" style={{ color: day.isNegative ? '#B91C1C' : 'var(--text-primary)', fontSize: 14, fontWeight: 700 }}>
                       {formatINR(day.closingBalance)}
                     </td>
 

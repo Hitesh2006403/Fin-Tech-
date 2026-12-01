@@ -72,14 +72,14 @@ export function SafeToSpendCalculator() {
             </>
           ) : (
             <>
-              <span style={{ color: '#FCA5A5', fontWeight: 700 }}>Caution: </span>
+              <span style={{ color: '#B91C1C', fontWeight: 700 }}>Caution: </span>
               Your planned commitments and required safety buffer exceed your currently recorded cash balance by <strong>{formatINR(calculation.projectedShortfall)}</strong>. Hold discretionary purchases until your next confirmed invoice arrives.
             </>
           )}
         </p>
 
         {calculation.projectedShortfall > 0 && (
-          <div style={{ marginTop: 16, display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(220, 38, 38, 0.25)', border: '1px solid rgba(248, 113, 113, 0.4)', padding: '8px 14px', borderRadius: 8, fontSize: 13, color: '#FECACA' }}>
+          <div style={{ marginTop: 16, display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.3)', padding: '8px 14px', borderRadius: 10, fontSize: 13, color: '#B91C1C', fontWeight: 600 }}>
             <AlertTriangle size={16} />
             <span>Projected Liquidity Shortfall: {formatINR(calculation.projectedShortfall)}</span>
           </div>
@@ -99,7 +99,7 @@ export function SafeToSpendCalculator() {
               <label className="form-label-title" style={{ margin: 0 }}>
                 Safety Buffer Target
               </label>
-              <strong style={{ color: 'var(--accent-primary)', fontFeatureSettings: 'tnum', fontSize: 16, textShadow: '0 0 12px rgba(56, 189, 248, 0.35)' }}>
+              <strong style={{ color: 'var(--accent-primary)', fontVariantNumeric: 'tabular-nums', fontSize: 16 }}>
                 {formatINR(bufferInput)}
               </strong>
             </div>
@@ -128,16 +128,18 @@ export function SafeToSpendCalculator() {
                   key={days}
                   type="button"
                   style={{
-                    border: horizonDays === days ? '1px solid rgba(56, 189, 248, 0.5)' : '1px solid var(--border-glass)',
-                    background: horizonDays === days ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.25) 0%, rgba(167, 139, 250, 0.25) 100%)' : 'rgba(255, 255, 255, 0.03)',
-                    color: horizonDays === days ? '#FFFFFF' : 'var(--text-secondary)',
+                    border: '1px solid #DCE4EB',
+                    background: horizonDays === days ? '#059669' : '#E9EEF3',
+                    color: horizonDays === days ? '#FFFFFF' : '#64748B',
                     fontWeight: 600,
                     fontSize: 12.5,
                     padding: '9px 0',
                     borderRadius: 10,
                     cursor: 'pointer',
-                    transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                    boxShadow: horizonDays === days ? '0 0 16px rgba(56, 189, 248, 0.25)' : 'none'
+                    transition: 'all 0.18s ease',
+                    boxShadow: horizonDays === days
+                      ? '3px 3px 8px rgba(5, 150, 105, 0.28)'
+                      : '3px 3px 7px rgba(163, 177, 198, 0.28), -3px -3px 7px rgba(255, 255, 255, 0.85)'
                   }}
                   onClick={() => setHorizonDays(days)}
                 >
@@ -154,49 +156,53 @@ export function SafeToSpendCalculator() {
               <button
                 type="button"
                 style={{
-                  border: scenario === 'conservative' ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid var(--border-glass)',
-                  background: scenario === 'conservative' ? 'rgba(56, 189, 248, 0.12)' : 'rgba(15, 23, 42, 0.6)',
-                  color: scenario === 'conservative' ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                  border: scenario === 'conservative' ? '1.5px solid #059669' : '1px solid #DCE4EB',
+                  background: scenario === 'conservative' ? '#F1F5F9' : '#E9EEF3',
+                  color: scenario === 'conservative' ? '#059669' : '#64748B',
                   fontWeight: 600,
                   fontSize: 12.5,
                   padding: '12px 14px',
-                  borderRadius: 10,
+                  borderRadius: 12,
                   cursor: 'pointer',
                   textAlign: 'left',
-                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                  boxShadow: scenario === 'conservative' ? '0 0 20px rgba(56, 189, 248, 0.15)' : 'none'
+                  transition: 'all 0.18s ease',
+                  boxShadow: scenario === 'conservative'
+                    ? 'inset 3px 3px 6px rgba(163, 177, 198, 0.25), inset -3px -3px 6px rgba(255, 255, 255, 0.85)'
+                    : '4px 4px 10px rgba(163, 177, 198, 0.28), -4px -4px 10px rgba(255, 255, 255, 0.85)'
                 }}
                 onClick={() => setScenario('conservative')}
               >
-                <div style={{ fontWeight: 700, color: scenario === 'conservative' ? '#F8FAFC' : 'var(--text-primary)' }}>Conservative</div>
-                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 3 }}>Only current cash counted</div>
+                <div style={{ fontWeight: 700, color: '#172033' }}>Conservative</div>
+                <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>Only current cash counted</div>
               </button>
 
               <button
                 type="button"
                 style={{
-                  border: scenario === 'expected' ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid var(--border-glass)',
-                  background: scenario === 'expected' ? 'rgba(56, 189, 248, 0.12)' : 'rgba(15, 23, 42, 0.6)',
-                  color: scenario === 'expected' ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                  border: scenario === 'expected' ? '1.5px solid #059669' : '1px solid #DCE4EB',
+                  background: scenario === 'expected' ? '#F1F5F9' : '#E9EEF3',
+                  color: scenario === 'expected' ? '#059669' : '#64748B',
                   fontWeight: 600,
                   fontSize: 12.5,
                   padding: '12px 14px',
-                  borderRadius: 10,
+                  borderRadius: 12,
                   cursor: 'pointer',
                   textAlign: 'left',
-                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                  boxShadow: scenario === 'expected' ? '0 0 20px rgba(56, 189, 248, 0.15)' : 'none'
+                  transition: 'all 0.18s ease',
+                  boxShadow: scenario === 'expected'
+                    ? 'inset 3px 3px 6px rgba(163, 177, 198, 0.25), inset -3px -3px 6px rgba(255, 255, 255, 0.85)'
+                    : '4px 4px 10px rgba(163, 177, 198, 0.28), -4px -4px 10px rgba(255, 255, 255, 0.85)'
                 }}
                 onClick={() => setScenario('expected')}
               >
-                <div style={{ fontWeight: 700, color: scenario === 'expected' ? '#F8FAFC' : 'var(--text-primary)' }}>Expected</div>
-                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 3 }}>Includes confirmed invoices</div>
+                <div style={{ fontWeight: 700, color: '#172033' }}>Expected</div>
+                <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>Includes confirmed invoices</div>
               </button>
             </div>
           </div>
 
           {/* Expense Assumption Toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', background: 'rgba(15, 23, 42, 0.6)', borderRadius: 10, border: '1px solid var(--border-glass)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', background: '#F1F5F9', borderRadius: 12, border: '1px solid #DCE4EB', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.22), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
             <div>
               <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Include Discretionary Bills</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>Protect subscriptions & non-essentials</div>
@@ -282,7 +288,7 @@ export function SafeToSpendCalculator() {
                 <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>Safe-to-Spend Today</div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>Clamped to ₹0 minimum (never negative)</div>
               </div>
-              <span className="num-val" style={{ fontSize: 24, fontWeight: 800, color: calculation.safeToSpendToday > 0 ? 'var(--accent-primary)' : '#EF4444', textShadow: calculation.safeToSpendToday > 0 ? '0 0 16px rgba(56, 189, 248, 0.4)' : '0 0 16px rgba(239, 68, 68, 0.4)' }}>
+              <span className="num-val" style={{ fontSize: 24, fontWeight: 800, color: calculation.safeToSpendToday > 0 ? '#059669' : '#B91C1C' }}>
                 {formatINR(calculation.safeToSpendToday)}
               </span>
             </div>

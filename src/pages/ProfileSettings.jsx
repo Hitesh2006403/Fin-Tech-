@@ -123,7 +123,7 @@ export function ProfileSettings() {
       </div>
 
       {toastMsg && (
-        <div style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#34D399', padding: '12px 18px', borderRadius: 10, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10, backdropFilter: 'blur(10px)', boxShadow: '0 0 20px rgba(16, 185, 129, 0.15)' }}>
+        <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={16} />
           <span style={{ fontWeight: 600 }}>{toastMsg}</span>
         </div>
@@ -205,7 +205,7 @@ export function ProfileSettings() {
                       className="form-input-control"
                       value="INR (₹) — Indian Rupee"
                       disabled
-                      style={{ background: 'rgba(15, 23, 42, 0.6)', color: 'var(--text-secondary)' }}
+                      style={{ background: '#E2E8F0', color: 'var(--text-secondary)', cursor: 'not-allowed' }}
                     />
                   </div>
                 </div>
@@ -364,7 +364,7 @@ export function ProfileSettings() {
               </p>
 
               <div className="form-grid-2">
-                <div style={{ padding: '20px', border: '1px solid var(--border-glass)', borderRadius: 12, background: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="card-inset" style={{ padding: '20px' }}>
                   <h4 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 6px 0', color: 'var(--text-primary)' }}>Transaction Ledger</h4>
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 16px 0', lineHeight: 1.45 }}>
                     All recorded received income, signed milestone contracts, and planned essential bills.
@@ -379,7 +379,7 @@ export function ProfileSettings() {
                   </button>
                 </div>
 
-                <div style={{ padding: '20px', border: '1px solid var(--border-glass)', borderRadius: 12, background: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="card-inset" style={{ padding: '20px' }}>
                   <h4 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 6px 0', color: 'var(--text-primary)' }}>30-Day Forecast Model</h4>
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 16px 0', lineHeight: 1.45 }}>
                     Day-by-day projected closing balance, deficit markers, and safety buffer audits.
@@ -396,7 +396,7 @@ export function ProfileSettings() {
               </div>
 
               {/* Cloud Synchronization & Ledger Controls */}
-              <div style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--border-glass)' }}>
+              <div style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid #DCE4EB' }}>
                 <h4 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 6px 0', color: 'var(--text-primary)' }}>
                   Cloud Synchronization & Ledger Controls
                 </h4>

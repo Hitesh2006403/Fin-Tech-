@@ -33,6 +33,22 @@ export function Header() {
 
   const isSubpage = location.pathname !== '/dashboard' && location.pathname !== '/';
 
+  const routeTitleMap = {
+    '/': 'Overview',
+    '/dashboard': 'Overview',
+    '/income': 'Income Management',
+    '/expenses': 'Expenses & Bills',
+    '/transactions': 'Expenses & Bills',
+    '/safe-to-spend': 'Safe-to-Spend',
+    '/forecast': 'Cash-Flow Forecast',
+    '/simulator': 'Delay Simulator',
+    '/prioritization': 'Bill Prioritization',
+    '/savings': 'Savings & Buffer',
+    '/notifications': 'Notifications',
+    '/settings': 'Settings'
+  };
+  const currentPageTitle = routeTitleMap[location.pathname] || 'FinSight';
+
   const handleHeaderBack = () => {
     navigationTracker.goBack(navigate, '/dashboard');
   };
@@ -77,26 +93,15 @@ export function Header() {
           <Menu size={22} />
         </button>
 
+        <span className="header-page-title">{currentPageTitle}</span>
+
         <div className="header-date-badge">
-          <Calendar size={14} color="#38BDF8" />
+          <Calendar size={14} color="#059669" />
           <span>{todayStr}</span>
         </div>
 
         {user?.isGuest && (
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              background: 'rgba(56, 189, 248, 0.12)',
-              border: '1px solid rgba(56, 189, 248, 0.3)',
-              borderRadius: 8,
-              padding: '4px 10px',
-              fontSize: 11.5,
-              fontWeight: 700,
-              color: '#38BDF8'
-            }}
-          >
+          <div className="badge badge-info">
             <span>Guest Demo Mode</span>
           </div>
         )}
@@ -154,164 +159,65 @@ export function Header() {
                 style={{ position: 'fixed', inset: 0, zIndex: 190 }}
                 onClick={() => setProfileDropdownOpen(false)}
               />
-              <div
-                className="profile-dropdown-menu"
-                style={{
-                  position: 'absolute',
-                  top: '115%',
-                  right: 0,
-                  width: 230,
-                  maxWidth: 'calc(100vw - 24px)',
-                  background: 'rgba(15, 23, 42, 0.95)',
-                  backdropFilter: 'blur(25px)',
-                  WebkitBackdropFilter: 'blur(25px)',
-                  borderRadius: 12,
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  borderTop: '1px solid rgba(255, 255, 255, 0.22)',
-                  boxShadow: '0 20px 45px rgba(0,0,0,0.65), 0 0 25px rgba(56, 189, 248, 0.12)',
-                  padding: '8px 0',
-                  zIndex: 200
-                }}
-              >
-              <div style={{ padding: '10px 16px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#F8FAFC' }}>{user?.name || 'User'}</div>
-                <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 2 }}>{user?.email || ''}</div>
-              </div>
+              <div className="profile-dropdown-menu">
+                <div style={{ padding: '10px 16px', borderBottom: '1px solid #DCE4EB' }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#172033' }}>{user?.name || 'User'}</div>
+                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{user?.email || ''}</div>
+                </div>
 
-              <button
-                type="button"
-                style={{
-                  width: '100%',
-                  padding: '10px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  border: 'none',
-                  background: 'transparent',
-                  color: '#94A3B8',
-                  fontSize: 13,
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.color = '#F8FAFC';
-                  e.currentTarget.style.background = 'rgba(56, 189, 248, 0.08)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.color = '#94A3B8';
-                  e.currentTarget.style.background = 'transparent';
-                }}
-                onClick={() => {
-                  navigate('/settings');
-                  setProfileDropdownOpen(false);
-                }}
-              >
-                <Settings size={15} />
-                <span>Settings & Preferences</span>
-              </button>
-
-              {isAdminUser && (
                 <button
                   type="button"
-                  style={{
-                    width: '100%',
-                    padding: '10px 16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#38BDF8',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'all 0.15s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(56, 189, 248, 0.14)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'transparent';
-                  }}
+                  className="profile-dropdown-item"
                   onClick={() => {
-                    navigate('/admin');
+                    navigate('/settings');
                     setProfileDropdownOpen(false);
                   }}
                 >
-                  <ShieldAlert size={15} color="#38BDF8" />
-                  <span>Admin Console</span>
+                  <Settings size={15} />
+                  <span>Settings & Preferences</span>
                 </button>
-              )}
 
-              <button
-                type="button"
-                style={{
-                  width: '100%',
-                  padding: '10px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  border: 'none',
-                  background: 'transparent',
-                  color: '#94A3B8',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.color = '#F8FAFC';
-                  e.currentTarget.style.background = 'rgba(56, 189, 248, 0.08)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.color = '#94A3B8';
-                  e.currentTarget.style.background = 'transparent';
-                }}
-                onClick={async () => {
-                  setProfileDropdownOpen(false);
-                  await refreshData();
-                }}
-              >
-                <RefreshCw size={15} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
-                <span>{isSyncing ? 'Syncing Server Data...' : 'Sync Live Data'}</span>
-              </button>
+                {isAdminUser && (
+                  <button
+                    type="button"
+                    className="profile-dropdown-item"
+                    style={{ color: '#059669', fontWeight: 700 }}
+                    onClick={() => {
+                      navigate('/admin');
+                      setProfileDropdownOpen(false);
+                    }}
+                  >
+                    <ShieldAlert size={15} color="#059669" />
+                    <span>Admin Console</span>
+                  </button>
+                )}
 
-              <div style={{ height: 1, background: 'rgba(255, 255, 255, 0.08)', margin: '4px 0' }} />
+                <button
+                  type="button"
+                  className="profile-dropdown-item"
+                  onClick={async () => {
+                    setProfileDropdownOpen(false);
+                    await refreshData();
+                  }}
+                >
+                  <RefreshCw size={15} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
+                  <span>{isSyncing ? 'Syncing Server Data...' : 'Sync Live Data'}</span>
+                </button>
 
-              <button
-                type="button"
-                style={{
-                  width: '100%',
-                  padding: '10px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  border: 'none',
-                  background: 'transparent',
-                  color: '#F87171',
-                  fontSize: 13,
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(239, 68, 68, 0.12)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'transparent';
-                }}
-                onClick={() => {
-                  logout();
-                  setProfileDropdownOpen(false);
-                }}
-              >
-                <LogOut size={15} />
-                <span>Sign Out</span>
-              </button>
-            </div>
+                <div style={{ height: 1, background: '#DCE4EB', margin: '4px 0' }} />
+
+                <button
+                  type="button"
+                  className="profile-dropdown-item danger"
+                  onClick={() => {
+                    logout();
+                    setProfileDropdownOpen(false);
+                  }}
+                >
+                  <LogOut size={15} />
+                  <span>Sign Out</span>
+                </button>
+              </div>
           </>
         )}
         </div>

@@ -111,17 +111,7 @@ export function Sidebar() {
               <span>{item.label}</span>
 
               {item.badge && (
-                <span style={{
-                  marginLeft: 'auto',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  background: 'rgba(56, 189, 248, 0.15)',
-                  color: '#38BDF8',
-                  border: '1px solid rgba(56, 189, 248, 0.3)',
-                  padding: '2px 7px',
-                  borderRadius: 10,
-                  boxShadow: '0 0 10px rgba(56, 189, 248, 0.15)'
-                }}>
+                <span className="badge badge-success" style={{ marginLeft: 'auto', fontSize: 10, padding: '2px 8px' }}>
                   {item.badge}
                 </span>
               )}
@@ -138,6 +128,31 @@ export function Sidebar() {
 
       {/* Sidebar Footer */}
       <div className="sidebar-footer">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 12px',
+            marginBottom: 10,
+            borderRadius: 12,
+            background: '#E9EEF3',
+            border: '1px solid #DCE4EB',
+            boxShadow: '4px 4px 10px rgba(163, 177, 198, 0.28), -4px -4px 10px rgba(255, 255, 255, 0.85)'
+          }}
+        >
+          <div className="user-avatar-circle" style={{ width: 34, height: 34, flexShrink: 0 }}>
+            {user?.avatarInitials || 'AV'}
+          </div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#172033', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {user?.name || 'User'}
+            </div>
+            <div style={{ fontSize: 11, color: '#64748B', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {user?.role || 'Freelance Planner'}
+            </div>
+          </div>
+        </div>
         <div className="environment-status-pill">
           <span className="env-label">Mode: Live Treasury</span>
           <span className="env-status-dot"></span>
@@ -145,6 +160,7 @@ export function Sidebar() {
         {isAdminUser && (
           <button
             type="button"
+            className="btn-secondary"
             onClick={() => {
               navigate('/admin');
               setMobileMenuOpen(false);
@@ -152,20 +168,11 @@ export function Sidebar() {
             style={{
               marginTop: 10,
               width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              padding: '9px 12px',
-              background: 'rgba(99, 102, 241, 0.15)',
-              border: '1px solid rgba(99, 102, 241, 0.3)',
-              borderRadius: 8,
-              color: '#A5B4FC',
               fontSize: 12,
-              fontWeight: 600,
-              cursor: 'pointer'
+              padding: '8px 12px'
             }}
           >
+            <ShieldAlert size={14} color="#059669" />
             <span>Admin Console</span>
           </button>
         )}

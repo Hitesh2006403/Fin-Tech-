@@ -229,21 +229,17 @@ export function UpdatePasswordPage() {
       justifyContent: 'center',
       padding: '32px 16px',
       position: 'relative',
-      background: '#090D14'
-    }}>
-      {/* 3D Visual Atmosphere */}
+      background: '#E9EEF3'
+    }} className="user-portal-root">
       <Background3D />
 
       <div style={{
         width: '100%',
         maxWidth: 460,
-        background: 'rgba(14, 21, 34, 0.92)',
-        backdropFilter: 'blur(10px)',
-        WebkitBackdropFilter: 'blur(10px)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        borderTop: '1px solid rgba(56, 189, 248, 0.4)',
+        background: '#E9EEF3',
+        border: '1px solid #DCE4EB',
         borderRadius: 22,
-        boxShadow: '0 25px 60px -10px rgba(0, 0, 0, 0.85), 0 0 35px rgba(56, 189, 248, 0.1)',
+        boxShadow: '6px 6px 14px rgba(163, 177, 198, 0.35), -6px -6px 14px rgba(255, 255, 255, 0.85)',
         padding: '36px 32px',
         position: 'relative',
         zIndex: 10
@@ -255,20 +251,19 @@ export function UpdatePasswordPage() {
             width: 42,
             height: 42,
             borderRadius: 12,
-            background: 'linear-gradient(135deg, #38BDF8 0%, #6366F1 50%, #A78BFA 100%)',
+            background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            boxShadow: '0 0 20px rgba(56, 189, 248, 0.45)',
-            border: '1px solid rgba(255, 255, 255, 0.3)'
+            boxShadow: '4px 4px 10px rgba(5, 150, 105, 0.25), -2px -2px 6px rgba(255, 255, 255, 0.8)'
           }}>
-            <KeyRound size={22} color="#0B1220" />
+            <KeyRound size={22} color="#FFFFFF" />
           </div>
           <div>
-            <div style={{ fontSize: 19, fontWeight: 800, color: '#F8FAFC', letterSpacing: -0.3 }}>
+            <div style={{ fontSize: 19, fontWeight: 800, color: '#172033', letterSpacing: -0.3 }}>
               FinSight
             </div>
-            <div style={{ fontSize: 11.5, color: '#94A3B8', fontWeight: 500 }}>
+            <div style={{ fontSize: 11.5, color: '#64748B', fontWeight: 500 }}>
               Secure Password Recovery
             </div>
           </div>
@@ -280,16 +275,16 @@ export function UpdatePasswordPage() {
             <div style={{
               width: 44,
               height: 44,
-              border: '3px solid rgba(56, 189, 248, 0.2)',
-              borderTopColor: '#38BDF8',
+              border: '3px solid rgba(5, 150, 105, 0.2)',
+              borderTopColor: '#059669',
               borderRadius: '50%',
               margin: '0 auto 16px',
               animation: 'spin 0.8s linear infinite'
             }} />
-            <h2 style={{ fontSize: 17, fontWeight: 700, color: '#F8FAFC', margin: '0 0 6px 0' }}>
+            <h2 style={{ fontSize: 17, fontWeight: 700, color: '#172033', margin: '0 0 6px 0' }}>
               Verifying Recovery Link
             </h2>
-            <p style={{ fontSize: 13, color: '#94A3B8', margin: 0, lineHeight: 1.5 }}>
+            <p style={{ fontSize: 13, color: '#64748B', margin: 0, lineHeight: 1.5 }}>
               Cryptographically validating your authentication token...
             </p>
           </div>
@@ -298,12 +293,12 @@ export function UpdatePasswordPage() {
         {/* STATE 2: Form Ready for New Password */}
         {status === 'ready' && (
           <div>
-            <h1 style={{ fontSize: 24, fontWeight: 800, color: '#F8FAFC', margin: '0 0 6px 0', letterSpacing: -0.4 }}>
+            <h1 style={{ fontSize: 24, fontWeight: 800, color: '#172033', margin: '0 0 6px 0', letterSpacing: -0.4 }}>
               Set New Password
             </h1>
-            <p style={{ fontSize: 13.5, color: '#94A3B8', margin: '0 0 22px 0', lineHeight: 1.5 }}>
+            <p style={{ fontSize: 13.5, color: '#64748B', margin: '0 0 22px 0', lineHeight: 1.5 }}>
               {recoveryEmail ? (
-                <>Updating password for <strong style={{ color: '#38BDF8' }}>{recoveryEmail}</strong>.</>
+                <>Updating password for <strong style={{ color: '#059669' }}>{recoveryEmail}</strong>.</>
               ) : (
                 'Choose a secure new password for your FinSight account.'
               )}
@@ -348,7 +343,7 @@ export function UpdatePasswordPage() {
                       background: 'rgba(8, 12, 20, 0.85)',
                       border: '1px solid rgba(255, 255, 255, 0.1)',
                       borderRadius: 10,
-                      color: '#F8FAFC',
+                      color: '#172033',
                       fontSize: 13.5,
                       outline: 'none',
                       boxSizing: 'border-box'
@@ -377,10 +372,10 @@ export function UpdatePasswordPage() {
                 {password && (
                   <div style={{ marginTop: 8 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 4 }}>
-                      <span style={{ color: '#94A3B8' }}>Strength:</span>
+                      <span style={{ color: '#64748B' }}>Strength:</span>
                       <span style={{ color: passwordStrength.color, fontWeight: 700 }}>{passwordStrength.label}</span>
                     </div>
-                    <div style={{ height: 4, width: '100%', background: 'rgba(255, 255, 255, 0.08)', borderRadius: 2, overflow: 'hidden' }}>
+                    <div style={{ height: 4, width: '100%', background: '#DCE4EB', borderRadius: 2, overflow: 'hidden' }}>
                       <div style={{
                         height: '100%',
                         width: `${(passwordStrength.score / 4) * 100}%`,
@@ -415,7 +410,7 @@ export function UpdatePasswordPage() {
                         ? '1px solid #10B981'
                         : '1px solid rgba(255, 255, 255, 0.1)',
                       borderRadius: 10,
-                      color: '#F8FAFC',
+                      color: '#172033',
                       fontSize: 13.5,
                       outline: 'none',
                       boxSizing: 'border-box'
@@ -512,10 +507,10 @@ export function UpdatePasswordPage() {
               <CheckCircle2 size={28} />
             </div>
 
-            <h2 style={{ fontSize: 22, fontWeight: 800, color: '#F8FAFC', margin: '0 0 8px 0' }}>
+            <h2 style={{ fontSize: 22, fontWeight: 800, color: '#172033', margin: '0 0 8px 0' }}>
               Password Updated Successfully!
             </h2>
-            <p style={{ fontSize: 13.5, color: '#94A3B8', margin: '0 0 24px 0', lineHeight: 1.55 }}>
+            <p style={{ fontSize: 13.5, color: '#64748B', margin: '0 0 24px 0', lineHeight: 1.55 }}>
               Your account password has been changed. You can now securely sign in to FinSight with your new credentials.
             </p>
 
@@ -564,10 +559,10 @@ export function UpdatePasswordPage() {
               <AlertCircle size={28} />
             </div>
 
-            <h2 style={{ fontSize: 20, fontWeight: 800, color: '#F8FAFC', margin: '0 0 8px 0' }}>
+            <h2 style={{ fontSize: 20, fontWeight: 800, color: '#172033', margin: '0 0 8px 0' }}>
               Recovery Link Expired or Invalid
             </h2>
-            <p style={{ fontSize: 13, color: '#94A3B8', margin: '0 0 24px 0', lineHeight: 1.55 }}>
+            <p style={{ fontSize: 13, color: '#64748B', margin: '0 0 24px 0', lineHeight: 1.55 }}>
               {errorMessage || 'This password recovery link has either expired, already been used, or contains an invalid security token. Please request a new recovery email.'}
             </p>
 
@@ -602,7 +597,7 @@ export function UpdatePasswordPage() {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#94A3B8',
+                  color: '#64748B',
                   fontSize: 13,
                   fontWeight: 600,
                   cursor: 'pointer',
@@ -619,7 +614,7 @@ export function UpdatePasswordPage() {
         <div style={{
           marginTop: 26,
           paddingTop: 18,
-          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+          borderTop: '1px solid #DCE4EB',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between'
@@ -630,7 +625,7 @@ export function UpdatePasswordPage() {
             style={{
               background: 'none',
               border: 'none',
-              color: '#94A3B8',
+              color: '#64748B',
               fontSize: 12.5,
               fontWeight: 600,
               cursor: 'pointer',

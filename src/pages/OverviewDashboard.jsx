@@ -87,13 +87,13 @@ export function OverviewDashboard() {
   if (!hasRecords) {
     return (
       <div className="page-container" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', textAlign: 'center' }}>
-        <div style={{ width: 68, height: 68, borderRadius: 18, background: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 20, border: '1px solid rgba(56, 189, 248, 0.3)', boxShadow: '0 0 25px rgba(56, 189, 248, 0.2)' }}>
+        <div style={{ width: 68, height: 68, borderRadius: 18, background: '#E9EEF3', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 20, border: '1px solid #DCE4EB', boxShadow: '6px 6px 14px rgba(163, 177, 198, 0.35), -6px -6px 14px rgba(255, 255, 255, 0.85)' }}>
           <Sparkles size={34} />
         </div>
-        <h2 style={{ fontSize: 26, fontWeight: 700, color: '#F8FAFC', marginBottom: 8, letterSpacing: -0.4 }}>
+        <h2 style={{ fontSize: 26, fontWeight: 700, color: '#172033', marginBottom: 8, letterSpacing: -0.4 }}>
           Welcome to Uncertain Income Planner, {user?.name || 'Treasury Planner'}
         </h2>
-        <p style={{ color: '#94A3B8', maxWidth: 480, marginBottom: 28, fontSize: 15, lineHeight: 1.6 }}>
+        <p style={{ color: '#64748B', maxWidth: 480, marginBottom: 28, fontSize: 15, lineHeight: 1.6 }}>
           Take the stress out of irregular earnings. Record your current cash, upcoming gigs, and essential bills to see your true Safe-to-Spend.
         </p>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -124,12 +124,12 @@ export function OverviewDashboard() {
       {/* A. Header Row */}
       <div className="page-header-row">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: '#38BDF8', letterSpacing: 0.8, background: 'rgba(56, 189, 248, 0.12)', padding: '3px 9px', borderRadius: 6, border: '1px solid rgba(56, 189, 248, 0.25)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+            <span className="badge badge-success" style={{ fontSize: 11, letterSpacing: 0.6 }}>
               TREASURY OVERVIEW
             </span>
-            <span style={{ color: 'rgba(255, 255, 255, 0.2)' }}>•</span>
-            <span style={{ fontSize: 12, color: '#94A3B8' }}>Irregular Cash-Flow Engine</span>
+            <span style={{ color: '#CBD5E1' }}>•</span>
+            <span style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Irregular Cash-Flow Engine</span>
           </div>
           <h1 className="page-title">Good day, {user?.name || 'Treasury Planner'}</h1>
           <p className="page-subtitle">
@@ -154,50 +154,39 @@ export function OverviewDashboard() {
         <div
           className="dashboard-insight-banner"
           style={{
-            background: safeInsights.primaryInsight.type === 'danger'
-              ? 'rgba(239, 68, 68, 0.14)'
-              : safeInsights.primaryInsight.type === 'warning'
-              ? 'rgba(245, 158, 11, 0.14)'
-              : 'rgba(56, 189, 248, 0.12)',
-            border: `1px solid ${
+            background: '#F1F5F9',
+            border: '1px solid #DCE4EB',
+            borderLeft: `4px solid ${
               safeInsights.primaryInsight.type === 'danger'
-                ? 'rgba(239, 68, 68, 0.35)'
+                ? '#EF4444'
                 : safeInsights.primaryInsight.type === 'warning'
-                ? 'rgba(245, 158, 11, 0.35)'
-                : 'rgba(56, 189, 248, 0.28)'
+                ? '#F59E0B'
+                : '#059669'
             }`,
-            borderTop: `1px solid ${
-              safeInsights.primaryInsight.type === 'danger'
-                ? 'rgba(239, 68, 68, 0.5)'
-                : safeInsights.primaryInsight.type === 'warning'
-                ? 'rgba(245, 158, 11, 0.5)'
-                : 'rgba(56, 189, 248, 0.45)'
-            }`,
-            borderRadius: 12,
+            borderRadius: 14,
             padding: '14px 20px',
             marginBottom: 24,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 12,
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.3)'
+            flexWrap: 'wrap',
+            boxShadow: '4px 4px 10px rgba(163, 177, 198, 0.28), -4px -4px 10px rgba(255, 255, 255, 0.85)'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {safeInsights.primaryInsight.type === 'danger' ? (
-              <AlertTriangle size={18} color="#F87171" style={{ filter: 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.4))' }} />
+              <AlertTriangle size={18} color="#EF4444" />
             ) : safeInsights.primaryInsight.type === 'warning' ? (
-              <Clock size={18} color="#FBBF24" style={{ filter: 'drop-shadow(0 0 6px rgba(245, 158, 11, 0.4))' }} />
+              <Clock size={18} color="#F59E0B" />
             ) : (
-              <Sparkles size={18} color="#38BDF8" style={{ filter: 'drop-shadow(0 0 6px rgba(56, 189, 248, 0.4))' }} />
+              <Sparkles size={18} color="#059669" />
             )}
             <div>
-              <strong style={{ fontSize: 13, color: '#F8FAFC', marginRight: 8 }}>
+              <strong style={{ fontSize: 13.5, color: '#172033', marginRight: 8 }}>
                 {safeInsights.primaryInsight.title}:
               </strong>
-              <span style={{ fontSize: 13, color: '#94A3B8', lineHeight: 1.45 }}>
+              <span style={{ fontSize: 13.5, color: '#64748B', lineHeight: 1.45 }}>
                 {safeInsights.primaryInsight.message}
               </span>
             </div>
@@ -205,19 +194,8 @@ export function OverviewDashboard() {
 
           <button
             type="button"
-            style={{
-              background: 'none',
-              border: 'none',
-              color: '#38BDF8',
-              fontWeight: 600,
-              fontSize: 12.5,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 5,
-              whiteSpace: 'nowrap',
-              transition: 'all 0.15s ease'
-            }}
+            className="btn-secondary"
+            style={{ fontSize: 12.5, padding: '7px 14px' }}
             onClick={() => setActiveRoute('simulator')}
           >
             <span>Simulate Scenario</span>
@@ -249,18 +227,15 @@ export function OverviewDashboard() {
         <div
           className="kpi-card"
           onClick={() => setActiveRoute('safe-to-spend')}
-          style={{
-            borderColor: (safeSpend.safeToSpendToday || 0) > 0 ? 'rgba(56, 189, 248, 0.35)' : 'rgba(239, 68, 68, 0.35)',
-            boxShadow: (safeSpend.safeToSpendToday || 0) > 0 ? '0 8px 32px rgba(0, 0, 0, 0.3), 0 0 20px rgba(56, 189, 248, 0.12)' : '0 8px 32px rgba(0, 0, 0, 0.3), 0 0 20px rgba(239, 68, 68, 0.12)'
-          }}
+          style={{ cursor: 'pointer' }}
         >
           <div className="kpi-top-row">
             <span className="kpi-label">Safe-to-Spend Today</span>
-            <div className="kpi-icon-container purple">
+            <div className={`kpi-icon-container ${(safeSpend.safeToSpendToday || 0) > 0 ? 'emerald' : 'red'}`}>
               <ShieldCheck size={18} />
             </div>
           </div>
-          <div className="kpi-amount-val" style={{ color: (safeSpend.safeToSpendToday || 0) > 0 ? '#38BDF8' : '#F87171', textShadow: (safeSpend.safeToSpendToday || 0) > 0 ? '0 0 20px rgba(56, 189, 248, 0.4)' : '0 0 20px rgba(239, 68, 68, 0.4)' }}>
+          <div className="kpi-amount-val" style={{ color: (safeSpend.safeToSpendToday || 0) > 0 ? '#059669' : '#EF4444' }}>
             {formatINR(safeSpend.safeToSpendToday)}
           </div>
           <div className="kpi-subtitle-meta">
@@ -274,14 +249,14 @@ export function OverviewDashboard() {
         </div>
 
         {/* Card 3: Confirmed Upcoming Income */}
-        <div className="kpi-card" onClick={() => setActiveRoute('income')}>
+        <div className="kpi-card" onClick={() => setActiveRoute('income')} style={{ cursor: 'pointer' }}>
           <div className="kpi-top-row">
             <span className="kpi-label">Confirmed Upcoming Income</span>
             <div className="kpi-icon-container emerald">
               <TrendingUp size={18} />
             </div>
           </div>
-          <div className="kpi-amount-val" style={{ color: '#10B981', textShadow: '0 0 20px rgba(16, 185, 129, 0.35)' }}>
+          <div className="kpi-amount-val" style={{ color: '#047857' }}>
             +{formatINR(confirmedUpcomingIncome)}
           </div>
           <div className="kpi-subtitle-meta">
@@ -291,14 +266,14 @@ export function OverviewDashboard() {
         </div>
 
         {/* Card 4: Upcoming Bills */}
-        <div className="kpi-card" onClick={() => setActiveRoute('expenses')}>
+        <div className="kpi-card" onClick={() => setActiveRoute('expenses')} style={{ cursor: 'pointer' }}>
           <div className="kpi-top-row">
             <span className="kpi-label">Upcoming Bills</span>
             <div className="kpi-icon-container amber">
               <Receipt size={18} />
             </div>
           </div>
-          <div className="kpi-amount-val" style={{ color: '#F59E0B', textShadow: '0 0 20px rgba(245, 158, 11, 0.35)' }}>
+          <div className="kpi-amount-val" style={{ color: '#B45309' }}>
             {formatINR(upcomingBillsNext7Days)}
           </div>
           <div className="kpi-subtitle-meta">
@@ -348,7 +323,7 @@ export function OverviewDashboard() {
               <h3 className="card-title-h3" style={{ fontSize: 15 }}>Upcoming Bills</h3>
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', color: '#38BDF8', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: '#059669', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
                 onClick={() => setActiveRoute('expenses')}
               >
                 View all ({safeExpenses.filter(e => e && e.status !== 'paid').length})
@@ -366,24 +341,23 @@ export function OverviewDashboard() {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      padding: '10px 14px',
-                      background: 'rgba(11, 18, 32, 0.65)',
-                      borderRadius: 10,
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
-                      backdropFilter: 'blur(8px)',
-                      transition: 'border-color 0.15s'
+                      padding: '11px 14px',
+                      background: '#F1F5F9',
+                      borderRadius: 12,
+                      border: '1px solid #DCE4EB',
+                      boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.22), inset -2px -2px 5px rgba(255, 255, 255, 0.85)'
                     }}
                   >
                     <div style={{ minWidth: 0, flex: 1, paddingRight: 8 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{bill.title}</div>
-                      <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 2 }}>Due {bill.dueDate} • {bill.category}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: '#172033', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{bill.title}</div>
+                      <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Due {bill.dueDate} • {bill.category}</div>
                     </div>
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                      <div style={{ fontSize: 13.5, fontWeight: 700, color: '#F8FAFC', fontFeatureSettings: 'tnum' }}>{formatINR(bill.amount)}</div>
+                      <div style={{ fontSize: 13.5, fontWeight: 700, color: '#172033', fontVariantNumeric: 'tabular-nums' }}>{formatINR(bill.amount)}</div>
                       {bill.isEssential ? (
-                        <span style={{ fontSize: 10, color: '#F87171', fontWeight: 600, background: 'rgba(239, 68, 68, 0.15)', padding: '1px 6px', borderRadius: 4, display: 'inline-block', marginTop: 2 }}>Essential</span>
+                        <span className="badge badge-danger" style={{ fontSize: 10, padding: '1px 7px', marginTop: 3 }}>Essential</span>
                       ) : (
-                        <span style={{ fontSize: 10, color: '#94A3B8', background: 'rgba(255, 255, 255, 0.05)', padding: '1px 6px', borderRadius: 4, display: 'inline-block', marginTop: 2 }}>Discretionary</span>
+                        <span className="badge badge-neutral" style={{ fontSize: 10, padding: '1px 7px', marginTop: 3 }}>Discretionary</span>
                       )}
                     </div>
                   </div>
@@ -398,7 +372,7 @@ export function OverviewDashboard() {
               <h3 className="card-title-h3" style={{ fontSize: 15 }}>Financial Alerts</h3>
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', color: '#38BDF8', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: '#059669', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
                 onClick={() => setActiveRoute('notifications')}
               >
                 Notification Center
@@ -416,40 +390,39 @@ export function OverviewDashboard() {
                     key={alert.id}
                     style={{
                       padding: '12px 14px',
-                      borderRadius: 10,
+                      borderRadius: 12,
                       background: alert.severity === 'critical'
-                        ? 'rgba(239, 68, 68, 0.12)'
+                        ? 'rgba(239, 68, 68, 0.08)'
                         : alert.severity === 'warning'
-                        ? 'rgba(245, 158, 11, 0.12)'
-                        : 'rgba(11, 18, 32, 0.65)',
+                        ? 'rgba(245, 158, 11, 0.09)'
+                        : '#F1F5F9',
                       border: `1px solid ${
                         alert.severity === 'critical'
-                          ? 'rgba(239, 68, 68, 0.3)'
+                          ? 'rgba(239, 68, 68, 0.28)'
                           : alert.severity === 'warning'
-                          ? 'rgba(245, 158, 11, 0.3)'
-                          : 'rgba(255, 255, 255, 0.08)'
+                          ? 'rgba(245, 158, 11, 0.28)'
+                          : '#DCE4EB'
                       }`,
                       display: 'flex',
                       alignItems: 'flex-start',
                       justifyContent: 'space-between',
                       gap: 10,
                       cursor: 'pointer',
-                      backdropFilter: 'blur(8px)',
                       transition: 'all 0.15s ease'
                     }}
                     onClick={() => alert.actionPage && setActiveRoute(alert.actionPage)}
                   >
                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1, minWidth: 0 }}>
                       {alert.severity === 'critical' ? (
-                        <AlertTriangle size={15} color="#F87171" style={{ flexShrink: 0, marginTop: 2 }} />
+                        <AlertTriangle size={15} color="#EF4444" style={{ flexShrink: 0, marginTop: 2 }} />
                       ) : alert.severity === 'warning' ? (
-                        <Clock size={15} color="#FBBF24" style={{ flexShrink: 0, marginTop: 2 }} />
+                        <Clock size={15} color="#F59E0B" style={{ flexShrink: 0, marginTop: 2 }} />
                       ) : (
                         <CheckCircle2 size={15} color="#10B981" style={{ flexShrink: 0, marginTop: 2 }} />
                       )}
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#F8FAFC', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{alert.title}</div>
-                        <div style={{ fontSize: 11.5, color: '#94A3B8', lineHeight: 1.4, marginTop: 2, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{alert.description}</div>
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#172033', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{alert.title}</div>
+                        <div style={{ fontSize: 11.5, color: '#64748B', lineHeight: 1.4, marginTop: 2, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{alert.description}</div>
                       </div>
                     </div>
                     <button
@@ -516,10 +489,10 @@ export function OverviewDashboard() {
               <tbody>
                 {recentTransactions.map(tx => (
                   <tr key={tx.id}>
-                    <td style={{ fontWeight: 600, color: '#F8FAFC' }}>{tx.title}</td>
-                    <td style={{ color: '#94A3B8', fontSize: 12.5 }}>{tx.date}</td>
-                    <td style={{ color: '#94A3B8', fontSize: 12.5 }}>{tx.category}</td>
-                    <td className="num-val" style={{ color: tx.type === 'income' ? '#10B981' : '#F8FAFC' }}>
+                    <td style={{ fontWeight: 600, color: '#172033' }}>{tx.title}</td>
+                    <td style={{ color: '#64748B', fontSize: 12.5 }}>{tx.date}</td>
+                    <td style={{ color: '#64748B', fontSize: 12.5 }}>{tx.category}</td>
+                    <td className="num-val" style={{ color: tx.type === 'income' ? '#047857' : '#172033' }}>
                       {tx.type === 'income' ? '+' : '-'}{formatINR(tx.amount)}
                     </td>
                     <td>
@@ -552,49 +525,49 @@ export function OverviewDashboard() {
           </div>
 
           {/* Segmented Progress Bar */}
-          <div style={{ height: 10, borderRadius: 5, background: 'rgba(255, 255, 255, 0.08)', overflow: 'hidden', display: 'flex', marginBottom: 20 }}>
+          <div style={{ height: 10, borderRadius: 6, background: '#E9EEF3', boxShadow: 'inset 2px 2px 4px rgba(163, 177, 198, 0.35), inset -2px -2px 4px rgba(255, 255, 255, 0.85)', overflow: 'hidden', display: 'flex', marginBottom: 20 }}>
             <div style={{ width: `${(totalReceived / grandTotalPipeline) * 100}%`, background: '#10B981' }} title="Received" />
-            <div style={{ width: `${(totalConfirmed / grandTotalPipeline) * 100}%`, background: '#38BDF8' }} title="Confirmed" />
+            <div style={{ width: `${(totalConfirmed / grandTotalPipeline) * 100}%`, background: '#3B82F6' }} title="Confirmed" />
             <div style={{ width: `${(totalUncertain / grandTotalPipeline) * 100}%`, background: '#F59E0B' }} title="Uncertain" />
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 12px', background: 'rgba(11, 18, 32, 0.55)', borderRadius: 10, border: '1px solid rgba(255, 255, 255, 0.05)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 12px', background: '#F1F5F9', borderRadius: 12, border: '1px solid #DCE4EB' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 160px' }}>
-                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#10B981', boxShadow: '0 0 8px #10B981', flexShrink: 0 }}></span>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#10B981', flexShrink: 0 }}></span>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ color: '#F8FAFC', fontWeight: 700, fontSize: 13 }}>Received</div>
-                  <div style={{ color: '#94A3B8', fontSize: 11 }}>In Hand / Cash Balance</div>
+                  <div style={{ color: '#172033', fontWeight: 700, fontSize: 13 }}>Received</div>
+                  <div style={{ color: '#64748B', fontSize: 11.5 }}>In Hand / Cash Balance</div>
                 </div>
               </div>
-              <strong style={{ color: '#10B981', fontFeatureSettings: 'tnum', fontSize: 13.5, flexShrink: 0 }}>{formatINR(totalReceived)}</strong>
+              <strong style={{ color: '#047857', fontVariantNumeric: 'tabular-nums', fontSize: 13.5, flexShrink: 0 }}>{formatINR(totalReceived)}</strong>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 12px', background: 'rgba(11, 18, 32, 0.55)', borderRadius: 10, border: '1px solid rgba(255, 255, 255, 0.05)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 12px', background: '#F1F5F9', borderRadius: 12, border: '1px solid #DCE4EB' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 160px' }}>
-                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#38BDF8', boxShadow: '0 0 8px #38BDF8', flexShrink: 0 }}></span>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#3B82F6', flexShrink: 0 }}></span>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ color: '#F8FAFC', fontWeight: 700, fontSize: 13 }}>Confirmed</div>
-                  <div style={{ color: '#94A3B8', fontSize: 11 }}>Invoices / Signed Contracts</div>
+                  <div style={{ color: '#172033', fontWeight: 700, fontSize: 13 }}>Confirmed</div>
+                  <div style={{ color: '#64748B', fontSize: 11.5 }}>Invoices / Signed Contracts</div>
                 </div>
               </div>
-              <strong style={{ color: '#38BDF8', fontFeatureSettings: 'tnum', fontSize: 13.5, flexShrink: 0 }}>{formatINR(totalConfirmed)}</strong>
+              <strong style={{ color: '#1D4ED8', fontVariantNumeric: 'tabular-nums', fontSize: 13.5, flexShrink: 0 }}>{formatINR(totalConfirmed)}</strong>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 12px', background: 'rgba(11, 18, 32, 0.55)', borderRadius: 10, border: '1px solid rgba(255, 255, 255, 0.05)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 12px', background: '#F1F5F9', borderRadius: 12, border: '1px solid #DCE4EB' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 160px' }}>
-                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#F59E0B', boxShadow: '0 0 8px #F59E0B', flexShrink: 0 }}></span>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#F59E0B', flexShrink: 0 }}></span>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ color: '#F8FAFC', fontWeight: 700, fontSize: 13 }}>Uncertain</div>
-                  <div style={{ color: '#94A3B8', fontSize: 11 }}>Pipeline / Verbal Deals</div>
+                  <div style={{ color: '#172033', fontWeight: 700, fontSize: 13 }}>Uncertain</div>
+                  <div style={{ color: '#64748B', fontSize: 11.5 }}>Pipeline / Verbal Deals</div>
                 </div>
               </div>
-              <strong style={{ color: '#F59E0B', fontFeatureSettings: 'tnum', fontSize: 13.5, flexShrink: 0 }}>{formatINR(totalUncertain)}</strong>
+              <strong style={{ color: '#B45309', fontVariantNumeric: 'tabular-nums', fontSize: 13.5, flexShrink: 0 }}>{formatINR(totalUncertain)}</strong>
             </div>
           </div>
 
-          <div style={{ marginTop: 22, paddingTop: 16, borderTop: '1px solid rgba(255, 255, 255, 0.08)', fontSize: 12, color: '#94A3B8', lineHeight: 1.5 }}>
-            <span style={{ fontWeight: 600, color: '#F8FAFC' }}>Rule of Thumb:</span> Only Received cash is spent today. Confirmed income powers upcoming obligations; Uncertain income is excluded from baseline safety.
+          <div style={{ marginTop: 22, paddingTop: 16, borderTop: '1px solid #DCE4EB', fontSize: 12, color: '#64748B', lineHeight: 1.5 }}>
+            <span style={{ fontWeight: 600, color: '#172033' }}>Rule of Thumb:</span> Only Received cash is spent today. Confirmed income powers upcoming obligations; Uncertain income is excluded from baseline safety.
           </div>
         </div>
 

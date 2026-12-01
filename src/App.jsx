@@ -38,45 +38,29 @@ function LoadingScreen({ message = 'Verifying secure session...' }) {
   }, []);
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0B1220', position: 'relative' }}>
+    <div className="user-portal-root" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#E9EEF3', position: 'relative' }}>
       <Background3D />
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, position: 'relative', zIndex: 1, padding: 24, textAlign: 'center' }}>
-        <div style={{ width: 38, height: 38, border: '3px solid rgba(56, 189, 248, 0.2)', borderTopColor: '#38BDF8', borderRadius: '50%', animation: 'spin 0.8s linear infinite', boxShadow: '0 0 16px rgba(56, 189, 248, 0.35)' }} />
-        <div style={{ fontSize: 13.5, color: '#94A3B8', fontWeight: 500 }}>{message}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, position: 'relative', zIndex: 1, padding: 28, textAlign: 'center', background: '#E9EEF3', borderRadius: 18, border: '1px solid #DCE4EB', boxShadow: '6px 6px 14px rgba(163, 177, 198, 0.35), -6px -6px 14px rgba(255, 255, 255, 0.85)' }}>
+        <div style={{ width: 38, height: 38, border: '3px solid rgba(5, 150, 105, 0.2)', borderTopColor: '#059669', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+        <div style={{ fontSize: 13.5, color: '#64748B', fontWeight: 600 }}>{message}</div>
         {showRetry && (
           <div style={{ marginTop: 12, display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
             <button
               type="button"
+              className="btn-primary"
               onClick={() => window.location.reload()}
-              style={{
-                padding: '8px 16px',
-                borderRadius: 8,
-                background: 'rgba(56, 189, 248, 0.15)',
-                border: '1px solid rgba(56, 189, 248, 0.3)',
-                color: '#38BDF8',
-                fontSize: 12,
-                cursor: 'pointer'
-              }}
             >
               Retry Connection
             </button>
             <button
               type="button"
+              className="btn-secondary"
               onClick={() => {
                 try {
                   localStorage.removeItem('uip_auth_token');
                   localStorage.removeItem('uip_fallback_user');
                 } catch {}
                 window.location.href = '/login';
-              }}
-              style={{
-                padding: '8px 16px',
-                borderRadius: 8,
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                color: '#94A3B8',
-                fontSize: 12,
-                cursor: 'pointer'
               }}
             >
               Return to Login
@@ -187,7 +171,7 @@ function MainAppShellLayout() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell user-portal-root">
       <Background3D />
       <Sidebar />
       <div className="app-main-content">

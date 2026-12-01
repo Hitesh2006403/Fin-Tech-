@@ -74,13 +74,13 @@ export function LeanWeekSavings() {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Current Available Cash: <strong style={{ color: 'var(--accent-primary)', fontSize: 13.5, fontFeatureSettings: 'tnum', textShadow: '0 0 10px rgba(56, 189, 248, 0.35)', marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
+            Current Available Cash: <strong style={{ color: 'var(--accent-primary)', fontSize: 13.5, fontVariantNumeric: 'tabular-nums', marginLeft: 4 }}>{formatINR(balanceDetails.availableCash)}</strong>
           </span>
         </div>
       </div>
 
       {reserveSuccessMsg && (
-        <div style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#34D399', padding: '12px 18px', borderRadius: 10, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10, backdropFilter: 'blur(10px)', boxShadow: '0 0 20px rgba(16, 185, 129, 0.15)' }}>
+        <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.30)', color: '#047857', padding: '12px 18px', borderRadius: 12, marginBottom: 20, fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={16} />
           <span style={{ fontWeight: 600 }}>{reserveSuccessMsg}</span>
         </div>
@@ -105,10 +105,10 @@ export function LeanWeekSavings() {
             <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>
               Currently Designated
             </div>
-            <div style={{ fontSize: 28, fontWeight: 800, color: '#10B981', fontFeatureSettings: 'tnum', textShadow: '0 0 16px rgba(16, 185, 129, 0.4)' }}>
+            <div style={{ fontSize: 28, fontWeight: 800, color: '#047857', fontVariantNumeric: 'tabular-nums' }}>
               {formatINR(calculation.currentDesignatedReserve)}
             </div>
-            <div style={{ fontSize: 12, color: '#10B981', marginTop: 4, fontWeight: 600 }}>
+            <div style={{ fontSize: 12, color: '#047857', marginTop: 4, fontWeight: 600 }}>
               {calculation.progressPct}% Funded
             </div>
           </div>
@@ -117,7 +117,7 @@ export function LeanWeekSavings() {
             <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>
               Remaining to Goal
             </div>
-            <div style={{ fontSize: 28, fontWeight: 800, color: calculation.remainingGoal > 0 ? 'var(--accent-primary)' : '#10B981', fontFeatureSettings: 'tnum', textShadow: calculation.remainingGoal > 0 ? '0 0 16px rgba(56, 189, 248, 0.4)' : '0 0 16px rgba(16, 185, 129, 0.4)' }}>
+            <div style={{ fontSize: 28, fontWeight: 800, color: calculation.remainingGoal > 0 ? '#172033' : '#047857', fontVariantNumeric: 'tabular-nums' }}>
               {formatINR(calculation.remainingGoal)}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -144,14 +144,13 @@ export function LeanWeekSavings() {
             <span>Buffer Progress</span>
             <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>{calculation.progressPct}% Complete</span>
           </div>
-          <div style={{ height: 14, borderRadius: 8, background: 'rgba(11, 18, 32, 0.8)', border: '1px solid var(--border-glass)', overflow: 'hidden', padding: 2 }}>
+          <div style={{ height: 14, borderRadius: 8, background: '#E9EEF3', border: '1px solid #DCE4EB', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.3), inset -2px -2px 5px rgba(255, 255, 255, 0.85)', overflow: 'hidden', padding: 2 }}>
             <div
               style={{
                 width: `${calculation.progressPct}%`,
                 height: '100%',
-                background: calculation.progressPct >= 100 ? '#10B981' : 'linear-gradient(90deg, var(--accent-primary) 0%, var(--accent-secondary) 60%, #10B981 100%)',
+                background: 'linear-gradient(90deg, #059669 0%, #10B981 100%)',
                 borderRadius: 6,
-                boxShadow: '0 0 14px rgba(56, 189, 248, 0.4)',
                 transition: 'width 0.4s ease'
               }}
             />
@@ -276,17 +275,8 @@ export function LeanWeekSavings() {
                 <button
                   key={amt}
                   type="button"
-                  style={{
-                    background: 'rgba(15, 23, 42, 0.6)',
-                    border: '1px solid var(--border-glass)',
-                    padding: '8px 14px',
-                    borderRadius: 8,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: 'var(--text-secondary)',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
+                  className="btn-secondary"
+                  style={{ padding: '7px 14px', fontSize: 12 }}
                   onClick={() => setAddReserveAmount(amt)}
                 >
                   +{formatINR(amt)}
@@ -305,7 +295,7 @@ export function LeanWeekSavings() {
             </button>
           </form>
 
-          <div style={{ marginTop: 22, paddingTop: 16, borderTop: '1px solid var(--border-glass)', fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+          <div style={{ marginTop: 22, paddingTop: 16, borderTop: '1px solid #DCE4EB', fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
             <ShieldCheck size={15} color="#10B981" style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />
             <span>
               <strong style={{ color: 'var(--text-primary)' }}>Double-Counting Protection:</strong> Earmarked reserves are excluded from your Safe-to-Spend calculator to ensure your buffer remains intact during emergencies.

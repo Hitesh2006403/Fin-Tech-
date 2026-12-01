@@ -93,7 +93,7 @@ export function IncomeManagement() {
             <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Received in Bank</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981', boxShadow: '0 0 8px rgba(16, 185, 129, 0.7)' }}></span>
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#10B981', fontFeatureSettings: 'tnum', textShadow: '0 0 14px rgba(16, 185, 129, 0.35)' }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#047857', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalReceived)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -106,7 +106,7 @@ export function IncomeManagement() {
             <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Confirmed Invoices</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent-primary)', boxShadow: '0 0 8px var(--accent-primary)' }}></span>
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--accent-primary)', fontFeatureSettings: 'tnum', textShadow: '0 0 14px rgba(56, 189, 248, 0.35)' }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#1D4ED8', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalConfirmed)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -119,7 +119,7 @@ export function IncomeManagement() {
             <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Uncertain Pitches</span>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B', boxShadow: '0 0 8px rgba(245, 158, 11, 0.7)' }}></span>
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#F59E0B', fontFeatureSettings: 'tnum', textShadow: '0 0 14px rgba(245, 158, 11, 0.35)' }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#B45309', fontVariantNumeric: 'tabular-nums' }}>
             {formatINR(totalUncertain)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -154,7 +154,7 @@ export function IncomeManagement() {
           />
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(11, 18, 32, 0.8)', padding: 4, borderRadius: 10, border: '1px solid var(--border-glass)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
           {[
             { id: 'all', label: 'All Streams' },
             { id: 'received', label: 'Received' },
@@ -165,16 +165,16 @@ export function IncomeManagement() {
               key={tab.id}
               type="button"
               style={{
-                border: statusFilter === tab.id ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid transparent',
-                background: statusFilter === tab.id ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.25) 0%, rgba(167, 139, 250, 0.25) 100%)' : 'transparent',
-                color: statusFilter === tab.id ? '#FFFFFF' : 'var(--text-secondary)',
-                fontWeight: statusFilter === tab.id ? 700 : 500,
+                border: 'none',
+                background: statusFilter === tab.id ? '#059669' : 'transparent',
+                color: statusFilter === tab.id ? '#FFFFFF' : '#64748B',
+                fontWeight: statusFilter === tab.id ? 700 : 600,
                 fontSize: 12.5,
-                padding: '6px 14px',
+                padding: '7px 14px',
                 borderRadius: 8,
                 cursor: 'pointer',
-                transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                boxShadow: statusFilter === tab.id ? '0 0 12px rgba(56, 189, 248, 0.2)' : 'none'
+                transition: 'all 0.18s ease',
+                boxShadow: statusFilter === tab.id ? '3px 3px 8px rgba(5, 150, 105, 0.25)' : 'none'
               }}
               onClick={() => setStatusFilter(tab.id)}
             >
@@ -220,7 +220,7 @@ export function IncomeManagement() {
 
                     <td style={{ color: 'var(--text-secondary)' }}>{inc.source || 'Direct Client'}</td>
 
-                    <td className="num-val" style={{ color: inc.status === 'received' ? '#10B981' : 'var(--accent-primary)', fontSize: 14, fontWeight: 700, textShadow: inc.status === 'received' ? '0 0 8px rgba(16, 185, 129, 0.3)' : '0 0 8px rgba(56, 189, 248, 0.3)' }}>
+                    <td className="num-val" style={{ color: inc.status === 'received' ? '#047857' : '#1D4ED8', fontSize: 14, fontWeight: 700 }}>
                       +{formatINR(inc.amount)}
                     </td>
 
