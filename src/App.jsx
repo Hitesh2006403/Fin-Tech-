@@ -224,7 +224,8 @@ function AppRoutes() {
         <Route path="/register" element={<RegisterRoute />} />
         <Route path="/setup" element={<SetupWizardRoute />} />
         <Route path="/onboarding" element={<Navigate to="/setup" replace />} />
-        <Route path="/reset-password" element={<AuthPage initialMode="forgot" />} />
+        <Route path="/forgot-password" element={<AuthPage initialMode="forgot" />} />
+        <Route path="/reset-password" element={<UpdatePasswordPage />} />
         <Route path="/update-password" element={<UpdatePasswordPage />} />
 
         {/* OAuth Callback Handlers (Prevents 404 Route Unresolved on OAuth redirect return) */}

@@ -13,12 +13,24 @@ import {
 } from './auth.js';
 import { db, verifyPassword, hashPassword } from './db.js';
 import {
+  calculateSafeToSpend,
+  generateCashFlowForecast,
+  simulatePaymentDelay,
+  calculateLeanWeekSavings,
+  getTodayInTimezone,
+  normalizeTimezone
+} from './services/financialService.js';
+import {
   isSupabaseConfigured,
   supabase,
   supabaseUrl,
   testSupabaseCloudConnection
 } from './supabase.js';
-import { sendPasswordRecoveryEmail, isPasswordRecoveryEnabled } from './emailService.js';
+import {
+  sendPasswordResetEmail,
+  isPasswordRecoveryEnabled,
+  isResendConfigured
+} from './services/emailService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -77,6 +89,10 @@ app.use((req, res, next) => {
       req.url.startsWith('/preferences') ||
       req.url.startsWith('/incomes') ||
       req.url.startsWith('/expenses') ||
+      req.url.startsWith('/savings') ||
+      req.url.startsWith('/notifications') ||
+      req.url.startsWith('/scenarios') ||
+      req.url.startsWith('/demo/') ||
       req.url.startsWith('/health') ||
       req.url.startsWith('/database/') ||
       req.url.startsWith('/session/')
@@ -142,8 +158,8 @@ app.get('/api', (req, res) => {
   });
 });
 
-// Session authentication middleware (supports HttpOnly cookie & Bearer token header)
-function authenticate(req, res, next) {
+// Session authentication middleware (supports HttpOnly cookie, Bearer sess_ token, and Supabase Auth JWT)
+async function authenticate(req, res, next) {
   let sessionId = req.cookies?.session_token;
   if (!sessionId && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
     sessionId = req.headers.authorization.slice(7).trim();
@@ -155,13 +171,37 @@ function authenticate(req, res, next) {
   }
 
   const session = db.getSession(sessionId);
-  if (!session) {
-    req.user = null;
+  if (session) {
+    const user = db.getUserById(session.userId) || session.user;
+    req.user = user || null;
     return next();
   }
 
-  const user = db.getUserById(session.userId) || session.user;
-  req.user = user || null;
+  // Fallback for authenticated Supabase Auth JWTs (Bearer eyJ...)
+  if (isSupabaseConfigured && supabase && typeof sessionId === 'string' && sessionId.split('.').length === 3) {
+    try {
+      const { data, error } = await supabase.auth.getUser(sessionId);
+      if (!error && data?.user) {
+        const supaUser = data.user;
+        const email = (supaUser.email || '').toLowerCase();
+        const isAdmin = db.isAuthorizedAdminEmail(email);
+        const existingLocal = db.getUserById(supaUser.id) || (email ? db.getUserByEmail(email) : null);
+        req.user = existingLocal || {
+          id: supaUser.id,
+          email,
+          name: supaUser.user_metadata?.full_name || supaUser.user_metadata?.name || email.split('@')[0] || 'User',
+          role: isAdmin ? 'Super Administrator' : 'Treasury Planner',
+          isAdmin,
+          authProvider: 'supabase'
+        };
+        return next();
+      }
+    } catch {
+      // Invalid or expired Supabase JWT -> remains unauthenticated
+    }
+  }
+
+  req.user = null;
   next();
 }
 
@@ -433,11 +473,84 @@ app.post('/api/auth/onboarding', (req, res) => {
   });
 });
 
+// Sliding-window in-memory rate limiter for sensitive auth endpoints
+function createRateLimiter({ windowMs, maxRequests, keyGenerator, message }) {
+  const buckets = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = keyGenerator(req);
+    const entry = buckets.get(key);
+    const activeTimestamps = entry ? entry.filter((ts) => now - ts < windowMs) : [];
+
+    if (activeTimestamps.length >= maxRequests) {
+      return res.status(429).json({
+        success: false,
+        error: message || 'Too many requests. Please wait a few minutes before trying again.'
+      });
+    }
+
+    activeTimestamps.push(now);
+    buckets.set(key, activeTimestamps);
+
+    if (buckets.size > 2000) {
+      for (const [k, stamps] of buckets.entries()) {
+        if (!stamps.some((ts) => now - ts < windowMs)) {
+          buckets.delete(k);
+        }
+      }
+    }
+
+    next();
+  };
+}
+
+const forgotPasswordRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 5,
+  keyGenerator: (req) => {
+    const ip = req.ip || '127.0.0.1';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : 'anonymous';
+    return `forgot:${ip}:${email}`;
+  },
+  message: 'Too many password reset requests. Please wait up to 15 minutes before trying again.'
+});
+
+const resetPasswordRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 15,
+  keyGenerator: (req) => `reset:${req.ip || '127.0.0.1'}`,
+  message: 'Too many password reset attempts. Please wait a few minutes and try again.'
+});
+
+function resolveResetBaseUrl(requestedRedirect) {
+  const configured = (process.env.APP_URL || process.env.FRONTEND_URL || APP_ORIGIN || 'http://localhost:5173').replace(/\/+$/, '');
+  if (!requestedRedirect || typeof requestedRedirect !== 'string') {
+    return configured;
+  }
+  try {
+    const parsed = new URL(requestedRedirect);
+    const allowedOrigins = new Set([
+      new URL(configured).origin,
+      'http://localhost:5173',
+      'http://localhost:5174',
+      'https://fin-tech-vert-alpha.vercel.app'
+    ]);
+    if (allowedOrigins.has(parsed.origin)) {
+      return parsed.origin;
+    }
+  } catch {
+    // Ignore malformed redirectTo
+  }
+  return configured;
+}
+
 // 7a. Password Recovery - Availability Status Check
 app.get('/api/auth/password-recovery-status', (req, res) => {
   const enabled = isPasswordRecoveryEnabled();
   return res.json({
     enabled,
+    provider: 'resend',
+    configured: isResendConfigured(),
     message: enabled
       ? 'Password recovery service is active.'
       : 'Password recovery is temporarily unavailable. Please try again later.'
@@ -445,14 +558,13 @@ app.get('/api/auth/password-recovery-status', (req, res) => {
 });
 
 // 7b. Password Recovery - Request Reset Link
-app.post('/api/auth/forgot-password', async (req, res) => {
+app.post('/api/auth/forgot-password', forgotPasswordRateLimiter, async (req, res) => {
   try {
-    // 1. Backend-Enforced Feature Flag (5-Day Maintenance Disablement)
     if (!isPasswordRecoveryEnabled()) {
       const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : 'unspecified';
       db.addSecurityLog({
         event: 'Password Recovery Attempt Blocked',
-        details: `Password recovery submission blocked (temporarily disabled for maintenance) for ${email}`,
+        details: `Password recovery submission blocked (disabled by configuration) for ${email}`,
         actor: email,
         ip: req.ip || '127.0.0.1',
         status: 'blocked',
@@ -466,7 +578,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
       });
     }
 
-    const { email, redirectTo } = req.body;
+    const { email, redirectTo } = req.body || {};
     if (!email || typeof email !== 'string') {
       return res.status(400).json({ error: 'Email address is required.' });
     }
@@ -478,49 +590,38 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     }
 
     const normalizedEmail = trimmedEmail.toLowerCase();
-    const targetRedirect = redirectTo || `${APP_ORIGIN}/update-password`;
-
-    // 1. Direct Email Delivery via Nodemailer (Guarantees delivery from sender to recipient)
+    const baseUrl = resolveResetBaseUrl(redirectTo);
     const existingUser = db.getUserByEmail(normalizedEmail);
-    const recoveryData = db.createPasswordRecoveryToken(normalizedEmail);
-    if (recoveryData?.token) {
-      const directRecoveryLink = `${targetRedirect}?token=${recoveryData.token}&email=${encodeURIComponent(normalizedEmail)}`;
-      try {
-        await sendPasswordRecoveryEmail({
-          toEmail: normalizedEmail,
-          recoveryLink: directRecoveryLink,
-          recipientName: existingUser?.name || 'FinSight User'
-        });
-      } catch (mailErr) {
-        console.warn('[Direct Mailer Error]:', mailErr.message);
+
+    if (existingUser) {
+      const recoveryData = db.createPasswordRecoveryToken(normalizedEmail, existingUser.id);
+      if (recoveryData?.token) {
+        const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(recoveryData.token)}`;
+        try {
+          await sendPasswordResetEmail({
+            to: normalizedEmail,
+            resetUrl,
+            recipientName: existingUser.name || 'FinSight User'
+          });
+        } catch (mailErr) {
+          console.warn('[Resend Mailer Notice]:', mailErr.message);
+        }
       }
     }
 
-    // 2. Also trigger Supabase Auth recovery if configured
-    if (isSupabaseConfigured && supabase) {
-      try {
-        await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-          redirectTo: targetRedirect
-        });
-      } catch (sbErr) {
-        console.warn('[Supabase Auth recovery notice]:', sbErr.message);
-      }
-    }
-
-    // Record security audit log
     db.addSecurityLog({
       event: 'Password Recovery Requested',
-      details: `Password recovery request initiated for ${normalizedEmail}`,
+      details: `Password recovery request processed for ${normalizedEmail}`,
       actor: normalizedEmail,
       ip: req.ip || '127.0.0.1',
       status: 'success',
       severity: 'info'
     });
 
-    // Generic response: do not reveal whether an account exists
+    // Generic response: never reveal whether an account exists
     return res.json({
       success: true,
-      message: 'If an account exists for this email address, a password recovery link will be sent.'
+      message: 'If an account exists for this email address, a password reset link will be sent.'
     });
   } catch (err) {
     console.error('Password recovery error:', err);
@@ -528,27 +629,54 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   }
 });
 
-// 7c. Password Recovery - Submit New Password
-app.post('/api/auth/update-password', async (req, res) => {
+// 7c. Password Recovery - Pre-validate Reset Token (read-only, non-consuming)
+function handleVerifyResetToken(req, res) {
+  const token = req.query?.token || req.body?.token;
+  const check = db.verifyPasswordRecoveryToken(token);
+  if (!check.valid) {
+    return res.status(401).json({
+      valid: false,
+      error: check.error || 'Invalid or expired reset token.'
+    });
+  }
+  return res.json({
+    valid: true,
+    expiresAt: check.expiresAt
+  });
+}
+
+app.get('/api/auth/verify-reset-token', handleVerifyResetToken);
+app.post('/api/auth/verify-reset-token', handleVerifyResetToken);
+
+// 7d. Password Recovery - Submit New Password (/reset-password and legacy /update-password)
+async function handleResetPassword(req, res) {
   try {
-    const password = req.body.password || req.body.newPassword;
-    const recoveryToken = req.body.token || req.body.recoveryToken;
+    const password = req.body?.newPassword || req.body?.password;
+    const confirmPassword = req.body?.confirmPassword;
+    const recoveryToken = req.body?.token || req.body?.recoveryToken;
+
     if (!password || typeof password !== 'string' || password.length < 8) {
       return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
     }
 
-    let targetEmail = null;
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      return res.status(400).json({ error: 'Passwords do not match.' });
+    }
 
-    // 1. Verify direct recovery token issued by backend
+    let targetEmail = null;
+    let tokenErrorMsg = null;
+
+    // 1. Verify direct SHA-256 recovery token issued by backend
     if (recoveryToken) {
-      const directCheck = db.verifyPasswordRecoveryToken(recoveryToken, req.body.email);
+      const directCheck = db.verifyPasswordRecoveryToken(recoveryToken, req.body?.email || null);
       if (directCheck.valid) {
         targetEmail = directCheck.email;
-        db.consumePasswordRecoveryToken(recoveryToken);
+      } else {
+        tokenErrorMsg = directCheck.error;
       }
     }
 
-    // 2. Verify recoveryToken with Supabase Auth if provided and not yet verified
+    // 2. Fallback: verify Supabase Auth recovery token if provided and not yet verified
     if (!targetEmail && recoveryToken && isSupabaseConfigured && supabase) {
       try {
         const { data, error: sbAuthErr } = await supabase.auth.getUser(recoveryToken);
@@ -560,23 +688,38 @@ app.post('/api/auth/update-password', async (req, res) => {
       }
     }
 
-    // 3. Authenticated session on Express backend
-    if (!targetEmail && req.user?.email) {
+    // 3. Authenticated session fallback ONLY when no recoveryToken was supplied
+    if (!targetEmail && !recoveryToken && req.user?.email) {
       targetEmail = req.user.email.toLowerCase().trim();
     }
 
-    // Security requirement: Must have verified recovery token or authenticated session.
-    // Unauthenticated visitors are rejected to protect arbitrary accounts.
     if (!targetEmail) {
       return res.status(401).json({
-        error: 'Invalid or expired recovery session. Please request a new password recovery link.'
+        error: tokenErrorMsg || 'Invalid or expired recovery session. Please request a new password recovery link.'
       });
     }
 
-    // Update password in local database
-    const updated = db.updateUserPasswordByEmail(targetEmail, password);
+    // Update password in local database (uses crypto.scryptSync with random salt)
+    const updatedUser = db.updateUserPasswordByEmail(targetEmail, password);
+    if (!updatedUser) {
+      return res.status(404).json({ error: 'User account not found.' });
+    }
 
-    // Record security audit log
+    // Single-use token enforcement: consume and invalidate any remaining active tokens
+    if (recoveryToken) {
+      db.consumePasswordRecoveryToken(recoveryToken);
+    }
+    db.invalidatePasswordRecoveryTokensForUser(targetEmail, updatedUser.id);
+
+    // Best-effort sync to Supabase Auth if this user has a Supabase UUID
+    if (isSupabaseConfigured && supabase && updatedUser.id && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(updatedUser.id)) {
+      try {
+        await supabase.auth.admin.updateUserById(updatedUser.id, { password });
+      } catch (sbSyncErr) {
+        console.warn('[Supabase Password Sync Notice]:', sbSyncErr.message);
+      }
+    }
+
     db.addSecurityLog({
       event: 'Password Reset Completed',
       details: `Password was successfully updated for account ${targetEmail}`,
@@ -594,7 +737,10 @@ app.post('/api/auth/update-password', async (req, res) => {
     console.error('Update password error:', err);
     return res.status(500).json({ error: 'Internal server error while updating password.' });
   }
-});
+}
+
+app.post('/api/auth/reset-password', resetPasswordRateLimiter, handleResetPassword);
+app.post('/api/auth/update-password', resetPasswordRateLimiter, handleResetPassword);
 
 // 8. Health and Configuration Diagnostic
 app.get('/api/health', (req, res) => {
@@ -969,16 +1115,81 @@ function requireAuth(req, res, next) {
   next();
 }
 
-// 1. Get all financial data for current user
-app.get('/api/financials', requireAuth, (req, res) => {
-  const data = db.getUserFinancials(req.user.id);
+// 1. Get all financial data + authoritative backend calculations for current user
+app.get('/api/financials', requireAuth, async (req, res) => {
+  const data = await db.getUserFinancialSnapshotAsync(req.user.id);
   res.json({ success: true, data });
+});
+
+// 1b. Authoritative backend calculator endpoint (Safe-to-Spend, Forecast, Delay Simulation, Savings)
+app.post('/api/financials/calculate', requireAuth, (req, res) => {
+  const raw = db.getUserFinancialSnapshot(req.user.id);
+  const {
+    safetyBuffer,
+    horizonDays,
+    scenario,
+    includeDiscretionary,
+    forecastDays,
+    delayConfig,
+    savingsOverride
+  } = req.body || {};
+
+  const tz = normalizeTimezone(req.user?.timezone || raw.preferences?.timezone);
+  const currentDateStr = getTodayInTimezone(tz);
+  const availableCash = raw.computed?.balanceDetails?.availableCash ?? 0;
+  const effBuffer = safetyBuffer !== undefined ? Number(safetyBuffer) : (raw.preferences?.safetyBuffer ?? 25000);
+  const effHorizon = horizonDays !== undefined ? Number(horizonDays) : (raw.preferences?.defaultHorizonDays ?? 30);
+  const effScenario = scenario || raw.preferences?.defaultScenario || 'expected';
+
+  const safeToSpend = calculateSafeToSpend({
+    availableCash,
+    incomes: raw.incomes,
+    expenses: raw.expenses,
+    safetyBuffer: effBuffer,
+    horizonDays: effHorizon,
+    currentDateStr,
+    scenario: effScenario,
+    includeDiscretionary: includeDiscretionary !== undefined ? Boolean(includeDiscretionary) : true
+  });
+
+  const forecast = generateCashFlowForecast({
+    availableCash,
+    incomes: raw.incomes,
+    expenses: raw.expenses,
+    safetyBuffer: effBuffer,
+    days: forecastDays !== undefined ? Number(forecastDays) : effHorizon,
+    startDateStr: currentDateStr,
+    scenario: effScenario
+  });
+
+  const simulation = delayConfig ? simulatePaymentDelay({
+    availableCash,
+    incomes: raw.incomes,
+    expenses: raw.expenses,
+    safetyBuffer: effBuffer,
+    delayConfig,
+    scenario: effScenario,
+    startDateStr: currentDateStr
+  }) : null;
+
+  const leanWeekCalculations = calculateLeanWeekSavings(savingsOverride || raw.leanSavings);
+
+  res.json({
+    success: true,
+    currentDateStr,
+    timezone: tz,
+    safeToSpend,
+    forecast,
+    simulation,
+    leanWeekCalculations
+  });
 });
 
 // 2. Update user planning preferences
 app.put('/api/preferences', requireAuth, (req, res) => {
   const updated = db.updateUserPreferences(req.user.id, req.body);
-  res.json({ success: true, preferences: updated });
+  const snapshot = db.getUserFinancialSnapshot(req.user.id);
+  res.json({ success: true, preferences: updated, snapshot });
 });
 
 // 3. Incomes CRUD
@@ -988,18 +1199,21 @@ app.post('/api/incomes', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'Title, amount, expected date, and status are required' });
   }
   const income = db.addIncome(req.user.id, req.body);
-  res.status(201).json({ success: true, income });
+  const snapshot = db.getUserFinancialSnapshot(req.user.id);
+  res.status(201).json({ success: true, income, snapshot });
 });
 
 app.put('/api/incomes/:id', requireAuth, (req, res) => {
   const updated = db.updateIncome(req.user.id, req.params.id, req.body);
   if (!updated) return res.status(404).json({ error: 'Income entry not found' });
-  res.json({ success: true, income: updated });
+  const snapshot = db.getUserFinancialSnapshot(req.user.id);
+  res.json({ success: true, income: updated, snapshot });
 });
 
 app.delete('/api/incomes/:id', requireAuth, (req, res) => {
   db.deleteIncome(req.user.id, req.params.id);
-  res.json({ success: true, message: 'Income deleted' });
+  const snapshot = db.getUserFinancialSnapshot(req.user.id);
+  res.json({ success: true, message: 'Income deleted', snapshot });
 });
 
 // 4. Expenses & Bills CRUD
@@ -1009,24 +1223,28 @@ app.post('/api/expenses', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'Title, category, amount, and due date are required' });
   }
   const expense = db.addExpense(req.user.id, req.body);
-  res.status(201).json({ success: true, expense });
+  const snapshot = db.getUserFinancialSnapshot(req.user.id);
+  res.status(201).json({ success: true, expense, snapshot });
 });
 
 app.put('/api/expenses/:id', requireAuth, (req, res) => {
   const updated = db.updateExpense(req.user.id, req.params.id, req.body);
   if (!updated) return res.status(404).json({ error: 'Expense entry not found' });
-  res.json({ success: true, expense: updated });
+  const snapshot = db.getUserFinancialSnapshot(req.user.id);
+  res.json({ success: true, expense: updated, snapshot });
 });
 
 app.delete('/api/expenses/:id', requireAuth, (req, res) => {
   db.deleteExpense(req.user.id, req.params.id);
-  res.json({ success: true, message: 'Expense deleted' });
+  const snapshot = db.getUserFinancialSnapshot(req.user.id);
+  res.json({ success: true, message: 'Expense deleted', snapshot });
 });
 
 // 5. Lean-Week Savings
 app.put('/api/savings', requireAuth, (req, res) => {
   const updated = db.updateSavings(req.user.id, req.body);
-  res.json({ success: true, leanSavings: updated });
+  const snapshot = db.getUserFinancialSnapshot(req.user.id);
+  res.json({ success: true, leanSavings: updated, savingsGoals: updated, snapshot });
 });
 
 app.post('/api/savings/deposit', requireAuth, (req, res) => {
@@ -1035,7 +1253,8 @@ app.post('/api/savings/deposit', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'Valid deposit amount required' });
   }
   const updated = db.contributeSavings(req.user.id, amount);
-  res.json({ success: true, leanSavings: updated });
+  const snapshot = db.getUserFinancialSnapshot(req.user.id);
+  res.json({ success: true, leanSavings: updated, savingsGoals: updated, snapshot });
 });
 
 // 6. Notifications
@@ -1062,13 +1281,15 @@ app.post('/api/scenarios', requireAuth, (req, res) => {
 
 // 8. Demo Data Actions
 app.post('/api/demo/reset', requireAuth, (req, res) => {
-  const financials = db.resetUserToDemo(req.user.id);
-  res.json({ success: true, message: 'Reset to demo dataset', data: financials });
+  db.resetUserToDemo(req.user.id);
+  const data = db.getUserFinancialSnapshot(req.user.id);
+  res.json({ success: true, message: 'Reset to demo dataset', data, financials: data });
 });
 
 app.post('/api/demo/clear', requireAuth, (req, res) => {
-  const financials = db.clearUserData(req.user.id);
-  res.json({ success: true, message: 'Cleared all financial records', data: financials });
+  db.clearUserData(req.user.id);
+  const data = db.getUserFinancialSnapshot(req.user.id);
+  res.json({ success: true, message: 'Cleared all financial records', data, financials: data });
 });
 
 // 9. Database & Supabase Status

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext.jsx';
-import { formatINR, toISODate } from '../services/financialEngine.js';
+import { formatINR, getTodayInTimezone, classifyIncomeStatus } from '../services/financialEngine.js';
 import {
   TrendingUp,
   Plus,
@@ -16,38 +16,45 @@ import {
 } from 'lucide-react';
 
 export function IncomeManagement() {
-  const { incomes, addIncome, editIncome, deleteIncome, markIncomeReceived, setQuickAddModalOpen } = useApp();
+  const { incomes, currentDateStr, addIncome, editIncome, deleteIncome, markIncomeReceived, setQuickAddModalOpen } = useApp();
 
+  const todayStr = currentDateStr || getTodayInTimezone();
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'received' | 'confirmed' | 'uncertain'
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'received' | 'confirmed' | 'uncertain' | 'overdue'
   const [editingIncome, setEditingIncome] = useState(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
   const [receiveModalIncome, setReceiveModalIncome] = useState(null);
-  const [receiveDate, setReceiveDate] = useState(toISODate(new Date()));
+  const [receiveDate, setReceiveDate] = useState(todayStr);
 
-  const safeIncomes = Array.isArray(incomes) ? incomes : [];
+  const safeIncomes = (Array.isArray(incomes) ? incomes : []).map(inc => classifyIncomeStatus(inc, todayStr)).filter(Boolean);
 
   // Summary Metrics
   const totalReceived = safeIncomes
-    .filter(i => i && i.status === 'received')
+    .filter(i => i.status === 'received')
     .reduce((s, i) => s + Number(i.amount || 0), 0);
 
   const totalConfirmed = safeIncomes
-    .filter(i => i && i.status === 'confirmed')
+    .filter(i => i.status === 'confirmed' && !i.isOverdue)
     .reduce((s, i) => s + Number(i.amount || 0), 0);
 
   const totalUncertain = safeIncomes
-    .filter(i => i && i.status === 'uncertain')
+    .filter(i => i.status === 'uncertain' && !i.isOverdue)
     .reduce((s, i) => s + Number(i.amount || 0), 0);
 
-  const totalPipeline = totalReceived + totalConfirmed + totalUncertain;
+  const overdueIncomes = safeIncomes.filter(i => i.isOverdue);
+  const totalOverdueIncome = overdueIncomes.reduce((s, i) => s + Number(i.amount || 0), 0);
+
+  const totalPipeline = safeIncomes.reduce((s, i) => s + Number(i.amount || 0), 0);
 
   // Filtered List
   const filteredIncomes = safeIncomes.filter(inc => {
-    if (!inc) return false;
     const matchesSearch = (inc.title || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
                           (inc.source && inc.source.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesStatus = statusFilter === 'all' || inc.status === statusFilter;
+    const matchesStatus = statusFilter === 'all'
+      ? true
+      : statusFilter === 'overdue'
+      ? inc.isOverdue
+      : inc.status === statusFilter && !inc.isOverdue;
     return matchesSearch && matchesStatus;
   });
 
@@ -136,7 +143,9 @@ export function IncomeManagement() {
             {formatINR(totalPipeline)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-            All active freelance revenue streams.
+            {overdueIncomes.length > 0
+              ? `${overdueIncomes.length} overdue unreceived (${formatINR(totalOverdueIncome)})`
+              : 'All active freelance revenue streams.'}
           </div>
         </div>
       </div>
@@ -154,12 +163,13 @@ export function IncomeManagement() {
           />
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
+        <div className="filter-chips-row" style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#E9EEF3', padding: 4, borderRadius: 11, border: '1px solid #DCE4EB', boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.28), inset -2px -2px 5px rgba(255, 255, 255, 0.85)' }}>
           {[
             { id: 'all', label: 'All Streams' },
             { id: 'received', label: 'Received' },
             { id: 'confirmed', label: 'Confirmed' },
-            { id: 'uncertain', label: 'Uncertain' }
+            { id: 'uncertain', label: 'Uncertain' },
+            { id: 'overdue', label: `Overdue (${overdueIncomes.length})` }
           ].map(tab => (
             <button
               key={tab.id}
@@ -237,6 +247,11 @@ export function IncomeManagement() {
                         <span className="badge badge-success">
                           <CheckCircle2 size={12} />
                           <span>Received</span>
+                        </span>
+                      ) : inc.isOverdue ? (
+                        <span className="badge badge-danger">
+                          <AlertCircle size={12} />
+                          <span>Overdue ({inc.daysOverdue}d)</span>
                         </span>
                       ) : inc.status === 'confirmed' ? (
                         <span className="badge badge-purple">

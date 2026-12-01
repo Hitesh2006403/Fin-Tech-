@@ -99,12 +99,12 @@ export function OAuthCallbackHandler() {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      background: '#0B1220',
+      background: '#E9EEF3',
       position: 'relative',
       padding: '24px',
-      color: '#F8FAFC',
-      fontFamily: "'Plus Jakarta Sans', sans-serif"
-    }}>
+      color: '#172033',
+      fontFamily: "'Inter', sans-serif"
+    }} className="user-portal-root">
       <Background3D />
 
       <div style={{
@@ -112,15 +112,12 @@ export function OAuthCallbackHandler() {
         zIndex: 10,
         maxWidth: 460,
         width: '100%',
-        background: 'rgba(15, 23, 42, 0.88)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
-        border: '1px solid rgba(255, 255, 255, 0.1)',
-        borderTop: '1px solid rgba(56, 189, 248, 0.45)',
+        background: '#F1F5F9',
+        border: '1px solid #DCE4EB',
         borderRadius: 20,
         padding: '36px 28px',
         textAlign: 'center',
-        boxShadow: '0 25px 60px rgba(0, 0, 0, 0.6), 0 0 35px rgba(56, 189, 248, 0.15)'
+        boxShadow: '6px 6px 14px rgba(163, 177, 198, 0.35), -6px -6px 14px rgba(255, 255, 255, 0.85)'
       }}>
         {errorMessage ? (
           <>

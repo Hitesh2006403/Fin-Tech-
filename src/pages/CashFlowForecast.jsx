@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext.jsx';
 import { formatINR, generateCashFlowForecast } from '../services/financialEngine.js';
 import { CashFlowChart } from '../components/charts/CashFlowChart.jsx';
@@ -15,10 +15,19 @@ import {
 } from 'lucide-react';
 
 export function CashFlowForecast() {
-  const { balanceDetails, incomes, expenses, preferences, setActiveRoute } = useApp();
+  const { balanceDetails, incomes, expenses, preferences, currentDateStr, setActiveRoute } = useApp();
 
-  const [timeRange, setTimeRange] = useState(30); // 7, 14, 30, 60, 90
-  const [scenario, setScenario] = useState('expected'); // 'conservative' | 'expected' | 'optimistic'
+  const [timeRange, setTimeRange] = useState(preferences?.defaultHorizonDays ?? 30); // 7, 14, 30, 60, 90
+  const [scenario, setScenario] = useState(preferences?.defaultScenario ?? 'expected'); // 'conservative' | 'expected' | 'optimistic'
+
+  useEffect(() => {
+    if (preferences?.defaultHorizonDays !== undefined) {
+      setTimeRange(Number(preferences.defaultHorizonDays));
+    }
+    if (preferences?.defaultScenario) {
+      setScenario(preferences.defaultScenario);
+    }
+  }, [preferences?.defaultHorizonDays, preferences?.defaultScenario]);
 
   const forecastResult = generateCashFlowForecast({
     availableCash: balanceDetails.availableCash,
@@ -26,6 +35,7 @@ export function CashFlowForecast() {
     expenses,
     safetyBuffer: preferences.safetyBuffer,
     days: timeRange,
+    startDateStr: currentDateStr,
     scenario
   });
 

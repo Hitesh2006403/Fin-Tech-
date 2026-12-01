@@ -73,17 +73,23 @@ export function UpdatePasswordPage() {
         return;
       }
 
-      // Check for direct recovery token in query string (?token=...&email=...)
+      // Check for direct recovery token in query string (?token=...)
       if (search.includes('token=')) {
         const queryParams = new URLSearchParams(search);
         const token = queryParams.get('token');
         const email = queryParams.get('email');
         if (token) {
+          const check = await authService.verifyResetToken(token);
           if (!isCancelled) {
-            setRecoveryToken(token);
-            if (email) setRecoveryEmail(decodeURIComponent(email));
-            setStatus('ready');
-            cleanUrl();
+            if (check.valid) {
+              setRecoveryToken(token);
+              if (email) setRecoveryEmail(decodeURIComponent(email));
+              setStatus('ready');
+              cleanUrl();
+            } else {
+              setErrorMessage(check.error || 'This recovery link is invalid or has expired. Please request a new recovery email.');
+              setStatus('invalid');
+            }
           }
           return;
         }
@@ -160,12 +166,16 @@ export function UpdatePasswordPage() {
 
       // If no valid tokens after short delay, transition out of verifying state
       setTimeout(() => {
-        if (!isCancelled && status === 'verifying') {
-          // If already set to ready, do not overwrite
-          setStatus(prev => (prev === 'verifying' ? 'invalid' : prev));
-          setErrorMessage('No valid password recovery token was found. Your recovery link may have expired or already been used.');
+        if (!isCancelled) {
+          setStatus(prev => {
+            if (prev === 'verifying') {
+              setErrorMessage('No valid password recovery token was found. Your recovery link may have expired or already been used.');
+              return 'invalid';
+            }
+            return prev;
+          });
         }
-      }, 2000);
+      }, isSupabaseConfigured && supabase ? 1800 : 150);
     }
 
     function cleanUrl() {
@@ -208,6 +218,7 @@ export function UpdatePasswordPage() {
     try {
       await authService.updatePassword({
         password,
+        confirmPassword,
         email: recoveryEmail,
         recoveryToken
       });
@@ -314,7 +325,7 @@ export function UpdatePasswordPage() {
                 display: 'flex',
                 alignItems: 'flex-start',
                 gap: 10,
-                color: '#FCA5A5',
+                color: '#B91C1C',
                 fontSize: 13,
                 lineHeight: 1.45
               }}>
@@ -326,7 +337,7 @@ export function UpdatePasswordPage() {
             <form onSubmit={handleSubmitNewPassword} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {/* New Password Field */}
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#CBD5E1', marginBottom: 6 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#172033', marginBottom: 6 }}>
                   New Password
                 </label>
                 <div style={{ position: 'relative' }}>
@@ -340,8 +351,9 @@ export function UpdatePasswordPage() {
                     style={{
                       width: '100%',
                       padding: '11px 40px 11px 40px',
-                      background: 'rgba(8, 12, 20, 0.85)',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      background: '#E9EEF3',
+                      border: '1px solid #D5DEE7',
+                      boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.35), inset -2px -2px 5px rgba(255, 255, 255, 0.85)',
                       borderRadius: 10,
                       color: '#172033',
                       fontSize: 13.5,
@@ -389,7 +401,7 @@ export function UpdatePasswordPage() {
 
               {/* Confirm Password Field */}
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#CBD5E1', marginBottom: 6 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#172033', marginBottom: 6 }}>
                   Confirm New Password
                 </label>
                 <div style={{ position: 'relative' }}>
@@ -403,12 +415,13 @@ export function UpdatePasswordPage() {
                     style={{
                       width: '100%',
                       padding: '11px 40px 11px 40px',
-                      background: 'rgba(8, 12, 20, 0.85)',
+                      background: '#E9EEF3',
                       border: passwordMismatch
                         ? '1px solid #EF4444'
                         : passwordsMatch
                         ? '1px solid #10B981'
-                        : '1px solid rgba(255, 255, 255, 0.1)',
+                        : '1px solid #D5DEE7',
+                      boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.35), inset -2px -2px 5px rgba(255, 255, 255, 0.85)',
                       borderRadius: 10,
                       color: '#172033',
                       fontSize: 13.5,
@@ -569,7 +582,7 @@ export function UpdatePasswordPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <button
                 type="button"
-                onClick={() => navigate('/reset-password')}
+                onClick={() => navigate('/forgot-password')}
                 style={{
                   width: '100%',
                   padding: '12px 18px',

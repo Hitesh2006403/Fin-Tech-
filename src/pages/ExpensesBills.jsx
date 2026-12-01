@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext.jsx';
-import { formatINR, toISODate, diffInDays } from '../services/financialEngine.js';
+import { formatINR, getTodayInTimezone, diffInDays } from '../services/financialEngine.js';
 import {
   Receipt,
   Plus,
@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 export function ExpensesBills() {
-  const { expenses, addExpense, editExpense, deleteExpense, markExpensePaid, setQuickAddModalOpen } = useApp();
+  const { expenses, currentDateStr, addExpense, editExpense, deleteExpense, markExpensePaid, setQuickAddModalOpen } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('unpaid'); // 'all' | 'unpaid' | 'overdue' | 'paid'
@@ -24,9 +24,9 @@ export function ExpensesBills() {
   const [editingExpense, setEditingExpense] = useState(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
   const [payModalExpense, setPayModalExpense] = useState(null);
-  const [paymentDate, setPaymentDate] = useState(toISODate(new Date()));
+  const [paymentDate, setPaymentDate] = useState(currentDateStr || getTodayInTimezone());
 
-  const todayStr = toISODate(new Date());
+  const todayStr = currentDateStr || getTodayInTimezone();
   const safeExpenses = Array.isArray(expenses) ? expenses : [];
 
   // Metrics
@@ -34,13 +34,13 @@ export function ExpensesBills() {
   const totalUnpaid = unpaidBills.reduce((s, e) => s + Number(e.amount || 0), 0);
 
   const due7Days = unpaidBills.filter(e => {
-    if (!e || !e.dueDate) return false;
+    if (!e || !e.dueDate || e.isOverdue) return false;
     const diff = diffInDays(todayStr, e.dueDate);
     return diff >= 0 && diff <= 7;
   });
   const totalDue7Days = due7Days.reduce((s, e) => s + Number(e.amount || 0), 0);
 
-  const overdueBills = unpaidBills.filter(e => e && e.dueDate && e.dueDate < todayStr);
+  const overdueBills = unpaidBills.filter(e => e && (e.isOverdue ?? (e.dueDate && e.dueDate < todayStr)));
   const totalOverdue = overdueBills.reduce((s, e) => s + Number(e.amount || 0), 0);
 
   const essentialUnpaid = unpaidBills.filter(e => e && e.isEssential);
@@ -286,7 +286,7 @@ export function ExpensesBills() {
                       <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                         {exp.lateFee > 0 ? (
                           <span style={{ color: '#EF4444', fontWeight: 600 }}>
-                            ₹{formatINR(exp.lateFee)} penalty
+                            {formatINR(exp.lateFee)} penalty
                           </span>
                         ) : (
                           <span style={{ color: 'var(--text-muted)' }}>No penalty</span>

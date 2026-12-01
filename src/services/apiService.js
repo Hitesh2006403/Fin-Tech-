@@ -5,6 +5,7 @@
  */
 
 import { getAuthHeaders } from './authService.js';
+import { computeFinancialSnapshot } from './financialEngine.js';
 import {
   INITIAL_PREFERENCES,
   INITIAL_INCOMES,
@@ -73,7 +74,20 @@ export const apiService = {
     } catch (err) {
       console.warn('API /financials network error, using local partition:', err);
     }
-    return getLocalPartition(userId);
+    const local = getLocalPartition(userId);
+    const computed = computeFinancialSnapshot({
+      ...local,
+      leanSavings: local.leanSavings || local.savingsGoals || INITIAL_LEAN_SAVINGS
+    });
+    return {
+      ...local,
+      incomes: computed.classifiedIncomes,
+      expenses: computed.classifiedExpenses,
+      leanSavings: local.leanSavings || local.savingsGoals || INITIAL_LEAN_SAVINGS,
+      savingsGoals: local.leanSavings || local.savingsGoals || INITIAL_LEAN_SAVINGS,
+      notifications: computed.syncedNotifications,
+      computed
+    };
   },
 
   /**
@@ -89,7 +103,7 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return json.preferences;
+        return { preferences: json.preferences, snapshot: json.snapshot };
       }
     } catch (err) {
       console.warn('Update preferences network error:', err);
@@ -113,7 +127,7 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return json.income;
+        return { income: json.income, snapshot: json.snapshot };
       }
     } catch (err) {
       console.warn('Add income network error:', err);
@@ -142,7 +156,7 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return json.income;
+        return { income: json.income, snapshot: json.snapshot };
       }
     } catch (err) {
       console.warn('Update income network error:', err);
@@ -158,11 +172,15 @@ export const apiService = {
    */
   async deleteIncome(userId, id) {
     try {
-      await fetch(`${API_BASE}/incomes/${encodeURIComponent(id)}`, {
+      const res = await fetch(`${API_BASE}/incomes/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
         credentials: 'include'
       });
+      if (res.ok) {
+        const json = await res.json();
+        return { success: true, snapshot: json.snapshot };
+      }
     } catch (err) {
       console.warn('Delete income network error:', err);
     }
@@ -185,7 +203,7 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return json.expense;
+        return { expense: json.expense, snapshot: json.snapshot };
       }
     } catch (err) {
       console.warn('Add expense network error:', err);
@@ -215,7 +233,7 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return json.expense;
+        return { expense: json.expense, snapshot: json.snapshot };
       }
     } catch (err) {
       console.warn('Update expense network error:', err);
@@ -231,11 +249,15 @@ export const apiService = {
    */
   async deleteExpense(userId, id) {
     try {
-      await fetch(`${API_BASE}/expenses/${encodeURIComponent(id)}`, {
+      const res = await fetch(`${API_BASE}/expenses/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
         credentials: 'include'
       });
+      if (res.ok) {
+        const json = await res.json();
+        return { success: true, snapshot: json.snapshot };
+      }
     } catch (err) {
       console.warn('Delete expense network error:', err);
     }
@@ -258,7 +280,7 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return json.savingsGoals;
+        return { savingsGoals: json.leanSavings || json.savingsGoals, snapshot: json.snapshot };
       }
     } catch (err) {
       console.warn('Update savings network error:', err);
@@ -282,7 +304,7 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return json.savingsGoals;
+        return { savingsGoals: json.leanSavings || json.savingsGoals, snapshot: json.snapshot };
       }
     } catch (err) {
       console.warn('Contribute savings network error:', err);
@@ -353,7 +375,7 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return json.financials;
+        return json.data || json.financials;
       }
     } catch (err) {
       console.warn('Demo reset network error:', err);
@@ -382,7 +404,7 @@ export const apiService = {
       });
       if (res.ok) {
         const json = await res.json();
-        return json.financials;
+        return json.data || json.financials;
       }
     } catch (err) {
       console.warn('Clear user data network error:', err);

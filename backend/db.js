@@ -3,6 +3,13 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { supabase } from './supabase.js';
+import {
+  computeFinancialSnapshot,
+  syncDynamicNotifications,
+  resolveDynamicNotification,
+  getTodayInTimezone,
+  normalizeISODate
+} from './services/financialService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -466,6 +473,26 @@ async function syncScenarioToSupabase(userId, scen) {
   }
 }
 
+async function syncTransactionToSupabase(userId, tx) {
+  if (!supabase || !userId || !tx) return;
+  try {
+    await supabase.from('transactions').upsert({
+      id: tx.id,
+      user_id: userId,
+      title: tx.title,
+      category: tx.category || 'General',
+      amount: Number(tx.amount || 0),
+      type: tx.type,
+      transaction_date: tx.transactionDate || getTodayInTimezone(),
+      related_record_id: tx.relatedRecordId || null,
+      is_demo: Boolean(tx.isDemo),
+      created_at: tx.createdAt || new Date().toISOString()
+    });
+  } catch (err) {
+    // Non-blocking
+  }
+}
+
 export const db = {
   // Users
   getUserById(id) {
@@ -537,51 +564,104 @@ export const db = {
     });
   },
 
-  createPasswordRecoveryToken(email) {
+  invalidatePasswordRecoveryTokensForUser(email, userId = null) {
+    if (!email && !userId) return 0;
+    const normalized = email ? email.toLowerCase().trim() : null;
+    sessions = readJSON(SESSIONS_FILE, sessions);
+    const now = Date.now();
+    let changed = false;
+    let invalidatedCount = 0;
+
+    for (const [key, record] of Object.entries(sessions)) {
+      if (!key.startsWith('recovery_') || !record || record.type !== 'recovery') continue;
+      // Prune expired records older than 24 hours to prevent unbounded growth
+      if (record.expiresAt && now - record.expiresAt > 24 * 60 * 60 * 1000) {
+        delete sessions[key];
+        changed = true;
+        continue;
+      }
+      const matchesEmail = normalized && record.email === normalized;
+      const matchesUser = userId && record.userId && record.userId === userId;
+      if ((matchesEmail || matchesUser) && !record.used) {
+        record.used = true;
+        record.usedAt = now;
+        record.invalidatedReason = 'superseded_or_consumed';
+        changed = true;
+        invalidatedCount += 1;
+      }
+    }
+
+    if (changed) {
+      writeJSON(SESSIONS_FILE, sessions);
+    }
+    return invalidatedCount;
+  },
+
+  createPasswordRecoveryToken(email, userId = null) {
     if (!email) return null;
     const normalized = email.toLowerCase().trim();
+    const resolvedUserId = userId || this.getUserByEmail(normalized)?.id || null;
+
+    // Invalidate all previous active tokens for this user/email
+    this.invalidatePasswordRecoveryTokensForUser(normalized, resolvedUserId);
+
     sessions = readJSON(SESSIONS_FILE, sessions);
     const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = Date.now() + 60 * 60 * 1000; // 1 hour
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const now = Date.now();
+    const expiresAt = now + 15 * 60 * 1000; // 15 minutes
 
-    sessions[`recovery_${token}`] = {
+    // Store ONLY the SHA-256 hash; never persist the raw recovery token
+    sessions[`recovery_${tokenHash}`] = {
       type: 'recovery',
+      tokenHash,
+      userId: resolvedUserId,
       email: normalized,
-      token,
-      createdAt: Date.now(),
+      createdAt: now,
       expiresAt,
-      used: false
+      used: false,
+      usedAt: null
     };
 
     writeJSON(SESSIONS_FILE, sessions);
-    return { token, expiresAt };
+    return { token, tokenHash, expiresAt };
   },
 
   verifyPasswordRecoveryToken(token, email = null) {
-    if (!token) return { valid: false, error: 'Recovery token is required' };
+    if (!token || typeof token !== 'string') {
+      return { valid: false, error: 'Recovery token is required.' };
+    }
+    const cleanToken = token.trim();
+    if (!cleanToken) {
+      return { valid: false, error: 'Recovery token is required.' };
+    }
+    const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
     sessions = readJSON(SESSIONS_FILE, sessions);
-    const record = sessions[`recovery_${token}`];
+    const record = sessions[`recovery_${tokenHash}`];
+
     if (!record || record.type !== 'recovery') {
-      return { valid: false, error: 'Invalid or unrecognized recovery token' };
+      return { valid: false, error: 'Invalid or unrecognized recovery token.' };
     }
     if (record.used) {
       return { valid: false, error: 'This recovery link has already been used. Please request a new one.' };
     }
     if (Date.now() > record.expiresAt) {
-      return { valid: false, error: 'This recovery link has expired. Please request a new one.' };
+      return { valid: false, error: 'This recovery link has expired (valid for 15 minutes). Please request a new one.' };
     }
     if (email && record.email !== email.toLowerCase().trim()) {
       return { valid: false, error: 'Email does not match recovery session.' };
     }
-    return { valid: true, email: record.email };
+    return { valid: true, email: record.email, userId: record.userId || null, expiresAt: record.expiresAt };
   },
 
   consumePasswordRecoveryToken(token) {
-    if (!token) return false;
+    if (!token || typeof token !== 'string') return false;
+    const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
     sessions = readJSON(SESSIONS_FILE, sessions);
-    const record = sessions[`recovery_${token}`];
-    if (record) {
+    const record = sessions[`recovery_${tokenHash}`];
+    if (record && !record.used) {
       record.used = true;
+      record.usedAt = Date.now();
       writeJSON(SESSIONS_FILE, sessions);
       return true;
     }
@@ -746,14 +826,193 @@ export const db = {
             currentDesignatedReserve: 14000,
             weeklyContribution: 3500
           },
-        notifications: (existing?.notifications && existing.notifications.length > 0)
-          ? existing.notifications
-          : BENCHMARK_STARTER_NOTIFICATIONS.map(n => ({ ...n })),
-        scenarios: existing?.scenarios || []
+      notifications: syncDynamicNotifications({
+        preferences: existing?.preferences,
+        incomes: (existing?.incomes && existing.incomes.length > 0) ? existing.incomes : BENCHMARK_STARTER_INCOMES,
+        expenses: (existing?.expenses && existing.expenses.length > 0) ? existing.expenses : BENCHMARK_STARTER_EXPENSES,
+        leanSavings: (existing?.leanSavings && existing.leanSavings.currentDesignatedReserve > 0)
+          ? existing.leanSavings
+          : {
+            weeks: 4,
+            expectedLowIncomePerWeek: 5000,
+            essentialWeeklyExpenses: 12000,
+            currentDesignatedReserve: 14000,
+            weeklyContribution: 3500
+          },
+        notifications: existing?.notifications || []
+      }),
+      transactions: existing?.transactions || [],
+      scenarios: existing?.scenarios || []
       };
       writeJSON(FINANCIALS_FILE, financials);
     }
     return financials[userId];
+  },
+
+  getUserFinancialSnapshot(userId) {
+    const data = this.getUserFinancials(userId);
+    const userObj = this.getUserById(userId) || {};
+    const computed = computeFinancialSnapshot(data, userObj);
+    return {
+      ...data,
+      incomes: computed.classifiedIncomes,
+      expenses: computed.classifiedExpenses,
+      savingsGoals: data.leanSavings,
+      notifications: computed.syncedNotifications,
+      computed
+    };
+  },
+
+  async getUserFinancialSnapshotAsync(userId) {
+    let financials = readJSON(FINANCIALS_FILE, {});
+    const existing = financials[userId];
+
+    // On a fresh deployment / container where local JSON doesn't yet have this user's partition,
+    // hydrate their individual financial records directly from Supabase PostgreSQL first.
+    if (!existing && supabase) {
+      try {
+        const [prefRes, incRes, expRes, savRes, txRes, notifRes, profRes] = await Promise.all([
+          supabase.from('user_preferences').select('*').eq('user_id', userId).maybeSingle(),
+          supabase.from('income_entries').select('*').eq('user_id', userId),
+          supabase.from('expenses').select('*').eq('user_id', userId),
+          supabase.from('savings_goals').select('*').eq('user_id', userId).maybeSingle(),
+          supabase.from('transactions').select('*').eq('user_id', userId),
+          supabase.from('notifications').select('*').eq('user_id', userId),
+          supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+        ]);
+
+        const hasSupabaseRecords = Boolean(
+          prefRes?.data ||
+          (incRes?.data && incRes.data.length > 0) ||
+          (expRes?.data && expRes.data.length > 0) ||
+          savRes?.data ||
+          (txRes?.data && txRes.data.length > 0)
+        );
+
+        if (hasSupabaseRecords) {
+          const p = prefRes?.data;
+          const s = savRes?.data;
+          const hydrated = {
+            cleared: Boolean((!incRes?.data?.length && !expRes?.data?.length) && p),
+            preferences: {
+              startingBalance: p ? Number(p.starting_balance ?? 45000) : 45000,
+              safetyBuffer: p ? Number(p.safety_buffer ?? 25000) : 25000,
+              defaultHorizonDays: p ? Number(p.default_horizon_days ?? 30) : 30,
+              defaultScenario: p?.default_scenario || 'expected',
+              incomeFrequency: p?.income_frequency || 'Irregular / Milestone-based',
+              essentialExpenseAssumptions: p?.essential_expense_assumptions || 'Strict essential only',
+              lowBalanceAlertThreshold: p ? Number(p.low_balance_alert_threshold ?? 20000) : 20000,
+              billReminderLeadDays: p ? Number(p.bill_reminder_lead_days ?? 3) : 3,
+              notificationsEnabled: p ? Boolean(p.notifications_enabled ?? true) : true
+            },
+            incomes: (incRes?.data || []).map(row => ({
+              id: row.id,
+              title: row.title,
+              source: row.source || '',
+              amount: Number(row.amount || 0),
+              expectedDate: normalizeISODate(row.expected_date),
+              actualDate: normalizeISODate(row.actual_date),
+              status: row.status,
+              recurring: row.recurring || 'one-time',
+              notes: row.notes || '',
+              isDemo: Boolean(row.is_demo),
+              createdAt: row.created_at
+            })),
+            expenses: (expRes?.data || []).map(row => ({
+              id: row.id,
+              title: row.title,
+              category: row.category,
+              amount: Number(row.amount || 0),
+              dueDate: normalizeISODate(row.due_date),
+              paidDate: normalizeISODate(row.paid_date),
+              isEssential: Boolean(row.is_essential),
+              priority: row.priority || 'high',
+              recurring: row.recurring || 'one-time',
+              lateFee: Number(row.late_fee || 0),
+              gracePeriod: Number(row.grace_period || 0),
+              status: row.status || 'unpaid',
+              emiDetails: row.emi_details || null,
+              notes: row.notes || '',
+              isDemo: Boolean(row.is_demo),
+              createdAt: row.created_at
+            })),
+            leanSavings: {
+              weeks: s ? Number(s.weeks ?? 4) : 4,
+              expectedLowIncomePerWeek: s ? Number(s.expected_low_income_per_week ?? 5000) : 5000,
+              essentialWeeklyExpenses: s ? Number(s.essential_weekly_expenses ?? 12000) : 12000,
+              currentDesignatedReserve: s ? Number(s.current_designated_reserve ?? 14000) : 14000,
+              weeklyContribution: s ? Number(s.weekly_contribution ?? 3500) : 3500
+            },
+            transactions: (txRes?.data || []).map(row => ({
+              id: row.id,
+              title: row.title,
+              category: row.category,
+              amount: Number(row.amount || 0),
+              type: row.type,
+              transactionDate: normalizeISODate(row.transaction_date),
+              relatedRecordId: row.related_record_id || null,
+              createdAt: row.created_at
+            })),
+            notifications: (notifRes?.data || []).map(row => ({
+              id: row.id,
+              title: row.title,
+              description: row.description,
+              relatedRecord: row.related_record,
+              date: normalizeISODate(row.date),
+              severity: row.severity || 'info',
+              isRead: Boolean(row.is_read),
+              actionPage: row.action_page
+            })),
+            scenarios: []
+          };
+          hydrated.notifications = syncDynamicNotifications(hydrated);
+          financials = readJSON(FINANCIALS_FILE, {});
+          financials[userId] = hydrated;
+          writeJSON(FINANCIALS_FILE, financials);
+
+          const userObj = this.getUserById(userId) || profRes?.data || {};
+          const computed = computeFinancialSnapshot(hydrated, userObj);
+          return {
+            ...hydrated,
+            incomes: computed.classifiedIncomes,
+            expenses: computed.classifiedExpenses,
+            savingsGoals: hydrated.leanSavings,
+            notifications: computed.syncedNotifications,
+            computed
+          };
+        }
+      } catch (supaErr) {
+        console.warn('[db] Supabase hydration fallback to local store:', supaErr.message);
+      }
+    }
+
+    return this.getUserFinancialSnapshot(userId);
+  },
+
+  recordUniqueTransaction(data, userId, { title, category, amount, type, transactionDate, relatedRecordId }) {
+    if (!Array.isArray(data.transactions)) data.transactions = [];
+    const normalizedDate = normalizeISODate(transactionDate) || getTodayInTimezone();
+    const deterministicId = relatedRecordId ? `tx_${type}_${relatedRecordId}` : `tx_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const existingIdx = data.transactions.findIndex(
+      t => t && (t.id === deterministicId || (relatedRecordId && t.relatedRecordId === relatedRecordId && t.type === type))
+    );
+    const txRecord = {
+      id: deterministicId,
+      title,
+      category: category || 'General',
+      amount: Number(amount || 0),
+      type,
+      transactionDate: normalizedDate,
+      relatedRecordId: relatedRecordId || null,
+      createdAt: existingIdx >= 0 ? data.transactions[existingIdx].createdAt : new Date().toISOString()
+    };
+    if (existingIdx >= 0) {
+      data.transactions[existingIdx] = txRecord;
+    } else {
+      data.transactions.unshift(txRecord);
+    }
+    syncTransactionToSupabase(userId, txRecord);
+    return txRecord;
   },
 
   updateUserPreferences(userId, prefs) {
@@ -775,6 +1034,17 @@ export const db = {
       createdAt: new Date().toISOString()
     };
     data.incomes.unshift(newIncome);
+    if (newIncome.status === 'received') {
+      this.recordUniqueTransaction(data, userId, {
+        title: newIncome.title,
+        category: newIncome.source || 'Income',
+        amount: newIncome.amount,
+        type: 'income',
+        transactionDate: newIncome.actualDate || newIncome.expectedDate,
+        relatedRecordId: newIncome.id
+      });
+    }
+    data.notifications = syncDynamicNotifications(data);
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -793,6 +1063,18 @@ export const db = {
       amount: updates.amount !== undefined ? Number(updates.amount) : data.incomes[idx].amount,
       updatedAt: new Date().toISOString()
     };
+    if (data.incomes[idx].status === 'received') {
+      this.recordUniqueTransaction(data, userId, {
+        title: data.incomes[idx].title,
+        category: data.incomes[idx].source || 'Income',
+        amount: data.incomes[idx].amount,
+        type: 'income',
+        transactionDate: data.incomes[idx].actualDate || data.incomes[idx].expectedDate,
+        relatedRecordId: data.incomes[idx].id
+      });
+      data.notifications = resolveDynamicNotification(data.notifications, incomeId);
+    }
+    data.notifications = syncDynamicNotifications(data);
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -803,6 +1085,8 @@ export const db = {
   deleteIncome(userId, incomeId) {
     const data = this.getUserFinancials(userId);
     data.incomes = data.incomes.filter(i => i.id !== incomeId);
+    data.notifications = resolveDynamicNotification(data.notifications, incomeId);
+    data.notifications = syncDynamicNotifications(data);
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -820,6 +1104,17 @@ export const db = {
       createdAt: new Date().toISOString()
     };
     data.expenses.unshift(newExpense);
+    if (newExpense.status === 'paid') {
+      this.recordUniqueTransaction(data, userId, {
+        title: newExpense.title,
+        category: newExpense.category || 'General',
+        amount: newExpense.amount,
+        type: 'expense',
+        transactionDate: newExpense.paidDate || newExpense.dueDate,
+        relatedRecordId: newExpense.id
+      });
+    }
+    data.notifications = syncDynamicNotifications(data);
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -838,6 +1133,18 @@ export const db = {
       amount: updates.amount !== undefined ? Number(updates.amount) : data.expenses[idx].amount,
       updatedAt: new Date().toISOString()
     };
+    if (data.expenses[idx].status === 'paid') {
+      this.recordUniqueTransaction(data, userId, {
+        title: data.expenses[idx].title,
+        category: data.expenses[idx].category || 'General',
+        amount: data.expenses[idx].amount,
+        type: 'expense',
+        transactionDate: data.expenses[idx].paidDate || data.expenses[idx].dueDate,
+        relatedRecordId: data.expenses[idx].id
+      });
+      data.notifications = resolveDynamicNotification(data.notifications, expenseId);
+    }
+    data.notifications = syncDynamicNotifications(data);
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -848,6 +1155,8 @@ export const db = {
   deleteExpense(userId, expenseId) {
     const data = this.getUserFinancials(userId);
     data.expenses = data.expenses.filter(e => e.id !== expenseId);
+    data.notifications = resolveDynamicNotification(data.notifications, expenseId);
+    data.notifications = syncDynamicNotifications(data);
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -858,6 +1167,7 @@ export const db = {
   updateSavings(userId, updates) {
     const data = this.getUserFinancials(userId);
     data.leanSavings = { ...data.leanSavings, ...updates };
+    data.notifications = syncDynamicNotifications(data);
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
@@ -870,6 +1180,14 @@ export const db = {
     const addAmt = Number(amount || 0);
     if (addAmt > 0) {
       data.leanSavings.currentDesignatedReserve = (data.leanSavings.currentDesignatedReserve || 0) + addAmt;
+      this.recordUniqueTransaction(data, userId, {
+        title: 'Lean-Week Reserve Deposit',
+        category: 'Savings',
+        amount: addAmt,
+        type: 'savings_deposit',
+        transactionDate: getTodayInTimezone()
+      });
+      data.notifications = syncDynamicNotifications(data);
       const financials = readJSON(FINANCIALS_FILE, {});
       financials[userId] = data;
       writeJSON(FINANCIALS_FILE, financials);
@@ -944,7 +1262,24 @@ export const db = {
         currentDesignatedReserve: 14000,
         weeklyContribution: 3500
       },
-      notifications: BENCHMARK_STARTER_NOTIFICATIONS.map(n => ({ ...n })),
+      notifications: syncDynamicNotifications({
+        preferences: {
+          startingBalance: 45000,
+          safetyBuffer: 25000,
+          billReminderLeadDays: 3
+        },
+        incomes: BENCHMARK_STARTER_INCOMES,
+        expenses: BENCHMARK_STARTER_EXPENSES,
+        leanSavings: {
+          weeks: 4,
+          expectedLowIncomePerWeek: 5000,
+          essentialWeeklyExpenses: 12000,
+          currentDesignatedReserve: 14000,
+          weeklyContribution: 3500
+        },
+        notifications: []
+      }),
+      transactions: [],
       scenarios: []
     };
     writeJSON(FINANCIALS_FILE, financials);

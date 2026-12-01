@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 
 export function PaymentDelaySimulator() {
-  const { balanceDetails, incomes, expenses, preferences } = useApp();
+  const { balanceDetails, incomes, expenses, preferences, currentDateStr } = useApp();
 
   // Find candidate confirmed / expected incomes to simulate
   const upcomingIncomes = incomes.filter(i => i.status !== 'received');
@@ -47,7 +47,8 @@ export function PaymentDelaySimulator() {
       unexpectedExpense: Number(unexpectedExpense),
       incomeReductionPct: Number(incomeReductionPct)
     },
-    scenario: 'expected'
+    scenario: 'expected',
+    startDateStr: currentDateStr
   });
 
   const { baseline, simulated, contributingBills, recommendations } = simResult;
@@ -76,7 +77,7 @@ export function PaymentDelaySimulator() {
     setTimeout(() => setSaveSuccessMsg(''), 2500);
   };
 
-  const originalDate = targetIncome?.expectedDate || toISODate(new Date());
+  const originalDate = targetIncome?.expectedDate || currentDateStr || toISODate(new Date());
   const simulatedDate = addDays(originalDate, delayDays);
 
   return (

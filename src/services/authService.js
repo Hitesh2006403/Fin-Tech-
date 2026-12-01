@@ -23,22 +23,18 @@ function resolveApiBase(subpath = 'auth') {
 const API_BASE = resolveApiBase('auth');
 
 /**
- * TEMPORARY 5-DAY MAINTENANCE FEATURE FLAG (FRONTEND GUARD):
- * Temporarily disables client-initiated password recovery requests while administrator is unavailable.
- * Completely blocks frontend Supabase Auth and backend API password recovery calls.
- *
- * To re-enable password recovery after five days:
- * 1. Change IS_PASSWORD_RECOVERY_DISABLED to false below, OR
- * 2. Set VITE_ENABLE_PASSWORD_RECOVERY=true in .env
+ * Password recovery availability toggle.
+ * Active by default using Resend backend transactional email delivery;
+ * set VITE_ENABLE_PASSWORD_RECOVERY=false in .env to disable temporarily.
  */
 export const IS_PASSWORD_RECOVERY_DISABLED =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_ENABLE_PASSWORD_RECOVERY === 'true')
-    ? false
-    : true;
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_ENABLE_PASSWORD_RECOVERY === 'false')
+    ? true
+    : false;
 
 export function isPasswordRecoveryDisabled() {
   if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_ENABLE_PASSWORD_RECOVERY !== undefined) {
-    return import.meta.env.VITE_ENABLE_PASSWORD_RECOVERY !== 'true';
+    return import.meta.env.VITE_ENABLE_PASSWORD_RECOVERY === 'false';
   }
   return IS_PASSWORD_RECOVERY_DISABLED;
 }
@@ -629,8 +625,8 @@ export const authService = {
   },
 
   /**
-   * Dispatches genuine password recovery request
-   * Uses Supabase Auth's resetPasswordForEmail with redirectTo pointing to /update-password
+   * Dispatches password recovery request via Resend-backed Express endpoint.
+   * Sends a time-limited, single-use /reset-password?token=... link to existing accounts.
    */
   async requestPasswordRecovery(email) {
     if (isPasswordRecoveryDisabled()) {
@@ -646,114 +642,90 @@ export const authService = {
       throw new Error('Please enter a valid email address format.');
     }
 
-    // Determine absolute redirect URL (production or dev)
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://fin-tech-vert-alpha.vercel.app';
-    const redirectTo = `${origin}/update-password`;
 
-    let requestDispatched = false;
-    let rateLimitError = null;
+    const res = await fetch(`${API_BASE}/forgot-password`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ email: cleanEmail, redirectTo: origin })
+    });
+    const data = await safeJsonParse(res);
 
-    // 1. Dispatch genuine recovery link through Supabase Auth official API
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const { error: sbError } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-          redirectTo
-        });
-        if (sbError) {
-          console.warn('[Supabase resetPasswordForEmail notice]:', sbError.message);
-          if (sbError.status === 429 || sbError.code === 'over_email_send_rate_limit' || sbError.message?.toLowerCase().includes('rate limit')) {
-            rateLimitError = new Error('Email rate limit reached. Please wait a few minutes before trying again, or check your spam/junk folder.');
-            rateLimitError.status = 429;
-          }
-        } else {
-          requestDispatched = true;
-        }
-      } catch (sbErr) {
-        console.warn('Supabase password recovery request failed:', sbErr);
-      }
+    if (res.status === 503 || data.disabled) {
+      throw new Error(data.message || data.error || 'Password recovery is temporarily unavailable. Please try again later.');
     }
-
-    // 2. Also notify backend endpoint
-    try {
-      const res = await fetch(`${API_BASE}/forgot-password`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ email: cleanEmail, redirectTo })
-      });
-      const data = await safeJsonParse(res);
-      if (res.status === 503 || data.disabled) {
-        throw new Error(data.message || data.error || 'Password recovery is temporarily unavailable. Please try again later.');
-      }
-      if (res.status === 429) {
-        throw new Error(data.error || 'Email rate limit reached. Please wait a few minutes before requesting another recovery email.');
-      }
-      if (res.ok) {
-        requestDispatched = true;
-      }
-    } catch (backendErr) {
-      if (backendErr.status === 503 || backendErr.message?.includes('temporarily unavailable')) {
-        throw backendErr;
-      }
-      if (backendErr.status === 429 || backendErr.message?.includes('rate limit')) {
-        throw backendErr;
-      }
-      console.warn('Backend forgot-password notification notice:', backendErr);
+    if (res.status === 429) {
+      throw new Error(data.error || 'Too many password reset requests. Please wait before trying again.');
     }
-
-    if (rateLimitError && !requestDispatched) {
-      throw rateLimitError;
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to send password reset email.');
     }
 
     return {
       success: true,
-      message: 'If an account exists for this email address, a password recovery link will be sent.'
+      message: data.message || 'If an account exists for this email address, a password reset link will be sent.'
     };
   },
 
   /**
-   * Updates user password using verified recovery session/token
+   * Pre-validates a password reset token before rendering the new-password form.
    */
-  async updatePassword({ password, email, recoveryToken }) {
+  async verifyResetToken(token) {
+    if (!token || typeof token !== 'string') {
+      return { valid: false, error: 'Missing password recovery token.' };
+    }
+    try {
+      const res = await fetch(`${API_BASE}/verify-reset-token?token=${encodeURIComponent(token.trim())}`, {
+        method: 'GET',
+        headers: getAuthHeaders()
+      });
+      const data = await safeJsonParse(res);
+      return {
+        valid: Boolean(res.ok && data.valid),
+        error: data.error || null,
+        expiresAt: data.expiresAt || null
+      };
+    } catch (err) {
+      return {
+        valid: false,
+        error: err.message || 'Unable to verify recovery link.'
+      };
+    }
+  },
+
+  /**
+   * Updates user password using verified single-use recovery token or authenticated session
+   */
+  async updatePassword({ password, confirmPassword, email, recoveryToken }) {
     if (!password || password.length < 8) {
       throw new Error('New password must be at least 8 characters long.');
     }
-
-    let supabaseUpdated = false;
-
-    // 1. Update password in Supabase Auth if client is configured
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const { error } = await supabase.auth.updateUser({ password });
-        if (error) {
-          console.warn('Supabase updateUser password notice:', error.message);
-        } else {
-          supabaseUpdated = true;
-        }
-      } catch (sbErr) {
-        console.warn('Supabase updateUser error:', sbErr);
-      }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      throw new Error('Passwords do not match.');
     }
 
-    // 2. Synchronize password update to custom backend
-    try {
-      const res = await fetch(`${API_BASE}/update-password`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        credentials: 'include',
-        body: JSON.stringify({ password, email, recoveryToken })
-      });
-      const data = await safeJsonParse(res);
-      if (!res.ok && !supabaseUpdated) {
-        throw new Error(data.error || 'Failed to update password.');
-      }
-    } catch (backendErr) {
-      if (!supabaseUpdated) throw backendErr;
-      console.warn('Backend password sync notice:', backendErr);
+    const res = await fetch(`${API_BASE}/reset-password`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({
+        token: recoveryToken,
+        recoveryToken,
+        newPassword: password,
+        password,
+        confirmPassword,
+        email
+      })
+    });
+    const data = await safeJsonParse(res);
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to update password.');
     }
 
     return {
       success: true,
-      message: 'Password updated successfully. You can now log in with your new password.'
+      message: data.message || 'Password updated successfully. You can now log in with your new password.'
     };
   }
 };

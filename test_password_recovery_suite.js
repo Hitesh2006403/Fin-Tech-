@@ -1,14 +1,31 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import app from './backend/server.js';
 import db from './backend/db.js';
-import { sendPasswordRecoveryEmail, isPasswordRecoveryEnabled } from './backend/emailService.js';
+import {
+  sendPasswordResetEmail,
+  isPasswordRecoveryEnabled,
+  setResendClientForTesting
+} from './backend/services/emailService.js';
 
 let server;
 let baseUrl;
+const capturedEmails = [];
 
 before(async () => {
+  setResendClientForTesting({
+    emails: {
+      send: async (payload) => {
+        capturedEmails.push(payload);
+        return { data: { id: `mock_resend_${Date.now()}` }, error: null };
+      }
+    }
+  });
+
   await new Promise((resolve) => {
     server = http.createServer(app);
     server.listen(0, '127.0.0.1', () => {
@@ -20,164 +37,216 @@ before(async () => {
 });
 
 after(async () => {
+  setResendClientForTesting(null);
   if (server) {
     await new Promise((resolve) => server.close(resolve));
   }
 });
 
-describe('FinSight Password Recovery Flow & Security Suite', () => {
-  test('1. POST /api/auth/forgot-password is blocked by feature flag and returns 503 maintenance notice without sending emails', async () => {
-    const res = await fetch(`${baseUrl}/api/auth/forgot-password`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'user@example.com' })
-    });
-    const body = await res.json();
-    assert.equal(res.status, 503);
-    assert.equal(body.success, false);
-    assert.equal(body.disabled, true);
-    assert.equal(body.error, 'Password recovery is temporarily unavailable. Please try again later.');
-    assert.equal(body.message, 'Password recovery is temporarily unavailable. Please try again later.');
-  });
-
-  test('2. GET /api/auth/password-recovery-status returns disabled status', async () => {
+describe('FinSight Resend Password Recovery Flow & Security Suite', () => {
+  test('1. GET /api/auth/password-recovery-status confirms Resend service is active', async () => {
+    assert.equal(isPasswordRecoveryEnabled(), true);
     const res = await fetch(`${baseUrl}/api/auth/password-recovery-status`);
     const body = await res.json();
     assert.equal(res.status, 200);
-    assert.equal(body.enabled, false);
-    assert.match(body.message, /Password recovery is temporarily unavailable. Please try again later./i);
+    assert.equal(body.enabled, true);
+    assert.equal(body.provider, 'resend');
   });
 
-  test('3. sendPasswordRecoveryEmail helper suppresses email delivery when disabled without invoking nodemailer', async () => {
-    const result = await sendPasswordRecoveryEmail({
-      toEmail: 'user@example.com',
-      recoveryLink: 'http://localhost/test'
+  test('2. sendPasswordResetEmail sends branded FinSight HTML & text via Resend SDK', async () => {
+    const beforeCount = capturedEmails.length;
+    const result = await sendPasswordResetEmail({
+      to: 'resend_unit@example.com',
+      resetUrl: 'http://localhost:5173/reset-password?token=abc123token',
+      recipientName: 'Alex Tester'
     });
-    assert.equal(result.success, false);
-    assert.equal(result.disabled, true);
-    assert.match(result.reason, /Password recovery is temporarily unavailable. Please try again later./i);
+    assert.equal(result.success, true);
+    assert.equal(result.provider, 'resend');
+    assert.ok(result.id);
+    assert.equal(capturedEmails.length, beforeCount + 1);
+    const mail = capturedEmails[capturedEmails.length - 1];
+    assert.deepEqual(mail.to, ['resend_unit@example.com']);
+    assert.match(mail.subject, /Reset your FinSight password/i);
+    assert.match(mail.html, /http:\/\/localhost:5173\/reset-password\?token=abc123token/);
+    assert.match(mail.html, /15 minutes/i);
   });
 
-  test('4. POST /api/auth/update-password rejects weak passwords (< 8 chars) with 400', async () => {
-    const res = await fetch(`${baseUrl}/api/auth/update-password`, {
+  test('3. Reset token storage hashes tokens with SHA-256, enforces 15-min expiry, and invalidates prior tokens', () => {
+    const testEmail = `hashcheck_${Date.now()}@example.com`;
+    const user = db.createUser({ name: 'Hash User', email: testEmail, password: 'InitialPass123!' });
+
+    const beforeTs = Date.now();
+    const first = db.createPasswordRecoveryToken(testEmail, user.id);
+    assert.ok(first?.token);
+    assert.ok(first?.tokenHash);
+    assert.notEqual(first.token, first.tokenHash);
+    const expectedHash = crypto.createHash('sha256').update(first.token).digest('hex');
+    assert.equal(first.tokenHash, expectedHash);
+
+    const ttlMs = first.expiresAt - beforeTs;
+    assert.ok(ttlMs > 14 * 60 * 1000 && ttlMs <= 15 * 60 * 1000 + 2000);
+
+    // Ensure raw token is NOT persisted on disk in sessions.json
+    const sessionsPath = path.resolve(process.cwd(), 'backend/data/sessions.json');
+    const rawJson = fs.readFileSync(sessionsPath, 'utf8');
+    assert.equal(rawJson.includes(first.token), false);
+    assert.equal(rawJson.includes(expectedHash), true);
+
+    // Generating a second token invalidates the first one immediately
+    const second = db.createPasswordRecoveryToken(testEmail, user.id);
+    assert.equal(db.verifyPasswordRecoveryToken(first.token).valid, false);
+    assert.equal(db.verifyPasswordRecoveryToken(second.token).valid, true);
+  });
+
+  test('4. POST /api/auth/forgot-password returns identical 200 response for existing & unknown emails', async () => {
+    const testEmail = `forgot_${Date.now()}@example.com`;
+    db.createUser({ name: 'Forgot User', email: testEmail, password: 'InitialPass123!' });
+
+    const countBeforeUnknown = capturedEmails.length;
+    const unknownRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: `nonexistent_${Date.now()}@example.com` })
+    });
+    const unknownBody = await unknownRes.json();
+    assert.equal(unknownRes.status, 200);
+    assert.equal(unknownBody.success, true);
+    assert.equal(capturedEmails.length, countBeforeUnknown);
+
+    const knownRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail })
+    });
+    const knownBody = await knownRes.json();
+    assert.equal(knownRes.status, 200);
+    assert.equal(knownBody.success, true);
+    assert.equal(knownBody.message, unknownBody.message);
+    assert.equal(capturedEmails.length, countBeforeUnknown + 1);
+    assert.match(capturedEmails[capturedEmails.length - 1].html, /\/reset-password\?token=/);
+  });
+
+  test('5. GET /api/auth/verify-reset-token validates active tokens and rejects invalid ones', async () => {
+    const testEmail = `verify_${Date.now()}@example.com`;
+    const user = db.createUser({ name: 'Verify User', email: testEmail, password: 'InitialPass123!' });
+    const recovery = db.createPasswordRecoveryToken(testEmail, user.id);
+
+    const validRes = await fetch(`${baseUrl}/api/auth/verify-reset-token?token=${encodeURIComponent(recovery.token)}`);
+    const validBody = await validRes.json();
+    assert.equal(validRes.status, 200);
+    assert.equal(validBody.valid, true);
+
+    const invalidRes = await fetch(`${baseUrl}/api/auth/verify-reset-token?token=forged_invalid_token`);
+    const invalidBody = await invalidRes.json();
+    assert.equal(invalidRes.status, 401);
+    assert.equal(invalidBody.valid, false);
+  });
+
+  test('6. POST /api/auth/reset-password validates weak/mismatched passwords and invalid tokens', async () => {
+    const weakRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newPassword: 'short', token: 'any' })
+    });
+    assert.equal(weakRes.status, 400);
+
+    const mismatchRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        newPassword: 'short',
-        email: 'testuser@example.com'
+        newPassword: 'ValidPassword123!',
+        confirmPassword: 'DifferentPassword123!',
+        token: 'any'
       })
     });
-    const body = await res.json();
-    assert.equal(res.status, 400);
-    assert.match(body.error, /at least 8 characters/i);
-  });
+    assert.equal(mismatchRes.status, 400);
 
-  test('5. POST /api/auth/update-password rejects unauthenticated request without valid token/session with 401', async () => {
-    const res = await fetch(`${baseUrl}/api/auth/update-password`, {
+    const invalidRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         newPassword: 'BrandNewSecurePassword2026!',
-        email: 'testuser@example.com',
-        recoveryToken: 'invalid.or.forged.token'
+        confirmPassword: 'BrandNewSecurePassword2026!',
+        token: 'invalid.or.forged.token'
       })
     });
-    const body = await res.json();
-    assert.equal(res.status, 401);
-    assert.match(body.error, /Invalid or expired recovery session/i);
+    assert.equal(invalidRes.status, 401);
   });
 
-  test('6. updateUserPasswordByEmail updates password hash and permits login with new password', async () => {
-    const testEmail = `pwtest_${Date.now()}@example.com`;
-    const initialPassword = 'InitialSecretPass123!';
-    const updatedPassword = 'BrandNewSecretPass456!';
-
-    // Register test user
-    const createdUser = db.createUser({
-      name: 'Recovery Test User',
-      email: testEmail,
-      password: initialPassword
-    });
-    assert.ok(createdUser.id);
-
-    // Initial login succeeds
-    const loginResInitial = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: testEmail, password: initialPassword })
-    });
-    const loginBodyInitial = await loginResInitial.json();
-    assert.equal(loginResInitial.status, 200);
-    assert.equal(loginBodyInitial.success, true);
-
-    // Update password via recovery database helper
-    const updateResult = db.updateUserPasswordByEmail(testEmail, updatedPassword);
-    assert.ok(updateResult);
-
-    // Old password must now fail with 401
-    const loginResOld = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: testEmail, password: initialPassword })
-    });
-    assert.equal(loginResOld.status, 401);
-
-    // New password must succeed with 200
-    const loginResNew = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: testEmail, password: updatedPassword })
-    });
-    const loginBodyNew = await loginResNew.json();
-    assert.equal(loginResNew.status, 200);
-    assert.equal(loginBodyNew.success, true);
-    assert.equal(loginBodyNew.user.email, testEmail);
-  });
-
-  test('7. POST /api/auth/update-password with valid recovery token resets password and prevents token reuse', async () => {
-    const testEmail = `tokenflow_${Date.now()}@example.com`;
+  test('7. Full flow: Resend link -> POST /api/auth/reset-password -> token consumed -> login with new password', async () => {
+    const testEmail = `e2eflow_${Date.now()}@example.com`;
     const initialPass = 'OriginalPass123!';
     const resetPass = 'SuperResetPass456!';
 
-    // Create user
-    db.createUser({ name: 'Token Flow User', email: testEmail, password: initialPass });
+    db.createUser({ name: 'E2E Recovery User', email: testEmail, password: initialPass });
 
-    // Generate recovery token
-    const recovery = db.createPasswordRecoveryToken(testEmail);
-    assert.ok(recovery?.token);
+    const forgotRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail })
+    });
+    assert.equal(forgotRes.status, 200);
 
-    // Call update-password with this token
-    const updateRes = await fetch(`${baseUrl}/api/auth/update-password`, {
+    const sentMail = capturedEmails[capturedEmails.length - 1];
+    const match = sentMail.text.match(/\/reset-password\?token=([a-f0-9]+)/i);
+    assert.ok(match && match[1], 'Expected token URL in sent email');
+    const rawToken = match[1];
+
+    const resetRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        token: recovery.token,
+        token: rawToken,
         newPassword: resetPass,
-        email: testEmail
+        confirmPassword: resetPass
       })
     });
-    const updateBody = await updateRes.json();
-    assert.equal(updateRes.status, 200);
-    assert.equal(updateBody.success, true);
+    const resetBody = await resetRes.json();
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetBody.success, true);
 
-    // Token must now be consumed (single-use protection)
-    const reuseRes = await fetch(`${baseUrl}/api/auth/update-password`, {
+    // Token reuse must be blocked
+    const reuseRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        token: recovery.token,
+        token: rawToken,
         newPassword: 'AnotherPassword789!',
-        email: testEmail
+        confirmPassword: 'AnotherPassword789!'
       })
     });
     assert.equal(reuseRes.status, 401);
 
-    // Login with new password must succeed
-    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    // Old password must fail
+    const oldLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail, password: initialPass })
+    });
+    assert.equal(oldLoginRes.status, 401);
+
+    // New password must succeed
+    const newLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: testEmail, password: resetPass })
     });
-    assert.equal(loginRes.status, 200);
+    const newLoginBody = await newLoginRes.json();
+    assert.equal(newLoginRes.status, 200);
+    assert.equal(newLoginBody.success, true);
+  });
+
+  test('8. POST /api/auth/forgot-password enforces per-email rate limit with 429', async () => {
+    const rateEmail = `ratelimit_${Date.now()}@example.com`;
+    let lastStatus = 200;
+    for (let i = 0; i < 6; i++) {
+      const res = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: rateEmail })
+      });
+      lastStatus = res.status;
+    }
+    assert.equal(lastStatus, 429);
   });
 });

@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { Background3D } from '../components/common/Background3D.jsx';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { authService, isPasswordRecoveryDisabled } from '../services/authService.js';
+import { authService } from '../services/authService.js';
 import { navigationTracker } from '../services/navigationTracker.js';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '261321779368-ruajq5gea9jtv1lkrqqa2cupa6jsim9a.apps.googleusercontent.com';
@@ -49,7 +49,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
   // Synchronize mode reactively based on route or initialMode
   const mode = React.useMemo(() => {
     if (location.pathname === '/register') return 'register';
-    if (location.pathname === '/reset-password') return 'forgot';
+    if (location.pathname === '/forgot-password' || location.pathname === '/reset-password') return 'forgot';
     if (location.pathname === '/setup' || location.pathname === '/onboarding') return 'onboarding';
     if (location.pathname === '/login') return 'login';
     return internalMode || initialMode || 'login';
@@ -62,7 +62,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
     } else if (targetMode === 'login') {
       navigate('/login');
     } else if (targetMode === 'forgot') {
-      navigate('/reset-password');
+      navigate('/forgot-password');
     } else if (targetMode === 'onboarding') {
       navigate('/setup?step=1');
     } else {
@@ -384,11 +384,6 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
     setForgotError(null);
-
-    if (isPasswordRecoveryDisabled()) {
-      setForgotError('Password recovery is temporarily unavailable. Please try again later.');
-      return;
-    }
 
     const targetEmail = (forgotEmail || email || '').trim();
 
@@ -1268,29 +1263,6 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                 Enter your account email address and we'll dispatch a secure, time-limited recovery link.
               </p>
 
-              {/* Temporary Maintenance Advisory */}
-              {isPasswordRecoveryDisabled() && (
-                <div style={{
-                  background: 'rgba(245, 158, 11, 0.12)',
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
-                  borderRadius: 10,
-                  padding: '12px 14px',
-                  marginBottom: 18,
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 10,
-                  color: '#FCD34D',
-                  fontSize: 13,
-                  lineHeight: 1.45
-                }}>
-                  <AlertCircle size={18} color="#F59E0B" style={{ flexShrink: 0, marginTop: 1 }} />
-                  <div>
-                    <strong style={{ display: 'block', color: '#FDE68A', marginBottom: 2 }}>Maintenance Notice</strong>
-                    Password recovery is temporarily unavailable. Please try again later.
-                  </div>
-                </div>
-              )}
-
               {/* Error Notice */}
               {forgotError && (
                 <div style={{
@@ -1302,7 +1274,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   display: 'flex',
                   alignItems: 'flex-start',
                   gap: 10,
-                  color: '#FCA5A5',
+                  color: '#B91C1C',
                   fontSize: 13,
                   lineHeight: 1.45
                 }}>
@@ -1312,18 +1284,18 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
               )}
 
               {forgotSubmitted ? (
-                <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '26px 22px', borderRadius: 14, textAlign: 'center', backdropFilter: 'blur(12px)' }}>
-                  <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'rgba(16, 185, 129, 0.2)', color: '#10B981', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px', border: '1px solid rgba(16, 185, 129, 0.35)', boxShadow: '0 0 20px rgba(16, 185, 129, 0.25)' }}>
+                <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '26px 22px', borderRadius: 14, textAlign: 'center' }}>
+                  <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'rgba(16, 185, 129, 0.18)', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px', border: '1px solid rgba(16, 185, 129, 0.35)' }}>
                     <CheckCircle2 size={26} />
                   </div>
                   <h3 style={{ fontSize: 17, fontWeight: 700, color: '#172033', margin: '0 0 8px 0' }}>
                     Recovery Link Dispatched
                   </h3>
-                  <p style={{ fontSize: 13.5, color: '#CBD5E1', margin: '0 0 12px 0', lineHeight: 1.55 }}>
+                  <p style={{ fontSize: 13.5, color: '#334155', margin: '0 0 12px 0', lineHeight: 1.55 }}>
                     {forgotSuccessNotice}
                   </p>
                   <p style={{ fontSize: 12.5, color: '#64748B', margin: '0 0 20px 0', lineHeight: 1.5 }}>
-                    Please check your inbox (including your spam or junk folder). The recovery link will redirect you to update your password.
+                    Please check your inbox (including your spam or junk folder). The link expires in 15 minutes and can only be used once.
                   </p>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <button
@@ -1359,7 +1331,7 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                           if (forgotError) setForgotError(null);
                         }}
                         required
-                        disabled={forgotLoading || isPasswordRecoveryDisabled()}
+                        disabled={forgotLoading}
                         autoFocus
                       />
                     </div>
@@ -1368,20 +1340,18 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
                   <button
                     type="submit"
                     className="btn-primary"
-                    disabled={forgotLoading || isPasswordRecoveryDisabled()}
+                    disabled={forgotLoading}
                     style={{
                       width: '100%',
                       justifyContent: 'center',
                       padding: '12px',
                       fontSize: 14.5,
                       marginTop: 8,
-                      opacity: (forgotLoading || isPasswordRecoveryDisabled()) ? 0.65 : 1,
-                      cursor: (forgotLoading || isPasswordRecoveryDisabled()) ? 'not-allowed' : 'pointer'
+                      opacity: forgotLoading ? 0.65 : 1,
+                      cursor: forgotLoading ? 'not-allowed' : 'pointer'
                     }}
                   >
-                    {isPasswordRecoveryDisabled() ? (
-                      <span>Password Recovery Unavailable</span>
-                    ) : forgotLoading ? (
+                    {forgotLoading ? (
                       <>
                         <Loader2 size={16} style={{ animation: 'spin 0.8s linear infinite' }} />
                         <span>Sending Recovery Link...</span>

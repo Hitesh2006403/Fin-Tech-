@@ -10,14 +10,9 @@ import {
   INITIAL_NOTIFICATIONS
 } from '../services/storageService.js';
 import {
-  calculateCurrentBalance,
-  calculateSafeToSpend,
-  generateCashFlowForecast,
-  rankBills,
-  calculateLeanWeekSavings,
-  generateDashboardInsights,
-  toISODate,
-  addDays
+  computeFinancialSnapshot,
+  getTodayInTimezone,
+  normalizeTimezone
 } from '../services/financialEngine.js';
 import { authService } from '../services/authService.js';
 import { adminService } from '../services/adminService.js';
@@ -81,6 +76,7 @@ export function AppProvider({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickAddModalOpen, setQuickAddModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [backendComputed, setBackendComputed] = useState(null);
 
   // Check HttpOnly session on initial load from backend with timeout guard
   useEffect(() => {
@@ -138,8 +134,11 @@ export function AppProvider({ children }) {
         if (data.preferences) setPreferencesState(prev => ({ ...prev, ...data.preferences }));
         if (Array.isArray(data.incomes)) setIncomes(data.incomes);
         if (Array.isArray(data.expenses)) setExpenses(data.expenses);
-        if (data.savingsGoals) setLeanSavings(prev => ({ ...prev, ...data.savingsGoals }));
+        if (data.leanSavings || data.savingsGoals) {
+          setLeanSavings(prev => ({ ...prev, ...(data.leanSavings || data.savingsGoals) }));
+        }
         if (Array.isArray(data.notifications)) setNotifications(data.notifications);
+        if (data.computed) setBackendComputed(data.computed);
       } catch (err) {
         console.warn('Financial data load error:', err);
       }
@@ -173,54 +172,40 @@ export function AppProvider({ children }) {
     storageService.set(storageService.KEYS.NOTIFICATIONS, notifications);
   }, [notifications]);
 
-  // 2. Authoritative Financial Engine Calculations (Memoized for peak performance)
+  // 2. Authoritative Financial Calculations (Backend snapshot primary, shared engine fallback for offline/guest)
   const safeIncomes = useMemo(() => Array.isArray(incomes) ? incomes : [], [incomes]);
   const safeExpenses = useMemo(() => Array.isArray(expenses) ? expenses : [], [expenses]);
   const safePrefs = preferences || INITIAL_PREFERENCES;
   const safeSavings = leanSavings || INITIAL_LEAN_SAVINGS;
 
-  const balanceDetails = useMemo(() => {
-    return calculateCurrentBalance(
-      safePrefs.startingBalance ?? 45000,
-      safeIncomes,
-      safeExpenses,
-      safeSavings.currentDesignatedReserve ?? 0
+  const fallbackSnapshot = useMemo(() => {
+    if (backendComputed) return null;
+    return computeFinancialSnapshot(
+      {
+        preferences: safePrefs,
+        incomes: safeIncomes,
+        expenses: safeExpenses,
+        leanSavings: safeSavings,
+        notifications
+      },
+      user
     );
-  }, [safePrefs.startingBalance, safeIncomes, safeExpenses, safeSavings.currentDesignatedReserve]);
+  }, [backendComputed, safePrefs, safeIncomes, safeExpenses, safeSavings, notifications, user]);
 
-  const safeToSpend = useMemo(() => {
-    return calculateSafeToSpend({
-      availableCash: balanceDetails?.availableCash ?? 0,
-      incomes: safeIncomes,
-      expenses: safeExpenses,
-      safetyBuffer: safePrefs.safetyBuffer ?? 25000,
-      horizonDays: safePrefs.defaultHorizonDays ?? 30,
-      scenario: safePrefs.defaultScenario ?? 'expected'
-    });
-  }, [balanceDetails?.availableCash, safeIncomes, safeExpenses, safePrefs.safetyBuffer, safePrefs.defaultHorizonDays, safePrefs.defaultScenario]);
-
-  const standardForecast = useMemo(() => {
-    return generateCashFlowForecast({
-      availableCash: balanceDetails?.availableCash ?? 0,
-      incomes: safeIncomes,
-      expenses: safeExpenses,
-      safetyBuffer: safePrefs.safetyBuffer ?? 25000,
-      days: 30,
-      scenario: 'expected'
-    });
-  }, [balanceDetails?.availableCash, safeIncomes, safeExpenses, safePrefs.safetyBuffer]);
-
-  const rawDashboardInsights = useMemo(() => {
-    return generateDashboardInsights({
-      availableCash: balanceDetails?.availableCash ?? 0,
-      safetyBuffer: safePrefs.safetyBuffer ?? 25000,
-      incomes: safeIncomes,
-      expenses: safeExpenses,
-      forecast: standardForecast?.forecast || [],
-      firstLowBufferDate: standardForecast?.firstLowBufferDate,
-      firstNegativeDate: standardForecast?.firstNegativeDate
-    });
-  }, [balanceDetails?.availableCash, safePrefs.safetyBuffer, safeIncomes, safeExpenses, standardForecast]);
+  const activeSnapshot = backendComputed || fallbackSnapshot;
+  const currentDateStr = activeSnapshot?.currentDateStr || getTodayInTimezone(normalizeTimezone(user?.timezone));
+  const classifiedIncomes = activeSnapshot?.classifiedIncomes || safeIncomes;
+  const classifiedExpenses = activeSnapshot?.classifiedExpenses || safeExpenses;
+  const balanceDetails = activeSnapshot?.balanceDetails;
+  const safeToSpend = activeSnapshot?.safeToSpend;
+  const standardForecast = activeSnapshot?.standardForecast;
+  const rawDashboardInsights = activeSnapshot?.dashboardInsights;
+  const billRanking = activeSnapshot?.billRanking;
+  const leanWeekCalculations = activeSnapshot?.leanWeekCalculations;
+  const upcomingBills = activeSnapshot?.upcomingBills || [];
+  const overdueBills = activeSnapshot?.overdueBills || [];
+  const confirmedUpcomingIncome = activeSnapshot?.confirmedUpcomingIncome ?? 0;
+  const upcomingBillsNext7Days = activeSnapshot?.upcomingBillsNext7Days ?? 0;
 
   const dashboardInsights = useMemo(() => {
     const rawAlerts = rawDashboardInsights?.alerts || [];
@@ -230,30 +215,6 @@ export function AppProvider({ children }) {
     };
   }, [rawDashboardInsights, dismissedAlertIds]);
 
-  const billRanking = useMemo(() => {
-    return rankBills(safeExpenses, balanceDetails?.availableCash ?? 0);
-  }, [safeExpenses, balanceDetails?.availableCash]);
-
-  const leanWeekCalculations = useMemo(() => {
-    return calculateLeanWeekSavings(safeSavings);
-  }, [safeSavings]);
-
-  // Derived metrics for UI
-  const confirmedUpcomingIncome = useMemo(() => {
-    const today = toISODate(new Date());
-    return safeIncomes
-      .filter(inc => inc.status === 'confirmed' && inc.expectedDate >= today)
-      .reduce((sum, inc) => sum + Number(inc.amount || 0), 0);
-  }, [safeIncomes]);
-
-  const upcomingBillsNext7Days = useMemo(() => {
-    const today = toISODate(new Date());
-    const sevenDaysLater = addDays(today, 7);
-    return safeExpenses
-      .filter(exp => exp.status !== 'paid' && exp.dueDate >= today && exp.dueDate <= sevenDaysLater)
-      .reduce((sum, exp) => sum + Number(exp.amount || 0), 0);
-  }, [safeExpenses]);
-
   const unreadNotificationCount = useMemo(() => {
     const safeNotifications = Array.isArray(notifications) ? notifications : [];
     return safeNotifications.filter(n => !n.isRead).length;
@@ -262,6 +223,18 @@ export function AppProvider({ children }) {
   // 3. Mutating Actions (Wrapped in useCallback to maintain reference equality)
   const userId = user?.id;
 
+  const applySnapshot = useCallback((snapshot) => {
+    if (!snapshot) return;
+    if (snapshot.preferences) setPreferencesState(snapshot.preferences);
+    if (Array.isArray(snapshot.incomes)) setIncomes(snapshot.incomes);
+    if (Array.isArray(snapshot.expenses)) setExpenses(snapshot.expenses);
+    if (snapshot.leanSavings || snapshot.savingsGoals) {
+      setLeanSavings(snapshot.leanSavings || snapshot.savingsGoals);
+    }
+    if (Array.isArray(snapshot.notifications)) setNotifications(snapshot.notifications);
+    if (snapshot.computed) setBackendComputed(snapshot.computed);
+  }, []);
+
   // Income Actions
   const addIncome = useCallback((incomeData) => {
     const newIncome = {
@@ -269,21 +242,31 @@ export function AppProvider({ children }) {
       id: `inc_${Date.now()}`,
       amount: Number(incomeData.amount || 0)
     };
+    setBackendComputed(null);
     setIncomes(prev => [newIncome, ...prev]);
-    apiService.addIncome(userId, newIncome).catch(e => console.warn('Sync addIncome error:', e));
-  }, [userId]);
+    apiService.addIncome(userId, newIncome)
+      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .catch(e => console.warn('Sync addIncome error:', e));
+  }, [userId, applySnapshot]);
 
   const editIncome = useCallback((id, updatedData) => {
+    setBackendComputed(null);
     setIncomes(prev => prev.map(inc => inc.id === id ? { ...inc, ...updatedData, amount: Number(updatedData.amount || 0) } : inc));
-    apiService.updateIncome(userId, id, updatedData).catch(e => console.warn('Sync editIncome error:', e));
-  }, [userId]);
+    apiService.updateIncome(userId, id, updatedData)
+      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .catch(e => console.warn('Sync editIncome error:', e));
+  }, [userId, applySnapshot]);
 
   const deleteIncome = useCallback((id) => {
+    setBackendComputed(null);
     setIncomes(prev => prev.filter(inc => inc.id !== id));
-    apiService.deleteIncome(userId, id).catch(e => console.warn('Sync deleteIncome error:', e));
-  }, [userId]);
+    apiService.deleteIncome(userId, id)
+      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .catch(e => console.warn('Sync deleteIncome error:', e));
+  }, [userId, applySnapshot]);
 
-  const markIncomeReceived = useCallback((id, actualDate = toISODate(new Date())) => {
+  const markIncomeReceived = useCallback((id, actualDate = currentDateStr) => {
+    setBackendComputed(null);
     setIncomes(prev => prev.map(inc => {
       if (inc.id === id && inc.status !== 'received') {
         return {
@@ -294,8 +277,10 @@ export function AppProvider({ children }) {
       }
       return inc;
     }));
-    apiService.updateIncome(userId, id, { status: 'received', actualDate }).catch(e => console.warn('Sync markIncomeReceived error:', e));
-  }, [userId]);
+    apiService.updateIncome(userId, id, { status: 'received', actualDate })
+      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .catch(e => console.warn('Sync markIncomeReceived error:', e));
+  }, [userId, currentDateStr, applySnapshot]);
 
   // Expense Actions
   const addExpense = useCallback((expenseData) => {
@@ -305,21 +290,31 @@ export function AppProvider({ children }) {
       amount: Number(expenseData.amount || 0),
       status: expenseData.status || 'unpaid'
     };
+    setBackendComputed(null);
     setExpenses(prev => [newExpense, ...prev]);
-    apiService.addExpense(userId, newExpense).catch(e => console.warn('Sync addExpense error:', e));
-  }, [userId]);
+    apiService.addExpense(userId, newExpense)
+      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .catch(e => console.warn('Sync addExpense error:', e));
+  }, [userId, applySnapshot]);
 
   const editExpense = useCallback((id, updatedData) => {
+    setBackendComputed(null);
     setExpenses(prev => prev.map(exp => exp.id === id ? { ...exp, ...updatedData, amount: Number(updatedData.amount || 0) } : exp));
-    apiService.updateExpense(userId, id, updatedData).catch(e => console.warn('Sync editExpense error:', e));
-  }, [userId]);
+    apiService.updateExpense(userId, id, updatedData)
+      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .catch(e => console.warn('Sync editExpense error:', e));
+  }, [userId, applySnapshot]);
 
   const deleteExpense = useCallback((id) => {
+    setBackendComputed(null);
     setExpenses(prev => prev.filter(exp => exp.id !== id));
-    apiService.deleteExpense(userId, id).catch(e => console.warn('Sync deleteExpense error:', e));
-  }, [userId]);
+    apiService.deleteExpense(userId, id)
+      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .catch(e => console.warn('Sync deleteExpense error:', e));
+  }, [userId, applySnapshot]);
 
-  const markExpensePaid = useCallback((id, paidDate = toISODate(new Date())) => {
+  const markExpensePaid = useCallback((id, paidDate = currentDateStr) => {
+    setBackendComputed(null);
     setExpenses(prev => prev.map(exp => {
       if (exp.id === id && exp.status !== 'paid') {
         return {
@@ -330,39 +325,50 @@ export function AppProvider({ children }) {
       }
       return exp;
     }));
-    apiService.updateExpense(userId, id, { status: 'paid', paidDate }).catch(e => console.warn('Sync markExpensePaid error:', e));
-  }, [userId]);
+    apiService.updateExpense(userId, id, { status: 'paid', paidDate })
+      .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+      .catch(e => console.warn('Sync markExpensePaid error:', e));
+  }, [userId, currentDateStr, applySnapshot]);
 
   // Preferences Actions
   const setPreferences = useCallback((updater) => {
+    setBackendComputed(null);
     setPreferencesState(prev => {
       const nextVal = typeof updater === 'function' ? updater(prev) : updater;
-      apiService.updatePreferences(userId, nextVal).catch(e => console.warn('Sync updatePreferences error:', e));
+      apiService.updatePreferences(userId, nextVal)
+        .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+        .catch(e => console.warn('Sync updatePreferences error:', e));
       return nextVal;
     });
-  }, [userId]);
+  }, [userId, applySnapshot]);
 
   // Lean-Week Savings Actions
   const updateLeanSavings = useCallback((newData) => {
+    setBackendComputed(null);
     setLeanSavings(prev => {
       const updated = { ...prev, ...newData };
-      apiService.updateSavings(userId, updated).catch(e => console.warn('Sync updateSavings error:', e));
+      apiService.updateSavings(userId, updated)
+        .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+        .catch(e => console.warn('Sync updateSavings error:', e));
       return updated;
     });
-  }, [userId]);
+  }, [userId, applySnapshot]);
 
   const contributeToSavings = useCallback((amount) => {
     const addAmt = Number(amount || 0);
     if (addAmt <= 0) return;
+    setBackendComputed(null);
     setLeanSavings(prev => {
       const updated = {
         ...prev,
         currentDesignatedReserve: prev.currentDesignatedReserve + addAmt
       };
-      apiService.contributeSavings(userId, addAmt).catch(e => console.warn('Sync contributeSavings error:', e));
+      apiService.contributeSavings(userId, addAmt)
+        .then(res => { if (res?.snapshot) applySnapshot(res.snapshot); })
+        .catch(e => console.warn('Sync contributeSavings error:', e));
       return updated;
     });
-  }, [userId]);
+  }, [userId, applySnapshot]);
 
   // Notification Actions
   const markNotificationRead = useCallback((id) => {
@@ -398,11 +404,7 @@ export function AppProvider({ children }) {
     try {
       const data = await apiService.getFinancials(userId);
       if (data) {
-        if (data.preferences) setPreferencesState(data.preferences);
-        if (data.incomes) setIncomes(data.incomes);
-        if (data.expenses) setExpenses(data.expenses);
-        if (data.savingsGoals) setLeanSavings(data.savingsGoals);
-        if (data.notifications) setNotifications(data.notifications);
+        applySnapshot(data);
       }
       return data;
     } catch (err) {
@@ -410,29 +412,31 @@ export function AppProvider({ children }) {
     } finally {
       setIsSyncing(false);
     }
-  }, [userId]);
+  }, [userId, applySnapshot]);
 
-  // Backwards compatibility alias for reset/sync
+  // Reset to benchmark demo data on backend & state
   const resetToDemoData = useCallback(async () => {
-    await refreshData();
+    try {
+      const reset = await apiService.resetToDemo(userId);
+      if (reset) applySnapshot(reset);
+    } catch {
+      await refreshData();
+    }
     setDismissedAlertIds([]);
     try {
       localStorage.removeItem(`uip_dismissed_alerts_${userId || 'default'}`);
     } catch {}
     setActiveRoute('dashboard');
-  }, [refreshData, setActiveRoute, userId]);
+  }, [refreshData, applySnapshot, setActiveRoute, userId]);
 
   const clearUserData = useCallback(async () => {
     try {
       const cleared = await apiService.clearUserData(userId);
       if (cleared) {
-        if (cleared.preferences) setPreferencesState(cleared.preferences);
-        setIncomes(cleared.incomes || []);
-        setExpenses(cleared.expenses || []);
-        if (cleared.savingsGoals) setLeanSavings(cleared.savingsGoals);
-        setNotifications(cleared.notifications || []);
+        applySnapshot(cleared);
       }
     } catch {
+      setBackendComputed(null);
       setPreferencesState({ ...INITIAL_PREFERENCES, startingBalance: 0 });
       setIncomes([]);
       setExpenses([]);
@@ -520,6 +524,7 @@ export function AppProvider({ children }) {
       localStorage.removeItem('uip_user_profile');
       sessionStorage.clear();
     } catch {}
+    setBackendComputed(null);
     setUser(INITIAL_USER);
     setPreferencesState(INITIAL_PREFERENCES);
     setIncomes(INITIAL_INCOMES);
@@ -540,12 +545,23 @@ export function AppProvider({ children }) {
     try {
       storageService.set(storageService.KEYS.USER_PROFILE, authUser);
     } catch {}
+    const guestComputed = computeFinancialSnapshot(
+      {
+        preferences: INITIAL_PREFERENCES,
+        incomes: INITIAL_INCOMES,
+        expenses: INITIAL_EXPENSES,
+        leanSavings: INITIAL_LEAN_SAVINGS,
+        notifications: []
+      },
+      authUser
+    );
+    setBackendComputed(guestComputed);
     setUser(authUser);
     setPreferencesState(INITIAL_PREFERENCES);
-    setIncomes(INITIAL_INCOMES);
-    setExpenses(INITIAL_EXPENSES);
+    setIncomes(guestComputed.classifiedIncomes);
+    setExpenses(guestComputed.classifiedExpenses);
     setLeanSavings(INITIAL_LEAN_SAVINGS);
-    setNotifications(INITIAL_NOTIFICATIONS);
+    setNotifications(guestComputed.syncedNotifications);
     navigate('/dashboard', { replace: true });
     return data;
   }, [navigate]);
@@ -570,8 +586,8 @@ export function AppProvider({ children }) {
     authLoading,
     preferences,
     setPreferences,
-    incomes,
-    expenses,
+    incomes: classifiedIncomes,
+    expenses: classifiedExpenses,
     leanSavings,
     notifications,
     dismissedAlertIds,
@@ -582,13 +598,16 @@ export function AppProvider({ children }) {
     quickAddModalOpen,
     setQuickAddModalOpen,
 
-    // Calculated values
+    // Calculated values (from authoritative backend snapshot)
+    currentDateStr,
     balanceDetails,
     safeToSpend,
     standardForecast,
     dashboardInsights,
     billRanking,
     leanWeekCalculations,
+    upcomingBills,
+    overdueBills,
     confirmedUpcomingIncome,
     upcomingBillsNext7Days,
     unreadNotificationCount,

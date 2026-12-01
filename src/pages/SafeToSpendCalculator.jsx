@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext.jsx';
 import { formatINR, calculateSafeToSpend, toISODate } from '../services/financialEngine.js';
 import {
@@ -14,20 +14,30 @@ import {
 } from 'lucide-react';
 
 export function SafeToSpendCalculator() {
-  const { balanceDetails, incomes, expenses, preferences, setPreferences, setActiveRoute } = useApp();
+  const { balanceDetails, incomes, expenses, preferences, setPreferences, setActiveRoute, currentDateStr } = useApp();
 
-  const [bufferInput, setBufferInput] = useState(preferences.safetyBuffer || 25000);
-  const [horizonDays, setHorizonDays] = useState(30);
+  const [bufferInput, setBufferInput] = useState(preferences.safetyBuffer ?? 25000);
+  const [horizonDays, setHorizonDays] = useState(preferences.defaultHorizonDays ?? 30);
   const [scenario, setScenario] = useState('conservative'); // 'conservative' | 'expected'
   const [includeDiscretionary, setIncludeDiscretionary] = useState(true);
 
-  // Live calculation from shared engine based on user slider adjustments
+  useEffect(() => {
+    if (preferences?.safetyBuffer !== undefined) {
+      setBufferInput(Number(preferences.safetyBuffer));
+    }
+    if (preferences?.defaultHorizonDays !== undefined) {
+      setHorizonDays(Number(preferences.defaultHorizonDays));
+    }
+  }, [preferences?.safetyBuffer, preferences?.defaultHorizonDays]);
+
+  // Live calculation from shared authoritative engine based on user slider adjustments
   const calculation = calculateSafeToSpend({
     availableCash: balanceDetails.availableCash,
     incomes,
     expenses,
     safetyBuffer: bufferInput,
     horizonDays,
+    currentDateStr,
     scenario,
     includeDiscretionary
   });
@@ -241,32 +251,32 @@ export function SafeToSpendCalculator() {
 
             <div className="breakdown-row-item">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444', boxShadow: '0 0 8px rgba(239, 68, 68, 0.6)' }}></span>
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444' }}></span>
                 <span>
-                  Essential Commitments (before next payout: {calculation.nextIncomeDate || 'horizon'})
+                  Essential Commitments (before {calculation.nextIncomeDate || 'horizon'}{calculation.essentialOverdueTotal > 0 ? `, incl. ${formatINR(calculation.essentialOverdueTotal)} overdue` : ''})
                 </span>
               </div>
-              <span className="num-val" style={{ color: '#EF4444' }}>
+              <span className="num-val" style={{ color: '#B91C1C' }}>
                 -{formatINR(calculation.essentialBeforeIncome)}
               </span>
             </div>
 
             <div className="breakdown-row-item">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B', boxShadow: '0 0 8px rgba(245, 158, 11, 0.6)' }}></span>
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B' }}></span>
                 <span>Other Committed Expenses in {horizonDays}-Day Horizon</span>
               </div>
-              <span className="num-val" style={{ color: '#F59E0B' }}>
+              <span className="num-val" style={{ color: '#B45309' }}>
                 -{formatINR(calculation.otherCommittedInHorizon)}
               </span>
             </div>
 
             <div className="breakdown-row-item">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#A78BFA', boxShadow: '0 0 8px rgba(167, 139, 250, 0.6)' }}></span>
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#3B82F6' }}></span>
                 <span>Quarantined Minimum Safety Buffer</span>
               </div>
-              <span className="num-val" style={{ color: '#A78BFA' }}>
+              <span className="num-val" style={{ color: '#1D4ED8' }}>
                 -{formatINR(calculation.safetyBuffer)}
               </span>
             </div>
@@ -274,16 +284,16 @@ export function SafeToSpendCalculator() {
             {scenario !== 'conservative' && (
               <div className="breakdown-row-item">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981', boxShadow: '0 0 8px rgba(16, 185, 129, 0.6)' }}></span>
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }}></span>
                   <span>Discounted Confirmed Income Credit (Expected Mode)</span>
                 </div>
-                <span className="num-val" style={{ color: '#10B981' }}>
+                <span className="num-val" style={{ color: '#047857' }}>
                   +{formatINR(calculation.eligibleFutureIncome * 0.5)}
                 </span>
               </div>
             )}
 
-            <div className="breakdown-row-item" style={{ background: 'rgba(56, 189, 248, 0.06)', borderTop: '1px solid rgba(56, 189, 248, 0.2)', margin: '0 -24px -24px -24px', padding: '20px 24px', borderRadius: '0 0 var(--radius-lg) var(--radius-lg)' }}>
+            <div className="breakdown-row-item" style={{ background: 'rgba(16, 185, 129, 0.12)', borderTop: '1px solid rgba(16, 185, 129, 0.30)', margin: '4px -24px -24px -24px', padding: '20px 24px', borderRadius: '0 0 var(--radius-lg) var(--radius-lg)' }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>Safe-to-Spend Today</div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>Clamped to ₹0 minimum (never negative)</div>

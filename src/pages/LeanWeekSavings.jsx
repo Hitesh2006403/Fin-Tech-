@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext.jsx';
 import { formatINR, calculateLeanWeekSavings } from '../services/financialEngine.js';
 import {
@@ -15,10 +15,19 @@ import {
 export function LeanWeekSavings() {
   const { leanSavings, updateLeanSavings, contributeToSavings, balanceDetails } = useApp();
 
-  const [weeksInput, setWeeksInput] = useState(leanSavings.weeks || 4);
-  const [lowIncomeInput, setLowIncomeInput] = useState(leanSavings.expectedLowIncomePerWeek || 5000);
-  const [essentialExpenseInput, setEssentialExpenseInput] = useState(leanSavings.essentialWeeklyExpenses || 12000);
-  const [weeklyContribInput, setWeeklyContribInput] = useState(leanSavings.weeklyContribution || 3500);
+  const [weeksInput, setWeeksInput] = useState(leanSavings.weeks ?? 4);
+  const [lowIncomeInput, setLowIncomeInput] = useState(leanSavings.expectedLowIncomePerWeek ?? 5000);
+  const [essentialExpenseInput, setEssentialExpenseInput] = useState(leanSavings.essentialWeeklyExpenses ?? 12000);
+  const [weeklyContribInput, setWeeklyContribInput] = useState(leanSavings.weeklyContribution ?? 3500);
+
+  useEffect(() => {
+    if (leanSavings) {
+      if (leanSavings.weeks !== undefined) setWeeksInput(Number(leanSavings.weeks));
+      if (leanSavings.expectedLowIncomePerWeek !== undefined) setLowIncomeInput(Number(leanSavings.expectedLowIncomePerWeek));
+      if (leanSavings.essentialWeeklyExpenses !== undefined) setEssentialExpenseInput(Number(leanSavings.essentialWeeklyExpenses));
+      if (leanSavings.weeklyContribution !== undefined) setWeeklyContribInput(Number(leanSavings.weeklyContribution));
+    }
+  }, [leanSavings]);
 
   const [addReserveAmount, setAddReserveAmount] = useState('');
   const [reserveSuccessMsg, setReserveSuccessMsg] = useState('');
@@ -127,13 +136,15 @@ export function LeanWeekSavings() {
 
           <div>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>
-              Time to Full Target
+              Required Weekly Savings
             </div>
-            <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontFeatureSettings: 'tnum' }}>
-              {calculation.weeksToGoal} Weeks
+            <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
+              {formatINR(calculation.requiredWeeklySavings)}/wk
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-              At {formatINR(calculation.weeklyContribution)} / week
+              {calculation.remainingGoal === 0
+                ? 'Target reserve achieved'
+                : `${formatINR(calculation.remainingGoal)} ÷ ${calculation.numWeeks} wks (${calculation.weeksToGoal} wks at ${formatINR(calculation.weeklyContribution)}/wk)`}
             </div>
           </div>
         </div>
@@ -236,7 +247,7 @@ export function LeanWeekSavings() {
           </div>
 
           {isContributionRisky && (
-            <div style={{ background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', padding: '12px 16px', borderRadius: 10, fontSize: 12, color: '#FDE68A', display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
+            <div style={{ background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', padding: '12px 16px', borderRadius: 10, fontSize: 12, color: '#B45309', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
               <AlertTriangle size={16} color="#F59E0B" />
               <span>
                 Caution: High contribution relative to current liquidity. Ensure you don't starve upcoming bills.

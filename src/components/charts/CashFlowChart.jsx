@@ -17,8 +17,8 @@ export function CashFlowChart({
     if (!forecastData || forecastData.length === 0) return null;
 
     const balances = forecastData.map(d => d.closingBalance);
-    const minBal = Math.min(0, Math.min(...balances), safetyBuffer);
-    const maxBal = Math.max(startingBalance * 1.25, Math.max(...balances), safetyBuffer * 1.5, 50000);
+    const minBal = Math.min(0, ...balances, safetyBuffer * 0.85);
+    const maxBal = Math.max(startingBalance * 1.15, ...balances, safetyBuffer * 1.25, 50000);
 
     const range = maxBal - minBal || 1;
     const paddingY = 30;
@@ -176,16 +176,17 @@ export function CashFlowChart({
           {/* Safety Buffer Reference Line */}
           <g>
             <line
+              data-testid="cashflow-safety-buffer-line"
               x1={paddingX}
               y1={yBuffer}
               x2={chartWidth - paddingX}
               y2={yBuffer}
               stroke="#F59E0B"
-              strokeWidth="1.5"
+              strokeWidth="1.75"
               strokeDasharray="4 4"
             />
-            <text x={chartWidth - paddingX - 4} y={yBuffer + 4} fill="#F59E0B" fontSize="10" fontWeight="600" textAnchor="end">
-              Buffer
+            <text x={chartWidth - paddingX - 4} y={yBuffer - 6} fill="#B45309" fontSize="10" fontWeight="700" textAnchor="end">
+              Safety Buffer ({formatINR(safetyBuffer)})
             </text>
           </g>
 
@@ -194,6 +195,7 @@ export function CashFlowChart({
 
           {/* Main Curve */}
           <path
+            data-testid="cashflow-projected-line"
             d={`M ${linePath}`}
             fill="none"
             stroke="#059669"

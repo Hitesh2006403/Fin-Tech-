@@ -18,10 +18,13 @@ import {
 export function OverviewDashboard() {
   const {
     user,
+    currentDateStr,
     balanceDetails,
     safeToSpend,
     confirmedUpcomingIncome,
     upcomingBillsNext7Days,
+    upcomingBills: contextUpcomingBills,
+    overdueBills: contextOverdueBills,
     standardForecast,
     dashboardInsights,
     expenses,
@@ -42,11 +45,12 @@ export function OverviewDashboard() {
 
   const hasRecords = safeIncomes.length > 0 || safeExpenses.length > 0;
 
-  // Unpaid bills up to 5
-  const upcomingBills = safeExpenses
-    .filter(e => e && e.status !== 'paid')
-    .sort((a, b) => (a?.dueDate || '').localeCompare(b?.dueDate || ''))
+  // Strictly non-overdue unpaid bills only (overdue bills NEVER appear in upcomingBills)
+  const upcomingBills = (Array.isArray(contextUpcomingBills) ? contextUpcomingBills : safeExpenses.filter(e => e && e.status !== 'paid' && !e.isOverdue && (!currentDateStr || e.dueDate >= currentDateStr)))
     .slice(0, 5);
+  const overdueBills = Array.isArray(contextOverdueBills)
+    ? contextOverdueBills
+    : safeExpenses.filter(e => e && e.status !== 'paid' && (e.isOverdue || (currentDateStr && e.dueDate < currentDateStr)));
 
   // Combined recent activity (last 5 transactions)
   const recentTransactions = [
@@ -314,10 +318,51 @@ export function OverviewDashboard() {
           />
         </div>
 
-        {/* Right Column: Upcoming Bills & High Priority Alerts */}
+        {/* Right Column: Overdue Bills, Upcoming Bills & High Priority Alerts */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          
-          {/* Upcoming Bills (Max 5) */}
+          {overdueBills.length > 0 && (
+            <div className="card" style={{ borderLeft: '4px solid #EF4444' }}>
+              <div className="card-header-flex" style={{ marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <h3 className="card-title-h3" style={{ fontSize: 15, color: '#B91C1C' }}>Overdue Bills</h3>
+                  <span className="badge badge-danger" style={{ fontSize: 10.5, padding: '2px 8px' }}>{overdueBills.length}</span>
+                </div>
+                <button
+                  type="button"
+                  style={{ background: 'none', border: 'none', color: '#B91C1C', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
+                  onClick={() => setActiveRoute('expenses')}
+                >
+                  Resolve now
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {overdueBills.slice(0, 3).map(bill => (
+                  <div
+                    key={bill.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 14px',
+                      background: 'rgba(239, 68, 68, 0.07)',
+                      borderRadius: 12,
+                      border: '1px solid rgba(239, 68, 68, 0.25)'
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1, paddingRight: 8 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: '#172033', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{bill.title}</div>
+                      <div style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: 600, marginTop: 2 }}>Was due {bill.dueDate} • Overdue</div>
+                    </div>
+                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: 700, color: '#B91C1C', fontVariantNumeric: 'tabular-nums' }}>{formatINR(bill.amount)}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Upcoming Bills (Max 5 — strictly non-overdue) */}
           <div className="card">
             <div className="card-header-flex" style={{ marginBottom: 14 }}>
               <h3 className="card-title-h3" style={{ fontSize: 15 }}>Upcoming Bills</h3>
@@ -326,12 +371,12 @@ export function OverviewDashboard() {
                 style={{ background: 'none', border: 'none', color: '#059669', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
                 onClick={() => setActiveRoute('expenses')}
               >
-                View all ({safeExpenses.filter(e => e && e.status !== 'paid').length})
+                View all ({upcomingBills.length})
               </button>
             </div>
 
             {upcomingBills.length === 0 ? (
-              <p style={{ color: '#64748B', fontSize: 13, margin: '14px 0' }}>No unpaid bills on schedule.</p>
+              <p style={{ color: '#64748B', fontSize: 13, margin: '14px 0' }}>No upcoming future bills on schedule.</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {upcomingBills.map(bill => (
