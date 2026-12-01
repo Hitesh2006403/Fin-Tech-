@@ -121,7 +121,7 @@ export function decodeGoogleJwt(token) {
 export function getAuthHeaders() {
   const headers = { 'Content-Type': 'application/json' };
   try {
-    const token = localStorage.getItem('uip_auth_token');
+    const token = localStorage.getItem('uip_auth_token') || localStorage.getItem('finsight_admin_token');
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
@@ -129,6 +129,36 @@ export function getAuthHeaders() {
     // LocalStorage unavailable
   }
   return headers;
+}
+
+export function clearAllAuthStorage() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('uip_auth_token');
+      localStorage.removeItem('uip_fallback_user');
+      localStorage.removeItem('uip_guest_session');
+      localStorage.removeItem('uip_user_profile');
+      localStorage.removeItem('finsight_admin_token');
+      localStorage.removeItem('finsight_admin_user');
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+    }
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.clear();
+    }
+  } catch {}
+  try {
+    if (typeof window !== 'undefined' && window.google?.accounts?.id) {
+      window.google.accounts.id.disableAutoSelect?.();
+      window.google.accounts.id.cancel?.();
+    }
+  } catch {}
 }
 
 export const authService = {
@@ -584,27 +614,24 @@ export const authService = {
   /**
    * Signs out current user and clears HttpOnly cookie session & token
    */
-  async logout() {
+  async logout(capturedHeaders = null) {
+    const headers = capturedHeaders || getAuthHeaders();
+    clearAllAuthStorage();
     try {
+      if (isSupabaseConfigured && supabase?.auth?.signOut) {
+        await supabase.auth.signOut().catch(() => {});
+      }
       if (typeof window !== 'undefined') {
         await fetch(`${API_BASE}/logout`, {
           method: 'POST',
-          headers: getAuthHeaders(),
+          headers,
           credentials: 'include'
         });
       }
     } catch (e) {
       console.warn('Logout network notice:', e?.message || e);
     } finally {
-      try {
-        localStorage.removeItem('uip_auth_token');
-        localStorage.removeItem('uip_fallback_user');
-        localStorage.removeItem('uip_guest_session');
-        localStorage.removeItem('uip_user_profile');
-        localStorage.removeItem('finsight_admin_token');
-        localStorage.removeItem('finsight_admin_user');
-        sessionStorage.clear();
-      } catch {}
+      clearAllAuthStorage();
     }
   },
 

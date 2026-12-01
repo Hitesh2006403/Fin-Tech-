@@ -174,3 +174,16 @@ export function setSessionCookie(res, sessionId) {
     path: '/'
   });
 }
+
+export function clearSessionCookie(res) {
+  const isProd = process.env.NODE_ENV === 'production';
+  res.clearCookie('session_token', {
+    path: '/',
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax'
+  });
+  if (isProd) {
+    res.clearCookie('session_token', { path: '/', httpOnly: true });
+  }
+}

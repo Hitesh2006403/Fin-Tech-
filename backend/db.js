@@ -957,6 +957,9 @@ export const db = {
   getSession(sessionId) {
     if (!sessionId) return null;
 
+    sessions = readJSON(SESSIONS_FILE, sessions);
+    const revokedMap = sessions.__revokedJtis || {};
+
     // 1. Verify stateless cryptographically signed token (works across all serverless containers)
     if (typeof sessionId === 'string' && sessionId.startsWith('sess_')) {
       try {
@@ -968,6 +971,9 @@ export const db = {
           const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(dataStr).digest('base64url');
           if (crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSig))) {
             const verified = JSON.parse(Buffer.from(dataStr, 'base64url').toString('utf8'));
+            if (verified.jti && revokedMap[verified.jti]) {
+              return null;
+            }
             if (!verified.exp || Date.now() <= verified.exp) {
               // Ensure user is present in memory cache so getUserById succeeds seamlessly
               users = readJSON(USERS_FILE, users);
@@ -1004,7 +1010,6 @@ export const db = {
     }
 
     // 2. Legacy / local file-based session lookup
-    sessions = readJSON(SESSIONS_FILE, sessions);
     const session = sessions[sessionId];
     if (!session) return null;
 
@@ -1020,8 +1025,32 @@ export const db = {
   deleteSession(sessionId) {
     if (!sessionId) return;
     sessions = readJSON(SESSIONS_FILE, sessions);
+    let mutated = false;
     if (sessions[sessionId]) {
       delete sessions[sessionId];
+      mutated = true;
+    }
+    if (typeof sessionId === 'string' && sessionId.startsWith('sess_')) {
+      try {
+        const raw = sessionId.slice(5);
+        const [dataStr] = raw.split('.');
+        if (dataStr) {
+          const parsed = JSON.parse(Buffer.from(dataStr, 'base64url').toString('utf8'));
+          if (parsed?.jti) {
+            if (!sessions.__revokedJtis || typeof sessions.__revokedJtis !== 'object') {
+              sessions.__revokedJtis = {};
+            }
+            const now = Date.now();
+            for (const [k, exp] of Object.entries(sessions.__revokedJtis)) {
+              if (Number(exp) < now) delete sessions.__revokedJtis[k];
+            }
+            sessions.__revokedJtis[parsed.jti] = parsed.exp || (now + 30 * 24 * 60 * 60 * 1000);
+            mutated = true;
+          }
+        }
+      } catch {}
+    }
+    if (mutated) {
       writeJSON(SESSIONS_FILE, sessions);
     }
   },

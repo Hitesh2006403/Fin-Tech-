@@ -309,7 +309,7 @@ describe('FinSight Admin Portal Backend Test Suite', () => {
     });
     assert.strictEqual(logoutRes.status, 200);
 
-    // 3. Verify user session /api/auth/me is now unauthenticated with cleared cookie
+    // 3. Verify user session /api/auth/me is now unauthenticated with cleared cookie AND revoked Bearer token
     const clearCookieHeader = logoutRes.headers.get('set-cookie');
     const meRes = await fetch(`${BASE_URL}/api/auth/me`, {
       headers: {
@@ -319,9 +319,19 @@ describe('FinSight Admin Portal Backend Test Suite', () => {
     const meData = await meRes.json();
     assert.strictEqual(meData.authenticated, false, 'User session must NOT remain active after admin logout');
 
+    const meBearerRes = await fetch(`${BASE_URL}/api/auth/me`, {
+      headers: {
+        'Authorization': `Bearer ${loginData.token}`
+      }
+    });
+    const meBearerData = await meBearerRes.json();
+    assert.strictEqual(meBearerRes.status, 401, 'Revoked Bearer session token must return 401 after admin logout');
+    assert.strictEqual(meBearerData.authenticated, false, 'Revoked Bearer token must NOT auto-authenticate user portal');
+
     // 4. Verify admin endpoint is rejected
     const statsRes = await fetch(`${BASE_URL}/api/admin/stats`, {
       headers: {
+        'Authorization': `Bearer ${loginData.token}`,
         'Cookie': clearCookieHeader || ''
       }
     });

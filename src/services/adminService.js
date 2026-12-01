@@ -3,7 +3,7 @@
  * Handles communication with admin authentication & management endpoints
  */
 
-import { decodeGoogleJwt } from './authService.js';
+import { decodeGoogleJwt, clearAllAuthStorage } from './authService.js';
 
 function resolveAdminApiBase() {
   let root = (import.meta.env?.VITE_API_URL || '').trim().replace(/\/+$/, '');
@@ -292,27 +292,21 @@ export const adminService = {
   /**
    * Sign out admin
    */
-  async logout() {
+  async logout(capturedHeaders = null) {
+    const headers = capturedHeaders || getAdminAuthHeaders();
+    clearAllAuthStorage();
     try {
       if (typeof window !== 'undefined') {
         await fetch(`${ADMIN_API_BASE}/logout`, {
           method: 'POST',
-          headers: getAdminAuthHeaders(),
+          headers,
           credentials: 'include'
         });
       }
     } catch (e) {
       console.warn('Admin logout network error:', e);
     } finally {
-      try {
-        localStorage.removeItem('finsight_admin_token');
-        localStorage.removeItem('finsight_admin_user');
-        localStorage.removeItem('uip_auth_token');
-        localStorage.removeItem('uip_fallback_user');
-        localStorage.removeItem('uip_guest_session');
-        localStorage.removeItem('uip_user_profile');
-        sessionStorage.clear();
-      } catch {}
+      clearAllAuthStorage();
     }
   },
 

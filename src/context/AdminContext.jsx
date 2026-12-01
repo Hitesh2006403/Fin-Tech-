@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { adminService } from '../services/adminService.js';
+import { clearAllAuthStorage } from '../services/authService.js';
 import { useApp } from './AppContext.jsx';
 
 const AdminContext = createContext(null);
@@ -11,7 +12,8 @@ export function AdminProvider({ children }) {
   const contextUser = appContext?.user;
 
   const isUserAdmin = Boolean(
-    contextUser && (
+    contextUser &&
+    contextUser.isAuthenticated && (
       contextUser.isAdmin ||
       contextUser.role === 'Super Administrator' ||
       contextUser.role === 'admin' ||
@@ -178,28 +180,35 @@ export function AdminProvider({ children }) {
 
   // Unified Admin Logout Handler
   const logoutAdmin = async () => {
+    // Capture admin headers before storage is cleared (used only if AppContext is absent)
+    let capturedAdminHeaders = { 'Content-Type': 'application/json' };
     try {
-      await adminService.logout();
-    } catch (e) {
-      console.warn('Admin logout notice:', e);
-    }
+      const token = localStorage.getItem('uip_auth_token') || localStorage.getItem('finsight_admin_token');
+      if (token) {
+        capturedAdminHeaders.Authorization = `Bearer ${token}`;
+      }
+    } catch {}
+
+    // Invoke appContext.logout() first: its synchronous prologue captures tokens, wipes storage,
+    // and resets AppContext.user before hitting await, so React batches user + admin logout together.
+    const appLogoutPromise = (appContext && typeof appContext.logout === 'function')
+      ? appContext.logout()
+      : null;
+
+    clearAllAuthStorage();
     setAdminUser(null);
     setIsAdminAuthenticated(false);
     setAdminActiveTab('dashboard');
     setNotifications([]);
 
-    if (appContext && typeof appContext.logout === 'function') {
-      await appContext.logout();
+    if (appLogoutPromise) {
+      await appLogoutPromise;
     } else {
       try {
-        localStorage.removeItem('finsight_admin_token');
-        localStorage.removeItem('finsight_admin_user');
-        localStorage.removeItem('uip_auth_token');
-        localStorage.removeItem('uip_fallback_user');
-        localStorage.removeItem('uip_guest_session');
-        localStorage.removeItem('uip_user_profile');
-        sessionStorage.clear();
-      } catch {}
+        await adminService.logout(capturedAdminHeaders);
+      } catch (e) {
+        console.warn('Admin logout notice:', e);
+      }
       if (typeof window !== 'undefined') {
         window.location.replace('/login');
       }

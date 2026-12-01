@@ -10,7 +10,8 @@ import {
   linkGoogleAccount,
   verifyGoogleIdToken,
   sanitizeUser,
-  setSessionCookie
+  setSessionCookie,
+  clearSessionCookie
 } from './auth.js';
 import { db, verifyPassword, hashPassword } from './db.js';
 import {
@@ -447,20 +448,22 @@ app.get('/api/auth/me', (req, res) => {
   });
 });
 
+function extractSessionTokens(req) {
+  const tokens = [];
+  if (req.cookies?.session_token) tokens.push(req.cookies.session_token);
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+    const bearer = req.headers.authorization.slice(7).trim();
+    if (bearer && !tokens.includes(bearer)) tokens.push(bearer);
+  }
+  return tokens;
+}
+
 // 6. Sign Out
 app.post('/api/auth/logout', (req, res) => {
-  const sessionId = req.cookies.session_token;
-  if (sessionId) {
-    db.deleteSession(sessionId);
+  for (const token of extractSessionTokens(req)) {
+    db.deleteSession(token);
   }
-
-  res.clearCookie('session_token', {
-    path: '/',
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax'
-  });
-
+  clearSessionCookie(res);
   return res.json({ success: true, message: 'Logged out successfully' });
 });
 
@@ -1034,16 +1037,10 @@ app.get('/api/admin/me', (req, res) => {
 
 // 4. Admin Sign Out
 app.post('/api/admin/logout', (req, res) => {
-  const sessionId = req.cookies.session_token;
-  if (sessionId) {
-    db.deleteSession(sessionId);
+  for (const token of extractSessionTokens(req)) {
+    db.deleteSession(token);
   }
-  res.clearCookie('session_token', {
-    path: '/',
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax'
-  });
+  clearSessionCookie(res);
   return res.json({ success: true, message: 'Admin logged out' });
 });
 

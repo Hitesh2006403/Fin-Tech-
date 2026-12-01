@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   storageService,
@@ -16,7 +16,7 @@ import {
   getTodayInTimezone,
   normalizeTimezone
 } from '../services/financialEngine.js';
-import { authService } from '../services/authService.js';
+import { authService, clearAllAuthStorage, getAuthHeaders } from '../services/authService.js';
 import { adminService } from '../services/adminService.js';
 import { apiService } from '../services/apiService.js';
 
@@ -69,6 +69,7 @@ export function AppProvider({ children }) {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [backendComputed, setBackendComputed] = useState(null);
+  const sessionEpochRef = useRef(0);
 
   const setActiveRoute = useCallback((route) => {
     if (!route) return;
@@ -114,9 +115,10 @@ export function AppProvider({ children }) {
     }, 5000);
 
     async function checkSession() {
+      const startEpoch = sessionEpochRef.current;
       try {
         const sessionUser = await authService.getCurrentUser();
-        if (isCancelled) return;
+        if (isCancelled || sessionEpochRef.current !== startEpoch) return;
         if (sessionUser) {
           const authUser = {
             ...sessionUser,
@@ -543,6 +545,7 @@ export function AppProvider({ children }) {
 
   // Real backend authentication methods with synchronous storage persistence
   const loginWithGoogle = useCallback(async (credential) => {
+    sessionEpochRef.current += 1;
     const data = await authService.verifyGoogleCredential(credential);
     const authUser = {
       ...INITIAL_USER,
@@ -571,6 +574,7 @@ export function AppProvider({ children }) {
   }, []);
 
   const loginWithEmail = useCallback(async (email, password) => {
+    sessionEpochRef.current += 1;
     const data = await authService.loginWithEmail(email, password);
     const authUser = {
       ...INITIAL_USER,
@@ -585,6 +589,7 @@ export function AppProvider({ children }) {
   }, []);
 
   const registerWithEmail = useCallback(async (email, name, password) => {
+    sessionEpochRef.current += 1;
     const data = await authService.registerWithEmail(email, name, password);
     const authUser = {
       ...INITIAL_USER,
@@ -599,13 +604,23 @@ export function AppProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    sessionEpochRef.current += 1;
     const prevUserId = user?.id;
+    const capturedAuthHeaders = getAuthHeaders();
+    let capturedAdminHeaders = capturedAuthHeaders;
     try {
-      await authService.logout();
+      const adminTok = localStorage.getItem('finsight_admin_token');
+      if (adminTok) {
+        capturedAdminHeaders = {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminTok}`
+        };
+      }
     } catch {}
-    try {
-      await adminService.logout();
-    } catch {}
+
+    // Reset ALL React state and local storage synchronously BEFORE any navigation or await
+    // so /login never observes stale authenticated user state during logout.
+    clearAllAuthStorage();
     try {
       storageService.set(storageService.KEYS.USER_PROFILE, INITIAL_USER);
       if (prevUserId) {
@@ -618,18 +633,14 @@ export function AppProvider({ children }) {
       localStorage.removeItem(storageService.KEYS.SAVINGS_GOALS);
       localStorage.removeItem(storageService.KEYS.NOTIFICATIONS);
       localStorage.removeItem(storageService.KEYS.SAVED_SIMULATIONS);
-      localStorage.removeItem('uip_auth_token');
-      localStorage.removeItem('uip_fallback_user');
-      localStorage.removeItem('uip_guest_session');
-      localStorage.removeItem('finsight_admin_token');
-      localStorage.removeItem('finsight_admin_user');
-      localStorage.removeItem('uip_user_profile');
-      sessionStorage.clear();
     } catch {}
+
     setHasLoadedFinancials(false);
     setIsBreakdownFallback(false);
     setFallbackReason(null);
     setBackendComputed(null);
+    setNotificationsDrawerOpen(false);
+    setSettingsModalOpen(false);
     setUser(INITIAL_USER);
     setPreferencesState(EMPTY_PREFERENCES);
     setIncomes([]);
@@ -637,6 +648,12 @@ export function AppProvider({ children }) {
     setLeanSavings(EMPTY_LEAN_SAVINGS);
     setNotifications([]);
     setDismissedAlertIds([]);
+
+    await Promise.allSettled([
+      authService.logout(capturedAuthHeaders),
+      adminService.logout(capturedAdminHeaders)
+    ]);
+
     navigate('/login', { replace: true });
   }, [navigate, user?.id]);
 
