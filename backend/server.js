@@ -591,22 +591,25 @@ app.post('/api/auth/forgot-password', forgotPasswordRateLimiter, async (req, res
 
     const normalizedEmail = trimmedEmail.toLowerCase();
     const baseUrl = resolveResetBaseUrl(redirectTo);
-    const existingUser = db.getUserByEmail(normalizedEmail);
+    const existingUser = await db.findUserByEmailAsync(normalizedEmail);
 
     if (existingUser) {
-      const recoveryData = db.createPasswordRecoveryToken(normalizedEmail, existingUser.id);
+      const recoveryData = await db.createPasswordRecoveryTokenDistributed(normalizedEmail, existingUser.id);
       if (recoveryData?.token) {
         const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(recoveryData.token)}`;
         try {
-          await sendPasswordResetEmail({
+          const sendRes = await sendPasswordResetEmail({
             to: normalizedEmail,
             resetUrl,
             recipientName: existingUser.name || 'FinSight User'
           });
+          console.log(`[Resend Mailer] Reset email dispatched to ${normalizedEmail} (id: ${sendRes?.id || 'n/a'})`);
         } catch (mailErr) {
           console.warn('[Resend Mailer Notice]:', mailErr.message);
         }
       }
+    } else {
+      console.info(`[Forgot Password] No user profile found for ${normalizedEmail}; skipping email dispatch.`);
     }
 
     db.addSecurityLog({
@@ -630,9 +633,9 @@ app.post('/api/auth/forgot-password', forgotPasswordRateLimiter, async (req, res
 });
 
 // 7c. Password Recovery - Pre-validate Reset Token (read-only, non-consuming)
-function handleVerifyResetToken(req, res) {
+async function handleVerifyResetToken(req, res) {
   const token = req.query?.token || req.body?.token;
-  const check = db.verifyPasswordRecoveryToken(token);
+  const check = await db.verifyPasswordRecoveryTokenDistributed(token);
   if (!check.valid) {
     return res.status(401).json({
       valid: false,
@@ -666,9 +669,9 @@ async function handleResetPassword(req, res) {
     let targetEmail = null;
     let tokenErrorMsg = null;
 
-    // 1. Verify direct SHA-256 recovery token issued by backend
+    // 1. Verify direct SHA-256 / distributed recovery token issued by backend
     if (recoveryToken) {
-      const directCheck = db.verifyPasswordRecoveryToken(recoveryToken, req.body?.email || null);
+      const directCheck = await db.verifyPasswordRecoveryTokenDistributed(recoveryToken, req.body?.email || null);
       if (directCheck.valid) {
         targetEmail = directCheck.email;
       } else {
@@ -699,15 +702,18 @@ async function handleResetPassword(req, res) {
       });
     }
 
+    // Ensure user exists in local store (hydrates from Supabase profiles on serverless cold starts)
+    await db.findUserByEmailAsync(targetEmail);
+
     // Update password in local database (uses crypto.scryptSync with random salt)
     const updatedUser = db.updateUserPasswordByEmail(targetEmail, password);
     if (!updatedUser) {
       return res.status(404).json({ error: 'User account not found.' });
     }
 
-    // Single-use token enforcement: consume and invalidate any remaining active tokens
+    // Single-use token enforcement: consume locally & invalidate profile anchor across serverless instances
     if (recoveryToken) {
-      db.consumePasswordRecoveryToken(recoveryToken);
+      await db.consumePasswordRecoveryTokenDistributed(recoveryToken, updatedUser.id);
     }
     db.invalidatePasswordRecoveryTokensForUser(targetEmail, updatedUser.id);
 

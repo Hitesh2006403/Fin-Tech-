@@ -506,6 +506,49 @@ export const db = {
     return users.find(u => u.email.toLowerCase() === email.toLowerCase()) || null;
   },
 
+  async findUserByEmailAsync(email) {
+    if (!email) return null;
+    const localUser = this.getUserByEmail(email);
+    if (localUser) return localUser;
+    if (!supabase) return null;
+
+    const normalized = email.toLowerCase().trim();
+    try {
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .ilike('email', normalized)
+        .maybeSingle();
+
+      if (error || !profile) return null;
+
+      users = readJSON(USERS_FILE, users);
+      const existing = users.find(u => u.email.toLowerCase() === normalized);
+      if (existing) return existing;
+
+      const hydratedUser = {
+        id: profile.id,
+        email: (profile.email || normalized).toLowerCase(),
+        name: profile.name || 'FinSight User',
+        picture: profile.picture || null,
+        avatarInitials: profile.avatar_initials || 'U',
+        role: profile.role || 'Treasury Planner',
+        authProvider: profile.auth_provider || 'local',
+        googleSub: profile.google_sub || null,
+        passwordHash: null,
+        onboardingCompleted: Boolean(profile.onboarding_completed),
+        createdAt: profile.created_at || new Date().toISOString(),
+        updatedAt: profile.updated_at || new Date().toISOString()
+      };
+
+      users.push(hydratedUser);
+      writeJSON(USERS_FILE, users);
+      return hydratedUser;
+    } catch {
+      return null;
+    }
+  },
+
   getUserByGoogleSub(googleSub) {
     if (!googleSub) return null;
     users = readJSON(USERS_FILE, users);
@@ -666,6 +709,142 @@ export const db = {
       return true;
     }
     return false;
+  },
+
+  async createPasswordRecoveryTokenDistributed(email, userId = null) {
+    if (!email) return null;
+    const normalized = email.toLowerCase().trim();
+    const resolvedUserId = userId || this.getUserByEmail(normalized)?.id || null;
+
+    this.invalidatePasswordRecoveryTokensForUser(normalized, resolvedUserId);
+
+    const now = Date.now();
+    const expiresAt = now + 15 * 60 * 1000; // 15 minutes
+    let profileAnchor = null;
+
+    if (supabase && resolvedUserId) {
+      try {
+        const { data } = await supabase
+          .from('profiles')
+          .update({ updated_at: new Date(now).toISOString() })
+          .eq('id', resolvedUserId)
+          .select('updated_at')
+          .maybeSingle();
+        if (data?.updated_at) {
+          profileAnchor = data.updated_at;
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+
+    let token;
+    if (isServerless || profileAnchor) {
+      const secret = process.env.SESSION_SECRET || 'finsight_uncertain_income_planner_secure_session_secret_2026';
+      const payload = {
+        e: normalized,
+        u: resolvedUserId,
+        exp: expiresAt,
+        n: crypto.randomBytes(8).toString('hex'),
+        pt: profileAnchor
+      };
+      const payloadHex = Buffer.from(JSON.stringify(payload), 'utf8').toString('hex');
+      const sigHex = crypto.createHmac('sha256', secret).update(payloadHex).digest('hex');
+      token = `${payloadHex}${sigHex}`;
+    } else {
+      token = crypto.randomBytes(32).toString('hex');
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    sessions = readJSON(SESSIONS_FILE, sessions);
+    sessions[`recovery_${tokenHash}`] = {
+      type: 'recovery',
+      tokenHash,
+      userId: resolvedUserId,
+      email: normalized,
+      createdAt: now,
+      expiresAt,
+      used: false,
+      usedAt: null
+    };
+    writeJSON(SESSIONS_FILE, sessions);
+
+    return { token, tokenHash, expiresAt };
+  },
+
+  async verifyPasswordRecoveryTokenDistributed(token, email = null) {
+    const localResult = this.verifyPasswordRecoveryToken(token, email);
+    if (localResult.valid) return localResult;
+
+    // Only fall back to signed cross-lambda validation when local store doesn't recognize the token
+    if (localResult.error !== 'Invalid or unrecognized recovery token.') {
+      return localResult;
+    }
+
+    const cleanToken = typeof token === 'string' ? token.trim() : '';
+    if (!/^[a-f0-9]{65,}$/i.test(cleanToken)) {
+      return localResult;
+    }
+
+    try {
+      const secret = process.env.SESSION_SECRET || 'finsight_uncertain_income_planner_secure_session_secret_2026';
+      const sigHex = cleanToken.slice(-64);
+      const payloadHex = cleanToken.slice(0, -64);
+      const expectedSigHex = crypto.createHmac('sha256', secret).update(payloadHex).digest('hex');
+
+      const sigBuf = Buffer.from(sigHex, 'hex');
+      const expBuf = Buffer.from(expectedSigHex, 'hex');
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+        return localResult;
+      }
+
+      const payload = JSON.parse(Buffer.from(payloadHex, 'hex').toString('utf8'));
+      if (!payload?.e || !payload?.exp) return localResult;
+
+      if (Date.now() > payload.exp) {
+        return { valid: false, error: 'This recovery link has expired (valid for 15 minutes). Please request a new one.' };
+      }
+
+      if (email && payload.e !== email.toLowerCase().trim()) {
+        return { valid: false, error: 'Email does not match recovery session.' };
+      }
+
+      if (payload.pt && supabase && payload.u) {
+        const { data } = await supabase
+          .from('profiles')
+          .select('updated_at')
+          .eq('id', payload.u)
+          .maybeSingle();
+
+        if (!data || data.updated_at !== payload.pt) {
+          return { valid: false, error: 'This recovery link has expired or already been used. Please request a new one.' };
+        }
+      }
+
+      return {
+        valid: true,
+        email: payload.e,
+        userId: payload.u || null,
+        expiresAt: payload.exp
+      };
+    } catch {
+      return localResult;
+    }
+  },
+
+  async consumePasswordRecoveryTokenDistributed(token, userId = null) {
+    const consumedLocally = this.consumePasswordRecoveryToken(token);
+    if (supabase && userId) {
+      try {
+        await supabase
+          .from('profiles')
+          .update({ updated_at: new Date().toISOString() })
+          .eq('id', userId);
+      } catch {
+        // Non-blocking
+      }
+    }
+    return consumedLocally;
   },
 
   // Sessions (30-day HttpOnly cookie session store with stateless cryptographic signature support)
