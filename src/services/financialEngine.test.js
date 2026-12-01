@@ -130,6 +130,7 @@ test('simulatePaymentDelay does not mutate real records and updates simulated da
     incomes,
     expenses,
     safetyBuffer: 15000,
+    startDateStr: '2026-10-17',
     delayConfig: { incomeId: 'inc1', delayDays: 10, unexpectedExpense: 0, incomeReductionPct: 0 }
   });
 

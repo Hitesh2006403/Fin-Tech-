@@ -328,7 +328,8 @@ export function simulatePaymentDelay({
   expenses = [],
   safetyBuffer = 25000,
   delayConfig = { incomeId: '', delayDays: 10, unexpectedExpense: 0, incomeReductionPct: 0 },
-  scenario = 'expected'
+  scenario = 'expected',
+  startDateStr = toISODate(new Date())
 }) {
   // Baseline (without delay)
   const baseline = generateCashFlowForecast({
@@ -337,6 +338,7 @@ export function simulatePaymentDelay({
     expenses,
     safetyBuffer,
     days: 45,
+    startDateStr,
     scenario
   });
 
@@ -347,6 +349,7 @@ export function simulatePaymentDelay({
     expenses,
     safetyBuffer,
     days: 45,
+    startDateStr,
     scenario,
     delayConfig
   });
