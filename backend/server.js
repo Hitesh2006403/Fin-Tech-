@@ -1046,14 +1046,14 @@ app.post('/api/admin/logout', (req, res) => {
 });
 
 // 5. Admin Metrics & Dashboard Aggregates
-app.get('/api/admin/stats', requireAdmin, (req, res) => {
-  const stats = db.getAdminStats();
+app.get('/api/admin/stats', requireAdmin, async (req, res) => {
+  const stats = await db.getAdminStatsAsync();
   res.json({ success: true, data: stats });
 });
 
 // 6. User Management
-app.get('/api/admin/users', requireAdmin, (req, res) => {
-  const usersList = db.getAllUsers();
+app.get('/api/admin/users', requireAdmin, async (req, res) => {
+  const usersList = await db.getAllUsersAsync();
   res.json({ success: true, users: usersList });
 });
 
@@ -1070,8 +1070,8 @@ app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
 });
 
 // 7. Transactions Management
-app.get('/api/admin/transactions', requireAdmin, (req, res) => {
-  const transactions = db.getAllTransactions();
+app.get('/api/admin/transactions', requireAdmin, async (req, res) => {
+  const transactions = await db.getAllTransactionsAsync();
   res.json({ success: true, transactions });
 });
 
@@ -1109,7 +1109,29 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   res.json({ success: true, settings: updated });
 });
 
-// 11. Broadcast Notifications to All Users
+// 11. Broadcast Notifications & Admin Notification Feed
+app.get('/api/admin/notifications', requireAdmin, (req, res) => {
+  const notifications = db.getAdminNotifications();
+  const unreadCount = notifications.filter(n => !n.isRead).length;
+  res.json({ success: true, notifications, unreadCount });
+});
+
+app.put('/api/admin/notifications/:id/read', requireAdmin, (req, res) => {
+  const notifications = db.markAdminNotificationRead(req.params.id);
+  const unreadCount = notifications.filter(n => !n.isRead).length;
+  res.json({ success: true, notifications, unreadCount });
+});
+
+app.post('/api/admin/notifications/read-all', requireAdmin, (req, res) => {
+  const notifications = db.markAllAdminNotificationsRead();
+  res.json({ success: true, notifications, unreadCount: 0 });
+});
+
+app.delete('/api/admin/notifications', requireAdmin, (req, res) => {
+  const notifications = db.clearAdminNotifications();
+  res.json({ success: true, notifications, unreadCount: 0 });
+});
+
 app.post('/api/admin/broadcast', requireAdmin, (req, res) => {
   const result = db.broadcastNotification(req.body);
   res.json(result);
@@ -1339,9 +1361,9 @@ app.get('/api/analyzer/overview', requireAuth, async (req, res) => {
       filters
     });
 
-    const statements = db.getAnalyzerStatements(req.user.id);
+    const statements = await db.getAnalyzerStatementsAsync(req.user.id);
     const insights = await generateAnalyzerInsights({ analysis, statements, mode });
-    const chatHistory = db.getAnalyzerChatHistory(req.user.id);
+    const chatHistory = await db.getAnalyzerChatHistoryAsync(req.user.id);
 
     return res.json({
       success: true,
@@ -1349,9 +1371,18 @@ app.get('/api/analyzer/overview', requireAuth, async (req, res) => {
       insights,
       statements: statements.map(sanitizeStatementPreview),
       chatHistory,
+      dataSource: {
+        ownerUserId: req.user.id,
+        ownerEmail: req.user.email || null,
+        primaryStorage: isSupabaseConfigured ? 'Supabase PostgreSQL + User Partition' : 'Backend User Partition Store',
+        disableStarterDemoData: process.env.DISABLE_STARTER_DEMO_DATA === 'true' || process.env.ENABLE_STARTER_DEMO_DATA !== 'true',
+        crossUserIsolation: 'Strictly scoped by verified session (req.user.id)'
+      },
       aiStatus: {
         openRouterConfigured: Boolean((process.env.OPENROUTER_API_KEY || '').trim()),
+        openRouterModel: (process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini').trim(),
         huggingFaceConfigured: Boolean((process.env.HF_API_KEY || '').trim()),
+        retrievalMode: insights.retrievalMode || 'tfidf-deterministic',
         activeMode: insights.mode
       }
     });
@@ -1370,7 +1401,7 @@ app.post('/api/analyzer/insights', requireAuth, async (req, res) => {
       userProfile: req.user,
       filters: { startDate, endDate, month, scenario }
     });
-    const statements = db.getAnalyzerStatements(req.user.id);
+    const statements = await db.getAnalyzerStatementsAsync(req.user.id);
     const insights = await generateAnalyzerInsights({
       analysis,
       statements,
@@ -1397,8 +1428,8 @@ app.post('/api/analyzer/ask', requireAuth, async (req, res) => {
       userProfile: req.user,
       filters: { startDate, endDate, month, scenario }
     });
-    const statements = db.getAnalyzerStatements(req.user.id);
-    const existingHistory = db.getAnalyzerChatHistory(req.user.id);
+    const statements = await db.getAnalyzerStatementsAsync(req.user.id);
+    const existingHistory = await db.getAnalyzerChatHistoryAsync(req.user.id);
 
     const result = await answerFinancialQuestion({
       question: question.trim(),

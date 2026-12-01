@@ -102,9 +102,18 @@ export function PersonalFinanceAnalyzer() {
   }, [startDate, endDate, monthFilter, scenario, agentMode, activePreview, fallbackFinancialData, user]);
 
   useEffect(() => {
+    // Wipe previous user's analyzer UI state immediately when user identity changes
+    setPayload(null);
+    setActivePreview(null);
+    setSelectedRowIds(new Set());
+    setImportNotice(null);
+    setUploadError(null);
+  }, [user?.id]);
+
+  useEffect(() => {
     loadOverview();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [monthFilter, startDate, endDate, scenario, incomes?.length, expenses?.length]);
+  }, [user?.id, monthFilter, startDate, endDate, scenario, incomes?.length, expenses?.length]);
 
   const handleClearFilters = () => {
     setMonthFilter('all');
@@ -291,11 +300,17 @@ export function PersonalFinanceAnalyzer() {
       {/* Page Header */}
       <div className="page-header-row">
         <div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
             <span className="badge badge-success">
               <Sparkles size={12} style={{ marginRight: 4 }} />
               {insights?.mode === 'ai-openrouter' ? 'OpenRouter + Verified Engine' : 'Verified Deterministic + RAG Engine'}
             </span>
+            {payload?.dataSource?.primaryStorage && (
+              <span className="badge badge-info" title={payload.dataSource.crossUserIsolation}>
+                <ShieldCheck size={12} style={{ marginRight: 4 }} />
+                Source: {payload.dataSource.primaryStorage}
+              </span>
+            )}
             {meta?.timezone && (
               <span className="badge badge-neutral">
                 <Calendar size={12} style={{ marginRight: 4 }} />
@@ -895,7 +910,7 @@ export function PersonalFinanceAnalyzer() {
                     <span>AI Financial Insights ({insights?.agentsUsed?.join(' -> ')})</span>
                   </h2>
                   <p className="card-subtitle-p">
-                    Strategy mode: <strong>{insights?.strategy}</strong> · Grounded strictly in verified FinSight backend numbers and indexed statement context.
+                    Strategy mode: <strong>{insights?.strategy}</strong> · Retrieval: <strong>{insights?.retrievalMode || payload?.aiStatus?.retrievalMode || 'tfidf-deterministic'}</strong> · Grounded strictly in verified FinSight backend numbers.
                   </p>
                 </div>
 

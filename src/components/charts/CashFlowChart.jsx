@@ -3,7 +3,7 @@ import { formatINR } from '../../services/financialEngine.js';
 
 export function CashFlowChart({
   forecastData = [],
-  safetyBuffer = 25000,
+  safetyBuffer = 0,
   startingBalance = 0,
   height = 280,
   showControls = true,

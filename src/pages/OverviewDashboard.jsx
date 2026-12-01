@@ -40,7 +40,7 @@ export function OverviewDashboard() {
   const safeBalance = balanceDetails || { availableCash: 0 };
   const safeSpend = safeToSpend || { safeToSpendToday: 0, projectedShortfall: 0 };
   const safeForecast = standardForecast?.forecast || [];
-  const safePrefs = preferences || { startingBalance: 45000, safetyBuffer: 25000 };
+  const safePrefs = preferences || { startingBalance: 0, safetyBuffer: 0 };
   const safeInsights = dashboardInsights || { alerts: [], primaryInsight: null };
 
   const hasRecords = safeIncomes.length > 0 || safeExpenses.length > 0;
@@ -311,7 +311,7 @@ export function OverviewDashboard() {
 
           <CashFlowChart
             forecastData={safeForecast}
-            safetyBuffer={safePrefs.safetyBuffer ?? 25000}
+            safetyBuffer={safePrefs.safetyBuffer ?? 0}
             startingBalance={safeBalance.availableCash ?? 0}
             height={260}
             showControls={false}

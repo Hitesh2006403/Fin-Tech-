@@ -84,6 +84,81 @@ async function safeJsonParse(res) {
   }
 }
 
+const DEMO_FALLBACK_ADMIN_USERS = [
+  { id: '#demo_1', name: 'Rohan Mehta', email: 'rohan@gmail.com', status: 'Active', joinedOn: '18 Oct 2025', role: 'Verified Pro User', avatarInitials: 'RM' },
+  { id: '#demo_2', name: 'Aarav Sharma', email: 'aarav@gmail.com', status: 'Active', joinedOn: '17 Oct 2025', role: 'Freelance Architect', avatarInitials: 'AS' },
+  { id: '#demo_3', name: 'Priya Nair', email: 'priya@gmail.com', status: 'Blocked', joinedOn: '16 Oct 2025', role: 'Client Account', avatarInitials: 'PN' },
+  { id: '#demo_4', name: 'Karan Singh', email: 'karan@gmail.com', status: 'Active', joinedOn: '15 Oct 2025', role: 'Senior Consultant', avatarInitials: 'KS' },
+  { id: '#demo_5', name: 'Neha Verma', email: 'neha@gmail.com', status: 'Active', joinedOn: '14 Oct 2025', role: 'Financial Planner', avatarInitials: 'NV' }
+];
+
+const DEMO_FALLBACK_ADMIN_TRANSACTIONS = [
+  { id: 'demo_tx_1', type: 'income', title: 'UX Design Retainer Q4', category: 'Client Retainer', amount: 65000, date: '2026-10-20', status: 'Completed', userName: 'Aarav Sharma', email: 'aarav@gmail.com' },
+  { id: 'demo_tx_2', type: 'income', title: 'Advisory Consultation Payout', category: 'Consulting', amount: 42000, date: '2026-10-18', status: 'Completed', userName: 'Rohan Mehta', email: 'rohan@gmail.com' },
+  { id: 'demo_tx_3', type: 'expense', title: 'Workstation Hardware EMI', category: 'EMI or loan', amount: 8500, date: '2026-10-18', status: 'Pending', userName: 'Neha Verma', email: 'neha@gmail.com' },
+  { id: 'demo_tx_4', type: 'expense', title: 'Food & Dining (Work Lunch)', category: 'Dining', amount: 2450, date: '2026-10-17', status: 'Completed', userName: 'Rohan Mehta', email: 'rohan@gmail.com' },
+  { id: 'demo_tx_5', type: 'expense', title: 'Commercial Fiber Internet', category: 'Utilities', amount: 2400, date: '2026-10-16', status: 'Completed', userName: 'Karan Singh', email: 'karan@gmail.com' }
+];
+
+function buildDemoFallbackAdminStats(reason = 'Real-time backend fetch failed') {
+  return {
+    totalUsers: DEMO_FALLBACK_ADMIN_USERS.length,
+    activeUsers: DEMO_FALLBACK_ADMIN_USERS.filter(u => u.status === 'Active').length,
+    blockedUsers: DEMO_FALLBACK_ADMIN_USERS.filter(u => u.status === 'Blocked').length,
+    reportedIssues: 0,
+    openIssues: 0,
+    totalTransactions: DEMO_FALLBACK_ADMIN_TRANSACTIONS.length,
+    totalVolumeINR: DEMO_FALLBACK_ADMIN_TRANSACTIONS.reduce((sum, t) => sum + t.amount, 0),
+    userGrowthTrends: { percentageChange: 0, isPositive: true },
+    activeUserTrends: { percentageChange: 0, isPositive: true },
+    reportedIssuesTrends: { percentageChange: 0, isPositive: true },
+    transactionsTrends: { percentageChange: 0, isPositive: true },
+    userGrowth: {
+      '7days': [
+        { date: '14 Oct', count: 1 },
+        { date: '15 Oct', count: 2 },
+        { date: '16 Oct', count: 3 },
+        { date: '17 Oct', count: 4 },
+        { date: '18 Oct', count: 5 }
+      ],
+      '30days': [
+        { date: '14 Oct', count: 1 },
+        { date: '16 Oct', count: 3 },
+        { date: '18 Oct', count: 5 }
+      ],
+      '1year': [
+        { date: '14 Oct', count: 1 },
+        { date: '18 Oct', count: 5 }
+      ]
+    },
+    incomeVsExpense: {
+      thisMonth: [
+        { date: '2026-10-16', income: 0, expenses: 2400 },
+        { date: '2026-10-17', income: 0, expenses: 2450 },
+        { date: '2026-10-18', income: 42000, expenses: 8500 },
+        { date: '2026-10-20', income: 65000, expenses: 0 }
+      ],
+      lastMonth: []
+    },
+    recentActivity: DEMO_FALLBACK_ADMIN_USERS.slice(0, 3).map((u, idx) => ({
+      id: `demo_act_${idx}`,
+      type: u.status === 'Blocked' ? 'user_blocked' : 'user_register',
+      title: u.status === 'Blocked' ? 'User blocked (Demo Fallback)' : 'Demo fallback profile',
+      meta: u.email,
+      time: u.joinedOn,
+      color: u.status === 'Blocked' ? '#F59E0B' : '#10B981'
+    })),
+    systemStatus: {
+      frontend: 'Online',
+      backendApi: 'Degraded (Fallback Active)',
+      database: 'Fallback Demo',
+      authentication: 'Cached Session'
+    },
+    isFallbackDemo: true,
+    fallbackReason: reason
+  };
+}
+
 export const adminService = {
   /**
    * Authenticate admin using Google Identity Services credential
@@ -242,60 +317,23 @@ export const adminService = {
         credentials: 'include'
       });
       const data = await safeJsonParse(res);
-      return data.data;
-    } catch (err) {
-      console.warn('Failed to fetch admin stats from server, using local fallback:', err);
-      // Resilient fallback dataset matching screenshot
+      if (!res.ok || !data?.data) {
+        throw new Error(data?.error || data?.message || `Failed to fetch admin stats (HTTP ${res.status})`);
+      }
       return {
-        totalUsers: 1248,
-        activeUsers: 1102,
-        reportedIssues: 18,
-        totalTransactions: 8532,
-        userGrowthTrends: { percentageChange: 12, isPositive: true },
-        activeUserTrends: { percentageChange: 10, isPositive: true },
-        reportedIssuesTrends: { percentageChange: -40, isPositive: false },
-        transactionsTrends: { percentageChange: 16, isPositive: true },
-        userGrowth: {
-          '7days': [
-            { date: 'Oct 12', count: 280 },
-            { date: 'Oct 13', count: 520 },
-            { date: 'Oct 14', count: 680 },
-            { date: 'Oct 15', count: 750 },
-            { date: 'Oct 16', count: 890 },
-            { date: 'Oct 17', count: 1040 },
-            { date: 'Oct 18', count: 1248 }
-          ]
-        },
-        incomeVsExpense: {
-          'thisMonth': [
-            { date: 'Oct 12', income: 24000, expenses: 14000 },
-            { date: 'Oct 13', income: 38000, expenses: 21000 },
-            { date: 'Oct 14', income: 32000, expenses: 18000 },
-            { date: 'Oct 15', income: 29000, expenses: 19000 },
-            { date: 'Oct 16', income: 22000, expenses: 15000 },
-            { date: 'Oct 17', income: 34000, expenses: 23000 },
-            { date: 'Oct 18', income: 45000, expenses: 28000 }
-          ]
-        },
-        recentActivity: [
-          { id: 'act_1', type: 'user_register', title: 'New user registered', meta: 'rohan@gmail.com', time: '2 mins ago', icon: 'user', color: '#10B981' },
-          { id: 'act_2', type: 'issue_reported', title: 'Issue reported', meta: 'Login not working', time: '12 mins ago', icon: 'alert', color: '#EF4444' },
-          { id: 'act_3', type: 'user_blocked', title: 'User blocked', meta: 'sneha123@abc.com', time: '25 mins ago', icon: 'block', color: '#F59E0B' },
-          { id: 'act_4', type: 'transaction', title: 'Transaction completed', meta: '₹2,450 - Food & Dining', time: '1 hour ago', icon: 'transaction', color: '#38BDF8' },
-          { id: 'act_5', type: 'feedback', title: 'New feedback', meta: 'Great app!', time: '2 hours ago', icon: 'feedback', color: '#A78BFA' }
-        ],
-        systemStatus: {
-          frontend: 'Online',
-          backendApi: 'Online',
-          database: 'Online',
-          authentication: 'Online'
-        }
+        ...data.data,
+        isFallbackDemo: false,
+        fallbackReason: null
       };
+    } catch (err) {
+      const reason = `Real-time Admin data fetch failed (${err?.message || 'Network error'}) — displaying 5-user demo fallback data until live fetch recovers.`;
+      console.warn(reason);
+      return buildDemoFallbackAdminStats(reason);
     }
   },
 
   /**
-   * Fetch user list
+   * Fetch user list (5-user demo fallback activates ONLY if real-time fetch fails)
    */
   async getUsers() {
     try {
@@ -305,15 +343,15 @@ export const adminService = {
         credentials: 'include'
       });
       const data = await safeJsonParse(res);
-      return data.users || [];
-    } catch {
-      return [
-        { id: '#1024', name: 'Rohan Mehta', email: 'rohan@gmail.com', status: 'Active', joinedOn: '18 Oct 2025', role: 'Verified Pro User', avatarInitials: 'RM' },
-        { id: '#1023', name: 'Aarav Sharma', email: 'aarav@gmail.com', status: 'Active', joinedOn: '17 Oct 2025', role: 'Freelance Architect', avatarInitials: 'AS' },
-        { id: '#1022', name: 'Priya Nair', email: 'priya@gmail.com', status: 'Blocked', joinedOn: '16 Oct 2025', role: 'Client Account', avatarInitials: 'PN' },
-        { id: '#1021', name: 'Karan Singh', email: 'karan@gmail.com', status: 'Active', joinedOn: '15 Oct 2025', role: 'Senior Consultant', avatarInitials: 'KS' },
-        { id: '#1020', name: 'Neha Verma', email: 'neha@gmail.com', status: 'Active', joinedOn: '14 Oct 2025', role: 'Financial Planner', avatarInitials: 'NV' }
-      ];
+      if (!res.ok || !Array.isArray(data?.users)) {
+        throw new Error(data?.error || data?.message || `Failed to fetch admin users (HTTP ${res.status})`);
+      }
+      return data.users;
+    } catch (err) {
+      console.warn('Real-time /api/admin/users fetch failed, returning 5 demo fallback users:', err?.message);
+      const fallback = DEMO_FALLBACK_ADMIN_USERS.map(u => ({ ...u }));
+      Object.defineProperty(fallback, 'isFallbackDemo', { value: true, enumerable: false });
+      return fallback;
     }
   },
 
@@ -353,9 +391,15 @@ export const adminService = {
         credentials: 'include'
       });
       const data = await safeJsonParse(res);
-      return data.transactions || [];
-    } catch {
-      return [];
+      if (!res.ok || !Array.isArray(data?.transactions)) {
+        throw new Error(data?.error || data?.message || `Failed to fetch transactions (HTTP ${res.status})`);
+      }
+      return data.transactions;
+    } catch (err) {
+      console.warn('Real-time /api/admin/transactions fetch failed, returning 5-user demo fallback transactions:', err?.message);
+      const fallback = DEMO_FALLBACK_ADMIN_TRANSACTIONS.map(t => ({ ...t }));
+      Object.defineProperty(fallback, 'isFallbackDemo', { value: true, enumerable: false });
+      return fallback;
     }
   },
 
@@ -440,6 +484,50 @@ export const adminService = {
       headers: getAdminAuthHeaders(),
       credentials: 'include',
       body: JSON.stringify(settings)
+    });
+    return await safeJsonParse(res);
+  },
+
+  async getNotifications() {
+    try {
+      const res = await fetch(`${ADMIN_API_BASE}/notifications`, {
+        method: 'GET',
+        headers: getAdminAuthHeaders(),
+        credentials: 'include'
+      });
+      const data = await safeJsonParse(res);
+      return {
+        notifications: Array.isArray(data.notifications) ? data.notifications : [],
+        unreadCount: Number(data.unreadCount || 0)
+      };
+    } catch {
+      return { notifications: [], unreadCount: 0 };
+    }
+  },
+
+  async markNotificationRead(id) {
+    const res = await fetch(`${ADMIN_API_BASE}/notifications/${encodeURIComponent(id)}/read`, {
+      method: 'PUT',
+      headers: getAdminAuthHeaders(),
+      credentials: 'include'
+    });
+    return await safeJsonParse(res);
+  },
+
+  async markAllNotificationsRead() {
+    const res = await fetch(`${ADMIN_API_BASE}/notifications/read-all`, {
+      method: 'POST',
+      headers: getAdminAuthHeaders(),
+      credentials: 'include'
+    });
+    return await safeJsonParse(res);
+  },
+
+  async clearNotifications() {
+    const res = await fetch(`${ADMIN_API_BASE}/notifications`, {
+      method: 'DELETE',
+      headers: getAdminAuthHeaders(),
+      credentials: 'include'
     });
     return await safeJsonParse(res);
   },

@@ -16,9 +16,9 @@ export function LeanWeekSavings() {
   const { leanSavings, updateLeanSavings, contributeToSavings, balanceDetails } = useApp();
 
   const [weeksInput, setWeeksInput] = useState(leanSavings.weeks ?? 4);
-  const [lowIncomeInput, setLowIncomeInput] = useState(leanSavings.expectedLowIncomePerWeek ?? 5000);
-  const [essentialExpenseInput, setEssentialExpenseInput] = useState(leanSavings.essentialWeeklyExpenses ?? 12000);
-  const [weeklyContribInput, setWeeklyContribInput] = useState(leanSavings.weeklyContribution ?? 3500);
+  const [lowIncomeInput, setLowIncomeInput] = useState(leanSavings.expectedLowIncomePerWeek ?? 0);
+  const [essentialExpenseInput, setEssentialExpenseInput] = useState(leanSavings.essentialWeeklyExpenses ?? 0);
+  const [weeklyContribInput, setWeeklyContribInput] = useState(leanSavings.weeklyContribution ?? 0);
 
   useEffect(() => {
     if (leanSavings) {

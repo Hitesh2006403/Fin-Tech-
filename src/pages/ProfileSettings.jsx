@@ -42,10 +42,24 @@ export function ProfileSettings() {
   const [timezone, setTimezone] = useState(user?.timezone || 'Asia/Kolkata (IST)');
 
   // Financial form
-  const [startingBalance, setStartingBalance] = useState(preferences?.startingBalance ?? 45000);
-  const [safetyBuffer, setSafetyBuffer] = useState(preferences?.safetyBuffer ?? 25000);
+  const [startingBalance, setStartingBalance] = useState(preferences?.startingBalance ?? 0);
+  const [safetyBuffer, setSafetyBuffer] = useState(preferences?.safetyBuffer ?? 0);
   const [defaultHorizon, setDefaultHorizon] = useState(preferences?.defaultHorizonDays ?? 30);
   const [defaultScenario, setDefaultScenario] = useState(preferences?.defaultScenario || 'expected');
+
+  React.useEffect(() => {
+    if (user?.name !== undefined) setName(user.name || '');
+    if (user?.email !== undefined) setEmail(user.email || '');
+    if (user?.role !== undefined) setRole(user.role || 'Treasury Planner');
+    if (user?.timezone !== undefined) setTimezone(user.timezone || 'Asia/Kolkata (IST)');
+  }, [user?.name, user?.email, user?.role, user?.timezone]);
+
+  React.useEffect(() => {
+    if (preferences?.startingBalance !== undefined) setStartingBalance(Number(preferences.startingBalance));
+    if (preferences?.safetyBuffer !== undefined) setSafetyBuffer(Number(preferences.safetyBuffer));
+    if (preferences?.defaultHorizonDays !== undefined) setDefaultHorizon(Number(preferences.defaultHorizonDays));
+    if (preferences?.defaultScenario) setDefaultScenario(preferences.defaultScenario);
+  }, [preferences?.startingBalance, preferences?.safetyBuffer, preferences?.defaultHorizonDays, preferences?.defaultScenario]);
 
   // Security form
   const [currentPassword, setCurrentPassword] = useState('');

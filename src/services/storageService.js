@@ -36,6 +36,18 @@ export const INITIAL_PREFERENCES = {
   notificationsEnabled: true
 };
 
+export const EMPTY_PREFERENCES = {
+  startingBalance: 0,
+  safetyBuffer: 0,
+  defaultHorizonDays: 30,
+  defaultScenario: 'expected',
+  incomeFrequency: 'Irregular / Milestone-based',
+  essentialExpenseAssumptions: 'Strict essential only',
+  lowBalanceAlertThreshold: 0,
+  billReminderLeadDays: 3,
+  notificationsEnabled: true
+};
+
 export const INITIAL_INCOMES = [
   {
     id: 'inc_101',
@@ -210,6 +222,14 @@ export const INITIAL_LEAN_SAVINGS = {
   essentialWeeklyExpenses: 12000,
   currentDesignatedReserve: 14000,
   weeklyContribution: 3500
+};
+
+export const EMPTY_LEAN_SAVINGS = {
+  weeks: 4,
+  expectedLowIncomePerWeek: 0,
+  essentialWeeklyExpenses: 0,
+  currentDesignatedReserve: 0,
+  weeklyContribution: 0
 };
 
 export const INITIAL_NOTIFICATIONS = [

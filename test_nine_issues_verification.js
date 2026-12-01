@@ -247,7 +247,25 @@ test('FinSight 9-Issue Verification, Authoritative Backend & Date Edge Cases', a
     userToken = regJson.token;
     userId = regJson.user.id;
 
-    // Fetch authoritative /api/financials snapshot
+    // Verify new real account starts completely empty (no automatic demo starter data)
+    const cleanFinRes = await fetch(`${BASE_URL}/api/financials`, {
+      headers: { Authorization: `Bearer ${userToken}` }
+    });
+    assert.strictEqual(cleanFinRes.status, 200);
+    const cleanFinJson = await cleanFinRes.json();
+    assert.strictEqual(cleanFinJson.success, true);
+    assert.strictEqual(cleanFinJson.data.computed.balanceDetails.availableCash, 0);
+    assert.strictEqual(cleanFinJson.data.incomes.length, 0);
+    assert.strictEqual(cleanFinJson.data.expenses.length, 0);
+
+    // Explicitly reset into benchmark demo scenario for duplicate-transaction benchmark test
+    const demoResetRes = await fetch(`${BASE_URL}/api/demo/reset`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${userToken}` }
+    });
+    assert.strictEqual(demoResetRes.status, 200);
+
+    // Fetch authoritative /api/financials snapshot for benchmark demo scenario
     const finRes = await fetch(`${BASE_URL}/api/financials`, {
       headers: { Authorization: `Bearer ${userToken}` }
     });

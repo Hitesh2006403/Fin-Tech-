@@ -44,7 +44,12 @@ export function AdminLayout({ onReturnToClient }) {
     searchResults,
     refreshAdminData,
     isRefreshing,
-    notificationCount
+    isFallbackDemo,
+    fallbackReason,
+    notifications,
+    notificationCount,
+    markNotificationRead,
+    markAllNotificationsRead
   } = useAdmin();
 
   const navigate = useNavigate();
@@ -64,17 +69,18 @@ export function AdminLayout({ onReturnToClient }) {
 
   const safeIssues = Array.isArray(issues) ? issues : [];
   const safeUsers = Array.isArray(usersList) ? usersList : [];
-  const openIssuesCount = safeIssues.filter(i => i?.status !== 'resolved').length || 5;
+  const safeNotifications = Array.isArray(notifications) ? notifications : [];
+  const openIssuesCount = safeIssues.filter(i => i?.status !== 'resolved').length;
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'main' },
-    { id: 'users', label: 'Users', icon: Users, badge: safeUsers.length || 24, badgeColor: '#10B981', section: 'management' },
+    { id: 'users', label: 'Users', icon: Users, badge: safeUsers.length, badgeColor: '#10B981', section: 'management' },
     { id: 'transactions', label: 'Transactions', icon: ArrowLeftRight, section: 'management' },
     { id: 'reports', label: 'Reports', icon: BarChart2, section: 'management' },
-    { id: 'issues', label: 'Feedback & Issues', icon: MessageSquare, badge: openIssuesCount, badgeColor: '#EF4444', section: 'management' },
+    { id: 'issues', label: 'Feedback & Issues', icon: MessageSquare, ...(openIssuesCount > 0 ? { badge: openIssuesCount, badgeColor: '#EF4444' } : {}), section: 'management' },
     { id: 'security', label: 'Security Logs', icon: ShieldAlert, section: 'management' },
     { id: 'settings', label: 'App Settings', icon: Settings, section: 'settings' },
-    { id: 'notifications', label: 'Notifications', icon: Bell, section: 'settings' }
+    { id: 'notifications', label: 'Notifications', icon: Bell, ...(notificationCount > 0 ? { badge: notificationCount, badgeColor: '#818CF8' } : {}), section: 'settings' }
   ];
 
   const handleNavClick = (tabId) => {
@@ -86,6 +92,10 @@ export function AdminLayout({ onReturnToClient }) {
     setAdminActiveTab(tabId);
     setMobileSidebarOpen(false);
   };
+
+  React.useEffect(() => {
+    setAdminActiveTab(currentTab);
+  }, [currentTab, setAdminActiveTab]);
 
   const renderActiveView = () => {
     switch (currentTab) {
@@ -589,24 +599,27 @@ export function AdminLayout({ onReturnToClient }) {
                 onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'; }}
               >
                 <Bell size={18} />
-                <span style={{
-                  position: 'absolute',
-                  top: -4,
-                  right: -4,
-                  background: '#EF4444',
-                  color: '#FFFFFF',
-                  fontSize: 10,
-                  fontWeight: 800,
-                  width: 17,
-                  height: 17,
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 0 8px rgba(239, 68, 68, 0.6)'
-                }}>
-                  {notificationCount}
-                </span>
+                {notificationCount > 0 && (
+                  <span style={{
+                    position: 'absolute',
+                    top: -4,
+                    right: -4,
+                    background: '#EF4444',
+                    color: '#FFFFFF',
+                    fontSize: 10,
+                    fontWeight: 800,
+                    minWidth: 17,
+                    height: 17,
+                    padding: '0 4px',
+                    borderRadius: 999,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 0 8px rgba(239, 68, 68, 0.6)'
+                  }}>
+                    {notificationCount}
+                  </span>
+                )}
               </button>
 
               {notificationDropdownOpen && (
@@ -614,7 +627,7 @@ export function AdminLayout({ onReturnToClient }) {
                   position: 'absolute',
                   top: '125%',
                   right: 0,
-                  width: 300,
+                  width: 320,
                   background: 'rgba(14, 21, 34, 0.98)',
                   backdropFilter: 'blur(25px)',
                   border: '1px solid rgba(255, 255, 255, 0.1)',
@@ -623,19 +636,54 @@ export function AdminLayout({ onReturnToClient }) {
                   padding: '12px 0',
                   zIndex: 200
                 }}>
-                  <div style={{ padding: '4px 16px 8px', fontSize: 13, fontWeight: 700, borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                    Admin Notifications
+                  <div style={{ padding: '4px 16px 8px', fontSize: 13, fontWeight: 700, borderBottom: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span>Admin Notifications</span>
+                    {notificationCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllNotificationsRead}
+                        style={{ background: 'none', border: 'none', color: '#818CF8', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                      >
+                        Mark all read
+                      </button>
+                    )}
                   </div>
-                  {[
-                    { text: 'Google SSO auth policy synchronized', time: '10m ago' },
-                    { text: 'High severity issue reported by user', time: '12m ago' },
-                    { text: 'Daily database backup verified', time: '1h ago' }
-                  ].map((n, idx) => (
-                    <div key={idx} style={{ padding: '10px 16px', borderBottom: '1px solid rgba(255, 255, 255, 0.04)', fontSize: 12 }}>
-                      <div style={{ color: '#F8FAFC', fontWeight: 600 }}>{n.text}</div>
-                      <div style={{ color: '#64748B', fontSize: 11, marginTop: 2 }}>{n.time}</div>
+                  {safeNotifications.length === 0 ? (
+                    <div style={{ padding: '18px 16px', fontSize: 12.5, color: '#94A3B8', textAlign: 'center' }}>
+                      No notifications yet
                     </div>
-                  ))}
+                  ) : (
+                    safeNotifications.slice(0, 5).map((n) => (
+                      <div
+                        key={n.id}
+                        onClick={() => !n.isRead && markNotificationRead(n.id)}
+                        style={{
+                          padding: '10px 16px',
+                          borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
+                          fontSize: 12,
+                          cursor: n.isRead ? 'default' : 'pointer',
+                          background: n.isRead ? 'transparent' : 'rgba(99, 102, 241, 0.08)'
+                        }}
+                      >
+                        <div style={{ color: '#F8FAFC', fontWeight: n.isRead ? 500 : 700 }}>{n.title}</div>
+                        {n.description && (
+                          <div style={{ color: '#94A3B8', fontSize: 11, marginTop: 2 }}>{n.description}</div>
+                        )}
+                        <div style={{ color: '#64748B', fontSize: 10.5, marginTop: 3 }}>
+                          {n.createdAt ? new Date(n.createdAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : 'Recent'}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                  <div style={{ padding: '8px 16px 2px', textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => { setNotificationDropdownOpen(false); handleNavClick('notifications'); }}
+                      style={{ background: 'none', border: 'none', color: '#818CF8', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Open Notification Center →
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -804,6 +852,44 @@ export function AdminLayout({ onReturnToClient }) {
 
         {/* Viewport Content */}
         <main style={{ padding: '28px', flex: 1 }}>
+          {isFallbackDemo && fallbackReason && (
+            <div
+              role="status"
+              style={{
+                marginBottom: 20,
+                padding: '12px 16px',
+                borderRadius: 12,
+                background: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid rgba(245, 158, 11, 0.38)',
+                color: '#FCD34D',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                fontSize: 13
+              }}
+            >
+              <span><strong>Demo Fallback Active (5 Users):</strong> {fallbackReason}</span>
+              <button
+                type="button"
+                onClick={refreshAdminData}
+                disabled={isRefreshing}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  background: 'rgba(245, 158, 11, 0.2)',
+                  border: '1px solid rgba(245, 158, 11, 0.45)',
+                  color: '#FEF3C7',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {isRefreshing ? 'Retrying...' : 'Retry Live Sync'}
+              </button>
+            </div>
+          )}
           {renderActiveView()}
         </main>
       </div>

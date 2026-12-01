@@ -31,9 +31,16 @@ export function AdminProvider({ children }) {
   const [issues, setIssues] = useState([]);
   const [securityLogs, setSecurityLogs] = useState([]);
   const [settings, setSettings] = useState(null);
+  const [notifications, setNotifications] = useState([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isFallbackDemo, setIsFallbackDemo] = useState(false);
+  const [fallbackReason, setFallbackReason] = useState(null);
   const [globalSearch, setGlobalSearch] = useState('');
-  const [notificationCount, setNotificationCount] = useState(3);
+
+  const notificationCount = useMemo(
+    () => (Array.isArray(notifications) ? notifications.filter(n => !n?.isRead).length : 0),
+    [notifications]
+  );
 
   // Check existing admin session on mount
   useEffect(() => {
@@ -73,13 +80,14 @@ export function AdminProvider({ children }) {
     if (!isAdminAuthenticated) return;
     setIsRefreshing(true);
     try {
-      const [statsData, usersData, txData, issuesData, logsData, settingsData] = await Promise.allSettled([
+      const [statsData, usersData, txData, issuesData, logsData, settingsData, notifData] = await Promise.allSettled([
         adminService.getStats(),
         adminService.getUsers(),
         adminService.getTransactions(),
         adminService.getIssues(),
         adminService.getSecurityLogs(),
-        adminService.getSettings()
+        adminService.getSettings(),
+        adminService.getNotifications()
       ]);
 
       if (statsData.status === 'fulfilled' && statsData.value) setStats(statsData.value);
@@ -88,6 +96,20 @@ export function AdminProvider({ children }) {
       if (issuesData.status === 'fulfilled' && Array.isArray(issuesData.value)) setIssues(issuesData.value);
       if (logsData.status === 'fulfilled' && Array.isArray(logsData.value)) setSecurityLogs(logsData.value);
       if (settingsData.status === 'fulfilled' && settingsData.value) setSettings(settingsData.value);
+      if (notifData.status === 'fulfilled' && Array.isArray(notifData.value?.notifications)) {
+        setNotifications(notifData.value.notifications);
+      }
+      const fallbackActive = Boolean(
+        statsData.value?.isFallbackDemo ||
+        usersData.value?.isFallbackDemo ||
+        txData.value?.isFallbackDemo
+      );
+      setIsFallbackDemo(fallbackActive);
+      setFallbackReason(
+        fallbackActive
+          ? (statsData.value?.fallbackReason || 'Real-time Admin data fetch failed — displaying 5-user demo fallback data until connection restores.')
+          : null
+      );
     } catch (err) {
       console.warn('Error fetching admin datasets:', err);
     } finally {
@@ -96,10 +118,30 @@ export function AdminProvider({ children }) {
   }, [isAdminAuthenticated]);
 
   useEffect(() => {
+    if (!isAdminAuthenticated) return;
+    loadAdminData();
+    const intervalId = setInterval(() => {
+      loadAdminData();
+    }, 15000);
+    const handleFocus = () => {
+      loadAdminData();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleFocus);
+    }
+    return () => {
+      clearInterval(intervalId);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleFocus);
+      }
+    };
+  }, [isAdminAuthenticated, loadAdminData]);
+
+  useEffect(() => {
     if (isAdminAuthenticated) {
       loadAdminData();
     }
-  }, [isAdminAuthenticated, loadAdminData]);
+  }, [adminActiveTab, isAdminAuthenticated, loadAdminData]);
 
   // Google Login Handler
   const loginWithGoogle = async (credential) => {
@@ -144,6 +186,7 @@ export function AdminProvider({ children }) {
     setAdminUser(null);
     setIsAdminAuthenticated(false);
     setAdminActiveTab('dashboard');
+    setNotifications([]);
 
     if (appContext && typeof appContext.logout === 'function') {
       await appContext.logout();
@@ -223,6 +266,35 @@ export function AdminProvider({ children }) {
     }
   };
 
+  const markNotificationRead = async (notifId) => {
+    setNotifications(prev => prev.map(n => n.id === notifId ? { ...n, isRead: true } : n));
+    try {
+      const res = await adminService.markNotificationRead(notifId);
+      if (Array.isArray(res?.notifications)) setNotifications(res.notifications);
+    } catch (err) {
+      console.error('Failed to mark notification read:', err);
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+    try {
+      const res = await adminService.markAllNotificationsRead();
+      if (Array.isArray(res?.notifications)) setNotifications(res.notifications);
+    } catch (err) {
+      console.error('Failed to mark all notifications read:', err);
+    }
+  };
+
+  const clearAdminNotifications = async () => {
+    setNotifications([]);
+    try {
+      await adminService.clearNotifications();
+    } catch (err) {
+      console.error('Failed to clear admin notifications:', err);
+    }
+  };
+
   // Broadcast Announcement
   const broadcastAnnouncement = async (notification) => {
     try {
@@ -286,12 +358,17 @@ export function AdminProvider({ children }) {
     securityLogs,
     settings,
     isRefreshing,
+    isFallbackDemo,
+    fallbackReason,
     refreshAdminData: loadAdminData,
     globalSearch,
     setGlobalSearch,
     searchResults,
+    notifications,
     notificationCount,
-    setNotificationCount,
+    markNotificationRead,
+    markAllNotificationsRead,
+    clearAdminNotifications,
     loginWithGoogle,
     loginWithCredentials,
     loginWithAdminEmail,

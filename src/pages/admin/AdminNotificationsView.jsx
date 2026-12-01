@@ -11,7 +11,16 @@ import {
 } from 'lucide-react';
 
 export function AdminNotificationsView() {
-  const { broadcastAnnouncement, usersList } = useAdmin();
+  const {
+    broadcastAnnouncement,
+    usersList,
+    notifications,
+    notificationCount,
+    markNotificationRead,
+    markAllNotificationsRead,
+    clearAdminNotifications
+  } = useAdmin();
+  const safeNotifications = Array.isArray(notifications) ? notifications : [];
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -196,6 +205,124 @@ export function AdminNotificationsView() {
             <span>{sending ? 'Broadcasting...' : 'Broadcast to All Users'}</span>
           </button>
         </form>
+      </div>
+
+      {/* Real Admin Notification & Broadcast Feed */}
+      <div style={{
+        background: 'rgba(14, 21, 34, 0.78)',
+        backdropFilter: 'blur(20px)',
+        border: '1px solid rgba(255, 255, 255, 0.07)',
+        borderRadius: 16,
+        padding: '22px 24px',
+        boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.4)'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+          <div>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: '#F8FAFC', margin: '0 0 2px 0' }}>
+              Notification & Broadcast History ({safeNotifications.length})
+            </h3>
+            <p style={{ fontSize: 12, color: '#94A3B8', margin: 0 }}>
+              {notificationCount > 0 ? `${notificationCount} unread alert(s)` : 'All caught up — no unread alerts'}
+            </p>
+          </div>
+          {safeNotifications.length > 0 && (
+            <div style={{ display: 'flex', gap: 8 }}>
+              {notificationCount > 0 && (
+                <button
+                  type="button"
+                  onClick={markAllNotificationsRead}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    background: 'rgba(99, 102, 241, 0.14)',
+                    border: '1px solid rgba(129, 140, 248, 0.35)',
+                    color: '#A5B4FC',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Mark All Read
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={clearAdminNotifications}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  background: 'rgba(239, 68, 68, 0.12)',
+                  border: '1px solid rgba(239, 68, 68, 0.3)',
+                  color: '#FCA5A5',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Clear History
+              </button>
+            </div>
+          )}
+        </div>
+
+        {safeNotifications.length === 0 ? (
+          <div style={{
+            padding: '28px 16px',
+            textAlign: 'center',
+            color: '#94A3B8',
+            fontSize: 13,
+            background: 'rgba(10, 15, 25, 0.5)',
+            borderRadius: 12,
+            border: '1px dashed rgba(255, 255, 255, 0.08)'
+          }}>
+            No notifications yet. Submitted user issues and sent broadcasts will appear here.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {safeNotifications.map((item) => (
+              <div
+                key={item.id}
+                onClick={() => !item.isRead && markNotificationRead(item.id)}
+                style={{
+                  padding: '12px 16px',
+                  borderRadius: 12,
+                  background: item.isRead ? 'rgba(10, 15, 25, 0.65)' : 'rgba(99, 102, 241, 0.12)',
+                  border: item.isRead ? '1px solid rgba(255, 255, 255, 0.06)' : '1px solid rgba(129, 140, 248, 0.35)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  cursor: item.isRead ? 'default' : 'pointer'
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: item.isRead ? 600 : 700, color: '#F8FAFC' }}>
+                    {item.title}
+                  </div>
+                  {item.description && (
+                    <div style={{ fontSize: 12.5, color: '#94A3B8', marginTop: 4 }}>
+                      {item.description}
+                    </div>
+                  )}
+                  <div style={{ fontSize: 11, color: '#64748B', marginTop: 6 }}>
+                    {item.createdAt ? new Date(item.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Recent'}
+                  </div>
+                </div>
+                <span style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: '3px 9px',
+                  borderRadius: 999,
+                  background: item.isRead ? 'rgba(148, 163, 184, 0.12)' : 'rgba(99, 102, 241, 0.25)',
+                  color: item.isRead ? '#94A3B8' : '#C7D2FE',
+                  whiteSpace: 'nowrap'
+                }}>
+                  {item.isRead ? 'Read' : 'Unread'}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

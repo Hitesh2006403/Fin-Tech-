@@ -80,6 +80,83 @@ export function retrieveRelevantChunks(chunks, query, topK = 5) {
     .map(item => ({ ...item.chunk, score: Math.round(item.score * 100) / 100 }));
 }
 
+function cosineSimilarity(vecA, vecB) {
+  if (!Array.isArray(vecA) || !Array.isArray(vecB) || vecA.length !== vecB.length || vecA.length === 0) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < vecA.length; i++) {
+    const a = Number(vecA[i]) || 0;
+    const b = Number(vecB[i]) || 0;
+    dot += a * b;
+    normA += a * a;
+    normB += b * b;
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom > 0 ? dot / denom : 0;
+}
+
+async function fetchHuggingFaceEmbeddings(texts) {
+  const env = typeof process !== 'undefined' ? (process.env || {}) : {};
+  const hfKey = (env.HF_API_KEY || '').trim();
+  if (!hfKey || !Array.isArray(texts) || texts.length === 0) return null;
+
+  const model = (env.HF_EMBEDDING_MODEL || 'sentence-transformers/all-MiniLM-L6-v2').trim();
+  const endpoint = `https://router.huggingface.co/hf-inference/models/${model}/pipeline/feature-extraction`;
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${hfKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      inputs: texts.map(t => String(t || '').slice(0, 1000)),
+      options: { wait_for_model: true }
+    })
+  });
+  if (!response.ok) {
+    throw new Error(`HuggingFace embeddings failed with status ${response.status}`);
+  }
+  const data = await response.json();
+  return Array.isArray(data) && data.length === texts.length ? data : null;
+}
+
+/**
+ * Hybrid RAG retriever: uses HuggingFace dense embeddings when HF_API_KEY is configured,
+ * falling back seamlessly to deterministic TF-IDF retrieval.
+ */
+export async function retrieveRelevantChunksHybrid(chunks, query, topK = 5) {
+  if (!Array.isArray(chunks) || chunks.length === 0) return { chunks: [], retrievalMode: 'tfidf-deterministic' };
+
+  const env = typeof process !== 'undefined' ? (process.env || {}) : {};
+  const hfKey = (env.HF_API_KEY || '').trim();
+  if (hfKey && chunks.length <= 24) {
+    try {
+      const inputs = [query, ...chunks.map(c => c.text)];
+      const vectors = await fetchHuggingFaceEmbeddings(inputs);
+      if (vectors && Array.isArray(vectors[0])) {
+        const queryVec = vectors[0];
+        const ranked = chunks.map((chunk, idx) => ({
+          ...chunk,
+          score: Math.round(cosineSimilarity(queryVec, vectors[idx + 1]) * 1000) / 1000
+        }));
+        ranked.sort((a, b) => b.score - a.score);
+        return {
+          chunks: ranked.slice(0, topK),
+          retrievalMode: 'huggingface-semantic'
+        };
+      }
+    } catch (hfErr) {
+      console.warn('[Analyzer HF Embeddings Fallback]:', hfErr.message);
+    }
+  }
+
+  return {
+    chunks: retrieveRelevantChunks(chunks, query, topK),
+    retrievalMode: 'tfidf-deterministic'
+  };
+}
+
 /**
  * Builds structured verified financial chunks from authoritative backend analysis.
  */
@@ -355,13 +432,18 @@ async function callOpenRouter({ systemPrompt, userPrompt, maxTokens = 550, tempe
 export async function generateAnalyzerInsights({ analysis, statements = [], mode = 'multi' }) {
   const deterministic = generateDeterministicInsights(analysis, statements);
   const chunks = buildVerifiedContextChunks(analysis, statements);
-  const retrieved = retrieveRelevantChunks(chunks, 'spending patterns savings opportunities overspending cash flow risks recurring payments', 6);
+  const { chunks: retrieved, retrievalMode } = await retrieveRelevantChunksHybrid(
+    chunks,
+    'spending patterns savings opportunities overspending cash flow risks recurring payments',
+    6
+  );
 
   const env = typeof process !== 'undefined' ? (process.env || {}) : {};
   const apiKey = (env.OPENROUTER_API_KEY || '').trim();
   if (!apiKey) {
     return {
       ...deterministic,
+      retrievalMode,
       retrievedSources: retrieved.map(r => r.source),
       strategy: mode === 'single' ? 'single-deterministic' : 'multi-deterministic'
     };
@@ -369,6 +451,20 @@ export async function generateAnalyzerInsights({ analysis, statements = [], mode
 
   try {
     const contextText = retrieved.map(r => `[${r.source}] ${r.text}`).join('\n');
+    let multiAgentNotes = '';
+
+    if (mode === 'multi') {
+      const analystDigest = await callOpenRouter({
+        systemPrompt: 'You are the Researcher & Risk Assessor agent. Extract key numeric risks, recurring obligations, and anomalies solely from the verified context in 5 concise bullet points. Do NOT invent figures.',
+        userPrompt: `Verified Financial Context:\n${contextText}`,
+        maxTokens: 320,
+        temperature: 0.1
+      });
+      if (analystDigest) {
+        multiAgentNotes = `\n\nSpecialist Researcher & Risk Assessor Findings:\n${analystDigest}`;
+      }
+    }
+
     const systemPrompt = `You are FinSight's ${mode === 'single' ? 'Single-Agent' : 'Multi-Agent'} Personal Finance Strategist.
 STRICT RULES:
 - Use ONLY numbers present in the Verified Financial Context below.
@@ -377,7 +473,7 @@ STRICT RULES:
 
     const llmRaw = await callOpenRouter({
       systemPrompt,
-      userPrompt: `Verified Financial Context:\n${contextText}\n\nBaseline Verified Findings:\n${JSON.stringify(deterministic.sections)}`,
+      userPrompt: `Verified Financial Context:\n${contextText}${multiAgentNotes}\n\nBaseline Verified Findings:\n${JSON.stringify(deterministic.sections)}`,
       maxTokens: 700,
       temperature: 0.15
     });
@@ -389,6 +485,7 @@ STRICT RULES:
         const parsed = JSON.parse(llmRaw.slice(start, end + 1));
         return {
           mode: 'ai-openrouter',
+          retrievalMode,
           strategy: mode === 'single' ? 'single-openrouter' : 'multi-openrouter',
           agentsUsed: mode === 'single'
             ? ['Unified Financial Agent']
@@ -411,6 +508,7 @@ STRICT RULES:
 
   return {
     ...deterministic,
+    retrievalMode,
     retrievedSources: retrieved.map(r => r.source),
     strategy: mode === 'single' ? 'single-deterministic' : 'multi-deterministic'
   };
@@ -432,7 +530,7 @@ export async function answerFinancialQuestion({
   }
 
   const chunks = buildVerifiedContextChunks(analysis, statements);
-  const retrieved = retrieveRelevantChunks(chunks, cleanQuestion, 5);
+  const { chunks: retrieved, retrievalMode } = await retrieveRelevantChunksHybrid(chunks, cleanQuestion, 5);
   const qLower = cleanQuestion.toLowerCase();
 
   // Attempt OpenRouter grounded answer if key is configured
@@ -464,6 +562,7 @@ STRICT RULES:
         return {
           answer: aiAnswer,
           mode: 'ai-openrouter',
+          retrievalMode,
           strategy: mode,
           citations: retrieved.map(r => ({ id: r.id, source: r.source, score: r.score }))
         };

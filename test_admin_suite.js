@@ -113,25 +113,31 @@ describe('FinSight Admin Portal Backend Test Suite', () => {
     assert.strictEqual(data.user.isAdmin, true);
   });
 
-  it('4. /api/admin/stats returns all 4 stat metrics, charts, and system status', async () => {
-    const res = await fetch(`${BASE_URL}/api/admin/stats`, {
-      headers: {
-        'Authorization': `Bearer ${adminToken}`
-      }
-    });
+  it('4. /api/admin/stats returns real user counts, charts, and system status without fake 1248 fallback', async () => {
+    const [statsRes, usersRes] = await Promise.all([
+      fetch(`${BASE_URL}/api/admin/stats`, {
+        headers: { 'Authorization': `Bearer ${adminToken}` }
+      }),
+      fetch(`${BASE_URL}/api/admin/users`, {
+        headers: { 'Authorization': `Bearer ${adminToken}` }
+      })
+    ]);
 
-    assert.strictEqual(res.status, 200);
-    const data = await res.json();
-    assert.ok(data.data.totalUsers >= 1200, 'Total users should match benchmark order');
-    assert.ok(data.data.activeUsers >= 1000, 'Active users should match benchmark order');
+    assert.strictEqual(statsRes.status, 200);
+    assert.strictEqual(usersRes.status, 200);
+    const data = await statsRes.json();
+    const usersData = await usersRes.json();
+
+    assert.strictEqual(data.data.totalUsers, usersData.users.length, 'Total users must exactly equal real user list count');
+    assert.notStrictEqual(data.data.totalUsers, 1248, 'Must not return hardcoded 1248 fallback user count');
     assert.ok(data.data.reportedIssues !== undefined, 'Reported issues should be present');
-    assert.ok(data.data.totalTransactions >= 8000, 'Total transactions should be present');
-    assert.ok(data.data.userGrowth['7days'].length === 7, 'User growth 7 days series present');
-    assert.ok(data.data.incomeVsExpense['thisMonth'].length === 7, 'Income vs expense series present');
+    assert.ok(data.data.totalTransactions !== undefined, 'Total transactions should be present');
+    assert.ok(Array.isArray(data.data.userGrowth['7days']), 'User growth 7 days array present');
+    assert.ok(Array.isArray(data.data.incomeVsExpense['thisMonth']), 'Income vs expense array present');
     assert.strictEqual(data.data.systemStatus.frontend, 'Online');
   });
 
-  it('5. /api/admin/users lists all users and supports status toggling', async () => {
+  it('5. /api/admin/users lists only real non-benchmark users and supports status toggling', async () => {
     const res = await fetch(`${BASE_URL}/api/admin/users`, {
       headers: {
         'Authorization': `Bearer ${adminToken}`
@@ -141,24 +147,36 @@ describe('FinSight Admin Portal Backend Test Suite', () => {
     assert.strictEqual(res.status, 200);
     const data = await res.json();
     assert.ok(Array.isArray(data.users));
-    assert.ok(data.users.length >= 5, 'Should include benchmark and database users');
+    assert.ok(!data.users.some(u => u.email === 'rohan@gmail.com'), 'Fake benchmark users must not be injected');
 
-    // Toggle status of first user
-    const targetUser = data.users[0];
-    const newStatus = targetUser.status === 'Active' ? 'Blocked' : 'Active';
+    if (data.users.length > 0) {
+      const targetUser = data.users[0];
+      const origStatus = targetUser.status;
+      const newStatus = origStatus === 'Active' ? 'Blocked' : 'Active';
 
-    const updateRes = await fetch(`${BASE_URL}/api/admin/users/${encodeURIComponent(targetUser.id)}/status`, {
-      method: 'PUT',
-      headers: {
-        'Authorization': `Bearer ${adminToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ status: newStatus, reason: 'Test verification' })
-    });
+      const updateRes = await fetch(`${BASE_URL}/api/admin/users/${encodeURIComponent(targetUser.id)}/status`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${adminToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ status: newStatus, reason: 'Test verification' })
+      });
 
-    assert.strictEqual(updateRes.status, 200);
-    const updateData = await updateRes.json();
-    assert.strictEqual(updateData.success, true);
+      assert.strictEqual(updateRes.status, 200);
+      const updateData = await updateRes.json();
+      assert.strictEqual(updateData.success, true);
+
+      // Restore original status so live user accounts remain untouched
+      await fetch(`${BASE_URL}/api/admin/users/${encodeURIComponent(targetUser.id)}/status`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${adminToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ status: origStatus, reason: 'Test cleanup' })
+      });
+    }
   });
 
   it('6. /api/admin/settings returns authorized whitelist and allows updates', async () => {
@@ -174,7 +192,15 @@ describe('FinSight Admin Portal Backend Test Suite', () => {
     assert.ok(data.settings.authorizedAdminEmails.includes('dishankbs04@gmail.com'));
   });
 
-  it('7. /api/admin/broadcast dispatches notification to users', async () => {
+  it('7. /api/admin/broadcast dispatches notification to users and logs real read admin notification history', async () => {
+    const notifBeforeRes = await fetch(`${BASE_URL}/api/admin/notifications`, {
+      headers: { 'Authorization': `Bearer ${adminToken}` }
+    });
+    assert.strictEqual(notifBeforeRes.status, 200);
+    const notifBefore = await notifBeforeRes.json();
+    assert.strictEqual(notifBefore.success, true);
+    assert.ok(Array.isArray(notifBefore.notifications));
+
     const res = await fetch(`${BASE_URL}/api/admin/broadcast`, {
       method: 'POST',
       headers: {
@@ -192,6 +218,20 @@ describe('FinSight Admin Portal Backend Test Suite', () => {
     const data = await res.json();
     assert.strictEqual(data.success, true);
     assert.ok(data.deliveredCount >= 0);
+
+    const notifAfterRes = await fetch(`${BASE_URL}/api/admin/notifications`, {
+      headers: { 'Authorization': `Bearer ${adminToken}` }
+    });
+    const notifAfter = await notifAfterRes.json();
+    assert.strictEqual(notifAfter.unreadCount, notifBefore.unreadCount, 'Sent broadcast must not create phantom unread badge');
+
+    // Clean up test notifications if empty previously
+    if (notifBefore.notifications.length === 0) {
+      await fetch(`${BASE_URL}/api/admin/notifications`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${adminToken}` }
+      });
+    }
   });
 
   it('8. dishankbs04@gmail.com authenticates as secondary admin via admin login', async () => {
@@ -301,5 +341,33 @@ describe('FinSight Admin Portal Backend Test Suite', () => {
     assert.strictEqual(userLoginData.role, 'user', 'Regular user must receive role: "user"');
     assert.strictEqual(userLoginData.redirectTo, '/dashboard', 'Regular user must be directed to "/dashboard"');
     assert.strictEqual(userLoginData.user.isAdmin, false);
+  });
+
+  it('11. Client adminService displays 5-user demo fallback ONLY when real-time data fetch fails', async () => {
+    const { adminService } = await import('./src/services/adminService.js');
+    const origFetch = global.fetch;
+    try {
+      // Simulate real-time fetch failure (503 / network error)
+      global.fetch = async () => ({
+        ok: false,
+        status: 503,
+        text: async () => JSON.stringify({ error: 'Service temporarily unavailable' })
+      });
+
+      const [fbStats, fbUsers, fbTx] = await Promise.all([
+        adminService.getStats(),
+        adminService.getUsers(),
+        adminService.getTransactions()
+      ]);
+
+      assert.strictEqual(fbStats.isFallbackDemo, true);
+      assert.strictEqual(fbStats.totalUsers, 5);
+      assert.strictEqual(fbUsers.length, 5);
+      assert.strictEqual(fbUsers.isFallbackDemo, true);
+      assert.strictEqual(fbTx.length, 5);
+      assert.strictEqual(fbTx.isFallbackDemo, true);
+    } finally {
+      global.fetch = origFetch;
+    }
   });
 });

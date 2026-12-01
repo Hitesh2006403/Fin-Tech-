@@ -31,49 +31,27 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
   // Safe users list
   const safeUsersList = Array.isArray(usersList) ? usersList : [];
 
-  // Fallback defaults if stats still loading
-  const totalUsers = stats?.totalUsers || safeUsersList.length || 1248;
-  const activeUsers = stats?.activeUsers || 1102;
-  const reportedIssues = stats?.reportedIssues || 18;
-  const totalTransactions = stats?.totalTransactions || 8532;
+  // Real metrics (never fall back to fabricated 1,248 / 1,102 / 8,532 figures)
+  const totalUsers = stats?.totalUsers ?? safeUsersList.length;
+  const activeUsers = stats?.activeUsers ?? safeUsersList.filter(u => u?.status !== 'Blocked').length;
+  const reportedIssues = stats?.reportedIssues ?? 0;
+  const totalTransactions = stats?.totalTransactions ?? 0;
 
   // Recent users (take first 5)
   const recentUsers = safeUsersList.slice(0, 5);
 
-  // Growth Chart Data
+  // Growth Chart Data (real registered users timeline)
   const growthSeries = useMemo(() => {
-    return stats?.userGrowth?.[growthTimeframe] || [
-      { date: 'Oct 12', count: 280 },
-      { date: 'Oct 13', count: 520 },
-      { date: 'Oct 14', count: 680 },
-      { date: 'Oct 15', count: 750 },
-      { date: 'Oct 16', count: 890 },
-      { date: 'Oct 17', count: 1040 },
-      { date: 'Oct 18', count: 1248 }
-    ];
+    return Array.isArray(stats?.userGrowth?.[growthTimeframe]) ? stats.userGrowth[growthTimeframe] : [];
   }, [stats?.userGrowth, growthTimeframe]);
 
-  // Bar Chart Data
+  // Bar Chart Data (real transaction timeline)
   const barSeries = useMemo(() => {
-    return stats?.incomeVsExpense?.[expenseTimeframe] || [
-      { date: 'Oct 12', income: 24000, expenses: 14000 },
-      { date: 'Oct 13', income: 38000, expenses: 21000 },
-      { date: 'Oct 14', income: 32000, expenses: 18000 },
-      { date: 'Oct 15', income: 29000, expenses: 19000 },
-      { date: 'Oct 16', income: 22000, expenses: 15000 },
-      { date: 'Oct 17', income: 34000, expenses: 23000 },
-      { date: 'Oct 18', income: 45000, expenses: 28000 }
-    ];
+    return Array.isArray(stats?.incomeVsExpense?.[expenseTimeframe]) ? stats.incomeVsExpense[expenseTimeframe] : [];
   }, [stats?.incomeVsExpense, expenseTimeframe]);
 
-  // Recent Activity items
-  const recentActivity = stats?.recentActivity || [
-    { id: 'act_1', type: 'user_register', title: 'New user registered', meta: 'rohan@gmail.com', time: '2 mins ago', color: '#10B981' },
-    { id: 'act_2', type: 'issue_reported', title: 'Issue reported', meta: 'Login not working', time: '12 mins ago', color: '#EF4444' },
-    { id: 'act_3', type: 'user_blocked', title: 'User blocked', meta: 'sneha123@abc.com', time: '25 mins ago', color: '#F59E0B' },
-    { id: 'act_4', type: 'transaction', title: 'Transaction completed', meta: '₹2,450 - Food & Dining', time: '1 hour ago', color: '#818CF8' },
-    { id: 'act_5', type: 'feedback', title: 'New feedback', meta: 'Great app!', time: '2 hours ago', color: '#A5B4FC' }
-  ];
+  // Recent Activity items (strictly real backend activity)
+  const recentActivity = Array.isArray(stats?.recentActivity) ? stats.recentActivity : [];
 
   // SVG Coordinates calculation for Spline Line Chart (Memoized)
   const { points, pathD, areaD, svgWidth, svgHeight, paddingX, paddingY, maxVal } = useMemo(() => {
@@ -81,20 +59,14 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
     const svgHeight = 180;
     const paddingX = 40;
     const paddingY = 25;
-    const safeSeries = Array.isArray(growthSeries) && growthSeries.length > 0 ? growthSeries : [
-      { date: 'Oct 12', count: 280 },
-      { date: 'Oct 13', count: 520 },
-      { date: 'Oct 14', count: 680 },
-      { date: 'Oct 15', count: 750 },
-      { date: 'Oct 16', count: 890 },
-      { date: 'Oct 17', count: 1040 },
-      { date: 'Oct 18', count: 1248 }
-    ];
-    const maxVal = Math.max(...safeSeries.map(p => Number(p?.count) || 0), 1200);
+    const safeSeries = Array.isArray(growthSeries) ? growthSeries : [];
+    const maxVal = Math.max(...safeSeries.map(p => Number(p?.count) || 0), 4);
 
     const points = safeSeries.map((item, idx) => {
       const denom = safeSeries.length > 1 ? safeSeries.length - 1 : 1;
-      const x = paddingX + (idx / denom) * (svgWidth - paddingX * 2);
+      const x = safeSeries.length === 1
+        ? svgWidth / 2
+        : paddingX + (idx / denom) * (svgWidth - paddingX * 2);
       const val = Number(item?.count) || 0;
       const y = svgHeight - paddingY - (val / (maxVal || 1)) * (svgHeight - paddingY * 2);
       return { x, y, ...item };
@@ -159,7 +131,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
             fontWeight: 600
           }}>
             <Calendar size={15} color="#818CF8" />
-            <span>Oct 18, 2025</span>
+            <span>{new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
           </div>
 
           {/* System Online Pill */}
@@ -226,8 +198,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#10B981', fontSize: 12, fontWeight: 700 }}>
-              <ArrowUpRight size={14} />
-              <span>↑ 12%</span>
+              <span>Live registered accounts</span>
             </div>
 
             {/* Indigo Sparkline SVG */}
@@ -279,8 +250,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#10B981', fontSize: 12, fontWeight: 700 }}>
-              <ArrowUpRight size={14} />
-              <span>↑ 10%</span>
+              <span>{stats?.blockedUsers ?? 0} blocked account(s)</span>
             </div>
 
             <svg width="90" height="26" viewBox="0 0 90 26" fill="none">
@@ -330,9 +300,8 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#EF4444', fontSize: 12, fontWeight: 700 }}>
-              <ArrowDownRight size={14} />
-              <span>↓ 40%</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: reportedIssues > 0 ? '#EF4444' : '#34D399', fontSize: 12, fontWeight: 700 }}>
+              <span>Open: {stats?.openIssues ?? 0}</span>
             </div>
 
             <svg width="90" height="26" viewBox="0 0 90 26" fill="none">
@@ -383,8 +352,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#A5B4FC', fontSize: 12, fontWeight: 700 }}>
-              <ArrowUpRight size={14} />
-              <span>↑ 16%</span>
+              <span>Volume: ₹{Number(stats?.totalVolumeINR ?? 0).toLocaleString('en-IN')}</span>
             </div>
 
             <svg width="90" height="26" viewBox="0 0 90 26" fill="none">
@@ -436,6 +404,11 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
           {/* Interactive Line Chart SVG */}
           <div style={{ position: 'relative', height: 210, width: '100%' }}>
+            {points.length === 0 ? (
+              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B', fontSize: 13 }}>
+                No registered user growth data yet
+              </div>
+            ) : (
             <svg
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
               style={{ width: '100%', height: '100%', overflow: 'visible' }}
@@ -448,10 +421,10 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
               </defs>
 
               {/* Grid Lines */}
-              {[0, 300, 600, 900, 1200].map((val) => {
+              {[0, Math.round(maxVal * 0.25), Math.round(maxVal * 0.5), Math.round(maxVal * 0.75), maxVal].map((val, tickIdx) => {
                 const y = svgHeight - paddingY - (val / maxVal) * (svgHeight - paddingY * 2);
                 return (
-                  <g key={val}>
+                  <g key={`${val}-${tickIdx}`}>
                     <line
                       x1={paddingX}
                       y1={y}
@@ -513,6 +486,7 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
                 </g>
               ))}
             </svg>
+            )}
 
             {/* Hover Tooltip */}
             {hoveredPoint && (
@@ -585,12 +559,16 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
 
           {/* Grouped Bar Chart */}
           <div style={{ height: 180, display: 'flex', alignItems: 'flex-end', gap: 10, paddingBottom: 20, position: 'relative' }}>
-            {(barSeries || []).map((bar, idx) => {
-              const maxBarVal = 60000;
+            {(!barSeries || barSeries.length === 0) ? (
+              <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B', fontSize: 13 }}>
+                No platform transactions recorded yet
+              </div>
+            ) : barSeries.map((bar, idx) => {
+              const maxBarVal = Math.max(1000, ...barSeries.flatMap(b => [Number(b?.income) || 0, Number(b?.expenses) || 0]));
               const incVal = Number(bar?.income) || 0;
               const expVal = Number(bar?.expenses) || 0;
-              const incHeight = Math.min(100, Math.max(12, (incVal / maxBarVal) * 100));
-              const expHeight = Math.min(100, Math.max(8, (expVal / maxBarVal) * 100));
+              const incHeight = incVal > 0 ? Math.min(100, Math.max(10, (incVal / maxBarVal) * 100)) : 2;
+              const expHeight = expVal > 0 ? Math.min(100, Math.max(6, (expVal / maxBarVal) * 100)) : 2;
 
               return (
                 <div
@@ -702,7 +680,11 @@ export function AdminDashboardView({ onViewAllUsers, onViewAllIssues, onViewAllL
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {recentActivity.map((act) => (
+            {recentActivity.length === 0 ? (
+              <div style={{ color: '#64748B', fontSize: 12.5, padding: '18px 0', textAlign: 'center' }}>
+                No recent platform activity yet
+              </div>
+            ) : recentActivity.map((act) => (
               <div key={act.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                 <div style={{
                   width: 32,

@@ -160,7 +160,7 @@ function SetupWizardRoute() {
 
 // User App Shell Layout
 function MainAppShellLayout() {
-  const { user, authLoading } = useApp();
+  const { user, authLoading, isBreakdownFallback, fallbackReason, refreshData, isSyncing } = useApp();
   const location = useLocation();
 
   if (authLoading) {
@@ -178,6 +178,35 @@ function MainAppShellLayout() {
       <div className="app-main-content">
         <Header />
         <main>
+          {isBreakdownFallback && fallbackReason && (
+            <div
+              role="status"
+              style={{
+                margin: '16px 24px 0',
+                padding: '10px 14px',
+                borderRadius: 10,
+                background: 'rgba(245, 158, 11, 0.12)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                color: '#92400E',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                fontSize: 13
+              }}
+            >
+              <span><strong>Fallback Mode:</strong> {fallbackReason}</span>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={refreshData}
+                disabled={isSyncing}
+                style={{ padding: '4px 10px', fontSize: 12, whiteSpace: 'nowrap' }}
+              >
+                {isSyncing ? 'Retrying...' : 'Retry Sync'}
+              </button>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

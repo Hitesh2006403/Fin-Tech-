@@ -16,7 +16,7 @@ import {
 export function SafeToSpendCalculator() {
   const { balanceDetails, incomes, expenses, preferences, setPreferences, setActiveRoute, currentDateStr } = useApp();
 
-  const [bufferInput, setBufferInput] = useState(preferences.safetyBuffer ?? 25000);
+  const [bufferInput, setBufferInput] = useState(preferences.safetyBuffer ?? 0);
   const [horizonDays, setHorizonDays] = useState(preferences.defaultHorizonDays ?? 30);
   const [scenario, setScenario] = useState('conservative'); // 'conservative' | 'expected'
   const [includeDiscretionary, setIncludeDiscretionary] = useState(true);

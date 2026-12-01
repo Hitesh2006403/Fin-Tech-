@@ -26,6 +26,7 @@ const FINANCIALS_FILE = path.join(DATA_DIR, 'financials.json');
 const ISSUES_FILE = path.join(DATA_DIR, 'issues.json');
 const SECURITY_LOGS_FILE = path.join(DATA_DIR, 'security_logs.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
+const ADMIN_NOTIFICATIONS_FILE = path.join(DATA_DIR, 'admin_notifications.json');
 
 // Ensure data directory exists and seed initial data if running in serverless /tmp
 try {
@@ -40,7 +41,8 @@ try {
       'financials.json',
       'issues.json',
       'security_logs.json',
-      'settings.json'
+      'settings.json',
+      'admin_notifications.json'
     ];
     for (const fileName of filesToSeed) {
       const src = path.join(BUNDLED_DATA_DIR, fileName);
@@ -350,13 +352,13 @@ async function syncPreferencesToSupabase(userId, prefs) {
     await supabase.from('user_preferences').upsert(
       {
         user_id: userId,
-        starting_balance: prefs.startingBalance ?? 45000,
-        safety_buffer: prefs.safetyBuffer ?? 25000,
+        starting_balance: prefs.startingBalance ?? 0,
+        safety_buffer: prefs.safetyBuffer ?? 0,
         default_horizon_days: prefs.defaultHorizonDays ?? 30,
         default_scenario: prefs.defaultScenario || 'expected',
         income_frequency: prefs.incomeFrequency || 'Irregular / Milestone-based',
         essential_expense_assumptions: prefs.essentialExpenseAssumptions || 'Strict essential only',
-        low_balance_alert_threshold: prefs.lowBalanceAlertThreshold ?? 20000,
+        low_balance_alert_threshold: prefs.lowBalanceAlertThreshold ?? 0,
         bill_reminder_lead_days: prefs.billReminderLeadDays ?? 3,
         notifications_enabled: prefs.notificationsEnabled ?? true
       },
@@ -389,10 +391,10 @@ async function syncIncomeToSupabase(userId, inc) {
   }
 }
 
-async function deleteIncomeFromSupabase(incomeId) {
-  if (!supabase || !incomeId) return;
+async function deleteIncomeFromSupabase(userId, incomeId) {
+  if (!supabase || !userId || !incomeId) return;
   try {
-    await supabase.from('income_entries').delete().eq('id', incomeId);
+    await supabase.from('income_entries').delete().eq('id', incomeId).eq('user_id', userId);
   } catch (err) {
     // Non-blocking
   }
@@ -425,10 +427,10 @@ async function syncExpenseToSupabase(userId, exp) {
   }
 }
 
-async function deleteExpenseFromSupabase(expenseId) {
-  if (!supabase || !expenseId) return;
+async function deleteExpenseFromSupabase(userId, expenseId) {
+  if (!supabase || !userId || !expenseId) return;
   try {
-    await supabase.from('expenses').delete().eq('id', expenseId);
+    await supabase.from('expenses').delete().eq('id', expenseId).eq('user_id', userId);
   } catch (err) {
     // Non-blocking
   }
@@ -887,6 +889,14 @@ export const db = {
     };
 
     writeJSON(SESSIONS_FILE, sessions);
+    if (user && !isAdmin) {
+      users = readJSON(USERS_FILE, users);
+      const uIdx = users.findIndex(u => u.id === user.id);
+      if (uIdx >= 0) {
+        users[uIdx].lastLoginAt = new Date().toISOString();
+        writeJSON(USERS_FILE, users);
+      }
+    }
     return { sessionId, expiresAt };
   },
 
@@ -968,13 +978,49 @@ export const db = {
   getUserFinancials(userId) {
     let financials = readJSON(FINANCIALS_FILE, {});
     const existing = financials[userId];
-    
-    // Seed authentic starter backend data if user record doesn't exist, OR if empty and not explicitly cleared
-    const needsStarterData = !existing || (
+    const isDemoUser = userId === 'usr_alex_01' || userId === 'usr_guest_demo';
+    const enableDemoSeed =
+      process.env.DISABLE_STARTER_DEMO_DATA !== 'true' &&
+      (isDemoUser || process.env.ENABLE_STARTER_DEMO_DATA === 'true');
+    const disableDemoSeed = !enableDemoSeed;
+
+    if (!existing && disableDemoSeed) {
+      financials[userId] = {
+        cleared: true,
+        preferences: {
+          startingBalance: 0,
+          safetyBuffer: 0,
+          defaultHorizonDays: 30,
+          defaultScenario: 'expected',
+          incomeFrequency: 'Irregular / Milestone-based',
+          essentialExpenseAssumptions: 'Strict essential only',
+          lowBalanceAlertThreshold: 0,
+          billReminderLeadDays: 3,
+          notificationsEnabled: true
+        },
+        incomes: [],
+        expenses: [],
+        leanSavings: {
+          weeks: 4,
+          expectedLowIncomePerWeek: 0,
+          essentialWeeklyExpenses: 0,
+          currentDesignatedReserve: 0,
+          weeklyContribution: 0
+        },
+        notifications: [],
+        transactions: [],
+        scenarios: []
+      };
+      writeJSON(FINANCIALS_FILE, financials);
+      return financials[userId];
+    }
+
+    // Seed starter demo data ONLY for explicit demo accounts or when ENABLE_STARTER_DEMO_DATA=true
+    const needsStarterData = enableDemoSeed && (!existing || (
       !existing.cleared && 
       (!existing.incomes || existing.incomes.length === 0) && 
       (!existing.expenses || existing.expenses.length === 0)
-    );
+    ));
 
     if (needsStarterData) {
       financials[userId] = {
@@ -1071,16 +1117,17 @@ export const db = {
         if (hasSupabaseRecords) {
           const p = prefRes?.data;
           const s = savRes?.data;
+          const isDemoAccount = userId === 'usr_alex_01' || userId === 'usr_guest_demo';
           const hydrated = {
-            cleared: Boolean((!incRes?.data?.length && !expRes?.data?.length) && p),
+            cleared: Boolean((!incRes?.data?.length && !expRes?.data?.length) && p) || !isDemoAccount,
             preferences: {
-              startingBalance: p ? Number(p.starting_balance ?? 45000) : 45000,
-              safetyBuffer: p ? Number(p.safety_buffer ?? 25000) : 25000,
+              startingBalance: p ? Number(p.starting_balance ?? 0) : (isDemoAccount ? 45000 : 0),
+              safetyBuffer: p ? Number(p.safety_buffer ?? 0) : (isDemoAccount ? 25000 : 0),
               defaultHorizonDays: p ? Number(p.default_horizon_days ?? 30) : 30,
               defaultScenario: p?.default_scenario || 'expected',
               incomeFrequency: p?.income_frequency || 'Irregular / Milestone-based',
               essentialExpenseAssumptions: p?.essential_expense_assumptions || 'Strict essential only',
-              lowBalanceAlertThreshold: p ? Number(p.low_balance_alert_threshold ?? 20000) : 20000,
+              lowBalanceAlertThreshold: p ? Number(p.low_balance_alert_threshold ?? 0) : (isDemoAccount ? 20000 : 0),
               billReminderLeadDays: p ? Number(p.bill_reminder_lead_days ?? 3) : 3,
               notificationsEnabled: p ? Boolean(p.notifications_enabled ?? true) : true
             },
@@ -1117,10 +1164,10 @@ export const db = {
             })),
             leanSavings: {
               weeks: s ? Number(s.weeks ?? 4) : 4,
-              expectedLowIncomePerWeek: s ? Number(s.expected_low_income_per_week ?? 5000) : 5000,
-              essentialWeeklyExpenses: s ? Number(s.essential_weekly_expenses ?? 12000) : 12000,
-              currentDesignatedReserve: s ? Number(s.current_designated_reserve ?? 14000) : 14000,
-              weeklyContribution: s ? Number(s.weekly_contribution ?? 3500) : 3500
+              expectedLowIncomePerWeek: s ? Number(s.expected_low_income_per_week ?? 0) : (isDemoAccount ? 5000 : 0),
+              essentialWeeklyExpenses: s ? Number(s.essential_weekly_expenses ?? 0) : (isDemoAccount ? 12000 : 0),
+              currentDesignatedReserve: s ? Number(s.current_designated_reserve ?? 0) : (isDemoAccount ? 14000 : 0),
+              weeklyContribution: s ? Number(s.weekly_contribution ?? 0) : (isDemoAccount ? 3500 : 0)
             },
             transactions: (txRes?.data || []).map(row => ({
               id: row.id,
@@ -1206,10 +1253,11 @@ export const db = {
 
   addIncome(userId, incomeData) {
     const data = this.getUserFinancials(userId);
+    const { userId: _u, user_id: _uid, id: _id, ...safeFields } = incomeData || {};
     const newIncome = {
-      ...incomeData,
+      ...safeFields,
       id: `inc_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
-      amount: Number(incomeData.amount || 0),
+      amount: Number(safeFields.amount || 0),
       createdAt: new Date().toISOString()
     };
     data.incomes.unshift(newIncome);
@@ -1269,17 +1317,18 @@ export const db = {
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
-    deleteIncomeFromSupabase(incomeId);
+    deleteIncomeFromSupabase(userId, incomeId);
     return true;
   },
 
   addExpense(userId, expenseData) {
     const data = this.getUserFinancials(userId);
+    const { userId: _u, user_id: _uid, id: _id, ...safeFields } = expenseData || {};
     const newExpense = {
-      ...expenseData,
+      ...safeFields,
       id: `exp_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
-      amount: Number(expenseData.amount || 0),
-      status: expenseData.status || 'unpaid',
+      amount: Number(safeFields.amount || 0),
+      status: safeFields.status || 'unpaid',
       createdAt: new Date().toISOString()
     };
     data.expenses.unshift(newExpense);
@@ -1339,7 +1388,7 @@ export const db = {
     const financials = readJSON(FINANCIALS_FILE, {});
     financials[userId] = data;
     writeJSON(FINANCIALS_FILE, financials);
-    deleteExpenseFromSupabase(expenseId);
+    deleteExpenseFromSupabase(userId, expenseId);
     return true;
   },
 
@@ -1425,6 +1474,43 @@ export const db = {
   getAnalyzerStatements(userId) {
     const data = this.getUserFinancials(userId);
     return Array.isArray(data.analyzerStatements) ? data.analyzerStatements : [];
+  },
+
+  async getAnalyzerStatementsAsync(userId) {
+    const localList = this.getAnalyzerStatements(userId);
+    if (localList.length > 0 || !supabase) return localList;
+    try {
+      const { data: rows, error } = await supabase
+        .from('analyzer_statements')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(15);
+      if (error || !Array.isArray(rows) || rows.length === 0) return localList;
+
+      const hydrated = rows.map(r => ({
+        statementId: r.id,
+        fileName: r.file_name,
+        fileType: r.file_type,
+        importedCount: Number(r.imported_count || 0),
+        uploadedAt: r.created_at,
+        summary: {
+          totalRows: Number(r.row_count || 0),
+          totalCredits: Number(r.total_credits || 0),
+          totalDebits: Number(r.total_debits || 0),
+          ...(r.extracted_summary || {})
+        },
+        rows: []
+      }));
+      const data = this.getUserFinancials(userId);
+      data.analyzerStatements = hydrated;
+      const financials = readJSON(FINANCIALS_FILE, {});
+      financials[userId] = data;
+      writeJSON(FINANCIALS_FILE, financials);
+      return hydrated;
+    } catch {
+      return localList;
+    }
   },
 
   getAnalyzerStatementById(userId, statementId) {
@@ -1577,6 +1663,38 @@ export const db = {
   getAnalyzerChatHistory(userId) {
     const data = this.getUserFinancials(userId);
     return Array.isArray(data.analyzerChatHistory) ? data.analyzerChatHistory : [];
+  },
+
+  async getAnalyzerChatHistoryAsync(userId) {
+    const localChat = this.getAnalyzerChatHistory(userId);
+    if (localChat.length > 0 || !supabase) return localChat;
+    try {
+      const { data: rows, error } = await supabase
+        .from('analyzer_chat_history')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true })
+        .limit(40);
+      if (error || !Array.isArray(rows) || rows.length === 0) return localChat;
+
+      const hydrated = rows.map(r => ({
+        id: r.id,
+        role: r.role,
+        message: r.message,
+        mode: r.mode || 'multi',
+        citations: Array.isArray(r.citations) ? r.citations : [],
+        statementId: r.statement_id || null,
+        createdAt: r.created_at
+      }));
+      const data = this.getUserFinancials(userId);
+      data.analyzerChatHistory = hydrated;
+      const financials = readJSON(FINANCIALS_FILE, {});
+      financials[userId] = data;
+      writeJSON(FINANCIALS_FILE, financials);
+      return hydrated;
+    } catch {
+      return localChat;
+    }
   },
 
   appendAnalyzerChatMessage(userId, { role, message, mode = 'multi', citations = [], statementId = null }) {
@@ -1746,187 +1864,233 @@ export const db = {
     return false;
   },
 
-  getAdminStats() {
-    users = readJSON(USERS_FILE, users);
-    const financials = readJSON(FINANCIALS_FILE, {});
-    const issues = readJSON(ISSUES_FILE, []);
-    const securityLogs = readJSON(SECURITY_LOGS_FILE, []);
+  isSyntheticOrDemoAccount(u) {
+    if (!u || !u.email) return true;
+    const email = String(u.email).toLowerCase().trim();
+    if (
+      email.endsWith('@example.com') ||
+      email.endsWith('@regularcustomer.com') ||
+      email.endsWith('@test.com') ||
+      email === 'tester@finsight.com'
+    ) {
+      return u.id === 'usr_alex_01' ? process.env.ENABLE_STARTER_DEMO_DATA !== 'true' : true;
+    }
+    return false;
+  },
 
-    // Aggregate transactions across all users
-    let allIncomes = [];
-    let allExpenses = [];
-    Object.values(financials).forEach(userData => {
-      if (userData?.incomes) allIncomes.push(...userData.incomes);
-      if (userData?.expenses) allExpenses.push(...userData.expenses);
-    });
+  isUserPanelMember(u) {
+    if (!u || this.isSyntheticOrDemoAccount(u)) return false;
+    const isAdminAccount = Boolean(
+      u.isAdmin ||
+      u.role === 'Super Administrator' ||
+      this.isAuthorizedAdminEmail(u.email)
+    );
+    return !isAdminAccount;
+  },
 
-    const activeUsersCount = users.filter(u => u.status !== 'blocked').length;
-    const blockedUsersCount = users.filter(u => u.status === 'blocked').length;
-    const openIssuesCount = issues.filter(i => i.status !== 'resolved').length;
-    const totalTxCount = allIncomes.length + allExpenses.length;
-    const totalVolume = allIncomes.reduce((acc, i) => acc + (Number(i.amount) || 0), 0) +
-                        allExpenses.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+  _formatAdminUserRecord(u, idx = 0) {
+    const joinDate = u.createdAt
+      ? new Date(u.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+      : '—';
+    return {
+      id: u.id || `#${1001 + idx}`,
+      rawId: u.id,
+      name: u.name || 'User',
+      email: u.email,
+      status: u.status === 'blocked' ? 'Blocked' : 'Active',
+      joinedOn: joinDate,
+      createdAt: u.createdAt || null,
+      lastLoginAt: u.lastLoginAt || null,
+      role: u.role || 'Treasury Planner',
+      avatarInitials: u.avatarInitials || (u.name ? u.name.slice(0, 2).toUpperCase() : 'U'),
+      picture: u.picture || null,
+      authProvider: u.authProvider || 'local'
+    };
+  },
+
+  _buildAdminStatsFromData({ adminUsers, realTransactions, realIssues, realSecurityLogs }) {
+    const activeUsersCount = adminUsers.filter(u => u.status !== 'Blocked').length;
+    const blockedUsersCount = adminUsers.filter(u => u.status === 'Blocked').length;
+    const openIssuesCount = realIssues.filter(i => i.status !== 'resolved').length;
+    const totalVolume = realTransactions.reduce((acc, tx) => acc + (Number(tx.amount) || 0), 0);
+
+    // Build chronological growth curve purely from real users
+    const byDay = {};
+    const sortedUsers = [...adminUsers].sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+    let runningCount = 0;
+    for (const u of sortedUsers) {
+      runningCount += 1;
+      const label = u.createdAt
+        ? new Date(u.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
+        : 'Current';
+      byDay[label] = runningCount;
+    }
+    const growthPoints = Object.entries(byDay).map(([date, count]) => ({ date, count }));
+
+    // Build income vs expense chart series strictly from real transactions
+    const txByDate = {};
+    for (const tx of realTransactions) {
+      const dKey = tx.date ? String(tx.date).slice(0, 10) : 'Today';
+      if (!txByDate[dKey]) txByDate[dKey] = { date: dKey, income: 0, expenses: 0 };
+      if (tx.type === 'income') txByDate[dKey].income += Number(tx.amount) || 0;
+      else txByDate[dKey].expenses += Number(tx.amount) || 0;
+    }
+    const txSeries = Object.values(txByDate).sort((a, b) => a.date.localeCompare(b.date)).slice(-7);
+
+    // Build real activity feed from recent logs, user joins, issues, and transactions
+    const realActivity = [];
+    for (const u of sortedUsers.slice(-3).reverse()) {
+      realActivity.push({
+        id: `act_u_${u.rawId || u.id}`,
+        type: u.status === 'Blocked' ? 'user_blocked' : 'user_register',
+        title: u.status === 'Blocked' ? 'User blocked' : 'Registered user',
+        meta: u.email,
+        time: u.joinedOn || 'Active',
+        color: u.status === 'Blocked' ? '#F59E0B' : '#10B981'
+      });
+    }
+    for (const iss of realIssues.slice(0, 2)) {
+      realActivity.push({
+        id: `act_i_${iss.id}`,
+        type: 'issue_reported',
+        title: 'Issue reported',
+        meta: iss.title,
+        time: iss.createdAt ? new Date(iss.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : 'Recent',
+        color: '#EF4444'
+      });
+    }
+    for (const tx of realTransactions.slice(0, 3)) {
+      realActivity.push({
+        id: `act_t_${tx.id}`,
+        type: 'transaction',
+        title: tx.type === 'income' ? 'Income recorded' : 'Expense recorded',
+        meta: `${tx.title} (${tx.email})`,
+        time: tx.date || 'Recent',
+        color: '#818CF8'
+      });
+    }
 
     return {
-      totalUsers: 1248,
-      actualUsersCount: users.length,
-      activeUsers: 1102,
+      totalUsers: adminUsers.length,
+      actualUsersCount: adminUsers.length,
+      activeUsers: activeUsersCount,
       blockedUsers: blockedUsersCount,
-      reportedIssues: issues.length || 18,
-      openIssues: openIssuesCount || 3,
-      totalTransactions: 8532,
-      actualTransactionCount: totalTxCount,
-      totalVolumeINR: totalVolume || 184520,
+      reportedIssues: realIssues.length,
+      openIssues: openIssuesCount,
+      totalTransactions: realTransactions.length,
+      actualTransactionCount: realTransactions.length,
+      totalVolumeINR: totalVolume,
       userGrowthTrends: {
-        percentageChange: 12,
+        percentageChange: 0,
         isPositive: true
       },
       activeUserTrends: {
-        percentageChange: 10,
+        percentageChange: 0,
         isPositive: true
       },
       reportedIssuesTrends: {
-        percentageChange: -40,
-        isPositive: false // drop in issues is good, but shown as -40% in red pill
+        percentageChange: 0,
+        isPositive: openIssuesCount === 0
       },
       transactionsTrends: {
-        percentageChange: 16,
+        percentageChange: 0,
         isPositive: true
       },
       userGrowth: {
-        '7days': [
-          { date: 'Oct 12', count: 280 },
-          { date: 'Oct 13', count: 520 },
-          { date: 'Oct 14', count: 680 },
-          { date: 'Oct 15', count: 750 },
-          { date: 'Oct 16', count: 890 },
-          { date: 'Oct 17', count: 1040 },
-          { date: 'Oct 18', count: 1248 }
-        ],
-        '30days': [
-          { date: 'Sep 20', count: 140 },
-          { date: 'Sep 27', count: 320 },
-          { date: 'Oct 04', count: 650 },
-          { date: 'Oct 11', count: 910 },
-          { date: 'Oct 18', count: 1248 }
-        ],
-        '1year': [
-          { date: 'Nov 2025', count: 90 },
-          { date: 'Jan 2026', count: 280 },
-          { date: 'Apr 2026', count: 580 },
-          { date: 'Jul 2026', count: 840 },
-          { date: 'Oct 2026', count: 1248 }
-        ]
+        '7days': growthPoints.slice(-7),
+        '30days': growthPoints.slice(-30),
+        '1year': growthPoints
       },
       incomeVsExpense: {
-        'thisMonth': [
-          { date: 'Oct 12', income: 24000, expenses: 14000 },
-          { date: 'Oct 13', income: 38000, expenses: 21000 },
-          { date: 'Oct 14', income: 32000, expenses: 18000 },
-          { date: 'Oct 15', income: 29000, expenses: 19000 },
-          { date: 'Oct 16', income: 22000, expenses: 15000 },
-          { date: 'Oct 17', income: 34000, expenses: 23000 },
-          { date: 'Oct 18', income: 45000, expenses: 28000 }
-        ],
-        'lastMonth': [
-          { date: 'Sep 12', income: 18000, expenses: 12000 },
-          { date: 'Sep 13', income: 22000, expenses: 16000 },
-          { date: 'Sep 14', income: 28000, expenses: 19000 },
-          { date: 'Sep 15', income: 25000, expenses: 14000 },
-          { date: 'Sep 16', income: 31000, expenses: 20000 },
-          { date: 'Sep 17', income: 27000, expenses: 18000 },
-          { date: 'Sep 18', income: 36000, expenses: 22000 }
-        ]
+        thisMonth: txSeries,
+        lastMonth: []
       },
-      recentActivity: [
-        { id: 'act_1', type: 'user_register', title: 'New user registered', meta: 'rohan@gmail.com', time: '2 mins ago', icon: 'user', color: '#10B981' },
-        { id: 'act_2', type: 'issue_reported', title: 'Issue reported', meta: 'Login not working', time: '12 mins ago', icon: 'alert', color: '#EF4444' },
-        { id: 'act_3', type: 'user_blocked', title: 'User blocked', meta: 'sneha123@abc.com', time: '25 mins ago', icon: 'block', color: '#F59E0B' },
-        { id: 'act_4', type: 'transaction', title: 'Transaction completed', meta: '₹2,450 - Food & Dining', time: '1 hour ago', icon: 'transaction', color: '#38BDF8' },
-        { id: 'act_5', type: 'feedback', title: 'New feedback', meta: 'Great app!', time: '2 hours ago', icon: 'feedback', color: '#A78BFA' }
-      ],
+      recentActivity: realActivity.slice(0, 6),
       systemStatus: {
         frontend: 'Online',
         backendApi: 'Online',
-        database: 'Online',
+        database: supabase ? 'Online (Supabase + Local)' : 'Online',
         authentication: 'Online'
       }
     };
   },
 
+  getAdminStats() {
+    const adminUsers = this.getAllUsers();
+    const realTransactions = this.getAllTransactions();
+    const realIssues = this.getIssues();
+    const realSecurityLogs = this.getSecurityLogs();
+    return this._buildAdminStatsFromData({
+      adminUsers,
+      realTransactions,
+      realIssues,
+      realSecurityLogs
+    });
+  },
+
+  async getAdminStatsAsync() {
+    const [adminUsers, realTransactions] = await Promise.all([
+      this.getAllUsersAsync(),
+      this.getAllTransactionsAsync()
+    ]);
+    const realIssues = this.getIssues();
+    const realSecurityLogs = this.getSecurityLogs();
+    return this._buildAdminStatsFromData({
+      adminUsers,
+      realTransactions,
+      realIssues,
+      realSecurityLogs
+    });
+  },
+
   getAllUsers() {
     users = readJSON(USERS_FILE, users);
-    
-    // Ensure standard benchmark users exist alongside actual database users
-    const benchmarkUsers = [
-      {
-        id: '#1024',
-        name: 'Rohan Mehta',
-        email: 'rohan@gmail.com',
-        status: 'Active',
-        joinedOn: '18 Oct 2025',
-        role: 'Verified Pro User',
-        avatarInitials: 'RM'
-      },
-      {
-        id: '#1023',
-        name: 'Aarav Sharma',
-        email: 'aarav@gmail.com',
-        status: 'Active',
-        joinedOn: '17 Oct 2025',
-        role: 'Freelance Architect',
-        avatarInitials: 'AS'
-      },
-      {
-        id: '#1022',
-        name: 'Priya Nair',
-        email: 'priya@gmail.com',
-        status: 'Blocked',
-        joinedOn: '16 Oct 2025',
-        role: 'Client Account',
-        avatarInitials: 'PN'
-      },
-      {
-        id: '#1021',
-        name: 'Karan Singh',
-        email: 'karan@gmail.com',
-        status: 'Active',
-        joinedOn: '15 Oct 2025',
-        role: 'Senior Consultant',
-        avatarInitials: 'KS'
-      },
-      {
-        id: '#1020',
-        name: 'Neha Verma',
-        email: 'neha@gmail.com',
-        status: 'Active',
-        joinedOn: '14 Oct 2025',
-        role: 'Financial Planner',
-        avatarInitials: 'NV'
+    return users
+      .filter(u => this.isUserPanelMember(u))
+      .map((u, idx) => this._formatAdminUserRecord(u, idx));
+  },
+
+  async getAllUsersAsync() {
+    users = readJSON(USERS_FILE, users);
+    const byKey = new Map();
+
+    for (const u of users) {
+      if (!this.isUserPanelMember(u)) continue;
+      const emailKey = (u.email || '').toLowerCase().trim();
+      byKey.set(emailKey || u.id, u);
+    }
+
+    if (supabase) {
+      try {
+        const { data: profiles } = await supabase
+          .from('profiles')
+          .select('id, name, email, role, avatar_initials, picture, auth_provider, onboarding_completed, created_at, updated_at');
+        if (Array.isArray(profiles)) {
+          for (const p of profiles) {
+            const candidate = {
+              id: p.id,
+              name: p.name,
+              email: p.email,
+              role: p.role,
+              avatarInitials: p.avatar_initials,
+              picture: p.picture,
+              authProvider: p.auth_provider,
+              createdAt: p.created_at,
+              updatedAt: p.updated_at
+            };
+            if (!this.isUserPanelMember(candidate)) continue;
+            const emailKey = (candidate.email || '').toLowerCase().trim();
+            if (!byKey.has(emailKey || candidate.id)) {
+              byKey.set(emailKey || candidate.id, candidate);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[db] Supabase admin profiles read fallback to local store:', err.message);
       }
-    ];
+    }
 
-    // Map real database users to standard format
-    const realUsers = users.map((u, idx) => {
-      const joinDate = u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '14 Oct 2025';
-      return {
-        id: `#${1025 + idx}`,
-        rawId: u.id,
-        name: u.name || 'User',
-        email: u.email,
-        status: u.status === 'blocked' ? 'Blocked' : 'Active',
-        joinedOn: joinDate,
-        role: u.role || 'Treasury Planner',
-        avatarInitials: u.avatarInitials || (u.name ? u.name.slice(0, 2).toUpperCase() : 'U'),
-        picture: u.picture || null,
-        authProvider: u.authProvider || 'local'
-      };
-    });
-
-    // Merge benchmark users with real users, avoiding duplicate emails
-    const existingEmails = new Set(realUsers.map(u => u.email.toLowerCase()));
-    const merged = [...benchmarkUsers.filter(b => !existingEmails.has(b.email.toLowerCase())), ...realUsers];
-    return merged;
+    return Array.from(byKey.values()).map((u, idx) => this._formatAdminUserRecord(u, idx));
   },
 
   updateUserStatus(userIdOrEmail, newStatus, reason = '') {
@@ -1971,51 +2135,48 @@ export const db = {
     return users.length < beforeLen;
   },
 
+  isStarterBenchmarkTxId(id) {
+    return /^inc_10[1-5]$/.test(String(id || '')) || /^exp_20[1-8]$/.test(String(id || ''));
+  },
+
   getAllTransactions() {
     const financials = readJSON(FINANCIALS_FILE, {});
     const usersList = readJSON(USERS_FILE, users);
     const userMap = new Map(usersList.map(u => [u.id, u]));
+    const includeStarterDemo = process.env.ENABLE_STARTER_DEMO_DATA === 'true';
 
     const allTx = [];
 
-    // Add baseline authentic transactions
-    const benchmarkTx = [
-      { id: 'tx_8532', type: 'expense', title: 'Food & Dining (Work Lunch)', category: 'Dining', amount: 2450, date: '2026-10-20', status: 'Completed', userName: 'Rohan Mehta', email: 'rohan@gmail.com' },
-      { id: 'tx_8531', type: 'income', title: 'UX Design Retainer Q4', category: 'Client Retainer', amount: 65000, date: '2026-10-20', status: 'Completed', userName: 'Aarav Sharma', email: 'aarav@gmail.com' },
-      { id: 'tx_8530', type: 'expense', title: 'Commercial Fiber Internet', category: 'Utilities', amount: 2400, date: '2026-10-19', status: 'Completed', userName: 'Karan Singh', email: 'karan@gmail.com' },
-      { id: 'tx_8529', type: 'expense', title: 'Workstation Hardware EMI', category: 'EMI or loan', amount: 8500, date: '2026-10-18', status: 'Pending', userName: 'Neha Verma', email: 'neha@gmail.com' },
-      { id: 'tx_8528', type: 'income', title: 'Advisory Consultation Payout', category: 'Consulting', amount: 42000, date: '2026-10-17', status: 'Completed', userName: 'Alex Vance', email: 'alex@example.com' },
-      { id: 'tx_8527', type: 'expense', title: 'AWS Cloud & Staging Servers', category: 'Subscriptions', amount: 4800, date: '2026-10-16', status: 'Completed', userName: 'Hitesh Av', email: 'hiteshav2006@gmail.com' }
-    ];
-    allTx.push(...benchmarkTx);
-
-    // Collect real records
+    // Collect transactions strictly from real non-synthetic registered user accounts
     Object.entries(financials).forEach(([userId, uData]) => {
-      const u = userMap.get(userId) || { name: 'User', email: 'user@finsight.app' };
-      if (uData.incomes) {
+      const u = userMap.get(userId);
+      if (!u || !this.isUserPanelMember(u)) return;
+      if (Array.isArray(uData?.incomes)) {
         uData.incomes.forEach(inc => {
+          if (inc.isDemo || (!includeStarterDemo && this.isStarterBenchmarkTxId(inc.id))) return;
           allTx.push({
             id: inc.id,
             type: 'income',
             title: inc.title,
             category: inc.source || 'Income',
             amount: Number(inc.amount || 0),
-            date: inc.actualDate || inc.expectedDate || '2026-10-18',
+            date: inc.actualDate || inc.expectedDate || new Date().toISOString().slice(0, 10),
             status: inc.status === 'received' ? 'Completed' : 'Pending',
             userName: u.name,
             email: u.email
           });
         });
       }
-      if (uData.expenses) {
+      if (Array.isArray(uData?.expenses)) {
         uData.expenses.forEach(exp => {
+          if (exp.isDemo || (!includeStarterDemo && this.isStarterBenchmarkTxId(exp.id))) return;
           allTx.push({
             id: exp.id,
             type: 'expense',
             title: exp.title,
             category: exp.category,
             amount: Number(exp.amount || 0),
-            date: exp.paidDate || exp.dueDate || '2026-10-18',
+            date: exp.paidDate || exp.dueDate || new Date().toISOString().slice(0, 10),
             status: exp.status === 'paid' ? 'Completed' : 'Pending',
             userName: u.name,
             email: u.email
@@ -2024,11 +2185,77 @@ export const db = {
       }
     });
 
-    return allTx.sort((a, b) => b.date.localeCompare(a.date));
+    return allTx.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  },
+
+  async getAllTransactionsAsync() {
+    const adminUsers = await this.getAllUsersAsync();
+    const userById = new Map(adminUsers.map(u => [u.rawId || u.id, u]));
+    const txByKey = new Map();
+
+    for (const tx of this.getAllTransactions()) {
+      txByKey.set(`${tx.type}_${tx.id}_${tx.email}`, tx);
+    }
+
+    if (supabase && userById.size > 0) {
+      try {
+        const userIds = Array.from(userById.keys());
+        const [incRes, expRes] = await Promise.all([
+          supabase.from('income_entries').select('*').in('user_id', userIds),
+          supabase.from('expenses').select('*').in('user_id', userIds)
+        ]);
+        if (Array.isArray(incRes?.data)) {
+          const includeStarterDemo = process.env.ENABLE_STARTER_DEMO_DATA === 'true';
+          for (const row of incRes.data) {
+            if (row.is_demo || (!includeStarterDemo && this.isStarterBenchmarkTxId(row.id))) continue;
+            const u = userById.get(row.user_id);
+            if (!u) continue;
+            const tx = {
+              id: row.id,
+              type: 'income',
+              title: row.title,
+              category: row.source || 'Income',
+              amount: Number(row.amount || 0),
+              date: normalizeISODate(row.actual_date || row.expected_date) || new Date().toISOString().slice(0, 10),
+              status: row.status === 'received' ? 'Completed' : 'Pending',
+              userName: u.name,
+              email: u.email
+            };
+            txByKey.set(`income_${tx.id}_${tx.email}`, tx);
+          }
+        }
+        if (Array.isArray(expRes?.data)) {
+          const includeStarterDemo = process.env.ENABLE_STARTER_DEMO_DATA === 'true';
+          for (const row of expRes.data) {
+            if (row.is_demo || (!includeStarterDemo && this.isStarterBenchmarkTxId(row.id))) continue;
+            const u = userById.get(row.user_id);
+            if (!u) continue;
+            const tx = {
+              id: row.id,
+              type: 'expense',
+              title: row.title,
+              category: row.category || 'Expense',
+              amount: Number(row.amount || 0),
+              date: normalizeISODate(row.paid_date || row.due_date) || new Date().toISOString().slice(0, 10),
+              status: row.status === 'paid' ? 'Completed' : 'Pending',
+              userName: u.name,
+              email: u.email
+            };
+            txByKey.set(`expense_${tx.id}_${tx.email}`, tx);
+          }
+        }
+      } catch (err) {
+        console.warn('[db] Supabase admin transactions read fallback to local store:', err.message);
+      }
+    }
+
+    return Array.from(txByKey.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   },
 
   getIssues() {
-    return readJSON(ISSUES_FILE, []);
+    const rawIssues = readJSON(ISSUES_FILE, []);
+    const benchmarkIssueReporters = new Set(['rohan@gmail.com', 'aarav@gmail.com', 'karan@gmail.com', 'priya@gmail.com', 'neha@gmail.com', 'alex@example.com']);
+    return rawIssues.filter(i => !benchmarkIssueReporters.has(String(i?.reportedBy || '').toLowerCase().trim()));
   },
 
   addIssue(issueData) {
@@ -2042,6 +2269,14 @@ export const db = {
     };
     issues.unshift(newIssue);
     writeJSON(ISSUES_FILE, issues);
+
+    this.addAdminNotification({
+      type: 'issue',
+      title: `New Issue: ${newIssue.title || 'User Report'}`,
+      description: newIssue.description || `Submitted by ${newIssue.reportedBy || 'user'}`,
+      severity: newIssue.severity || 'warning',
+      isRead: false
+    });
     return newIssue;
   },
 
@@ -2127,8 +2362,52 @@ export const db = {
     return updated;
   },
 
+  getAdminNotifications() {
+    const items = readJSON(ADMIN_NOTIFICATIONS_FILE, []);
+    return Array.isArray(items) ? items : [];
+  },
+
+  addAdminNotification({ type = 'info', title, description = '', severity = 'info', isRead = false, meta = null }) {
+    const items = this.getAdminNotifications();
+    const record = {
+      id: `adm_notif_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      type,
+      title: title || 'Platform Notice',
+      description,
+      severity,
+      isRead: Boolean(isRead),
+      meta,
+      createdAt: new Date().toISOString()
+    };
+    items.unshift(record);
+    if (items.length > 100) items.length = 100;
+    writeJSON(ADMIN_NOTIFICATIONS_FILE, items);
+    return record;
+  },
+
+  markAdminNotificationRead(notifId) {
+    const items = this.getAdminNotifications();
+    const updated = items.map(n => n.id === notifId ? { ...n, isRead: true } : n);
+    writeJSON(ADMIN_NOTIFICATIONS_FILE, updated);
+    return updated;
+  },
+
+  markAllAdminNotificationsRead() {
+    const items = this.getAdminNotifications();
+    const updated = items.map(n => ({ ...n, isRead: true }));
+    writeJSON(ADMIN_NOTIFICATIONS_FILE, updated);
+    return updated;
+  },
+
+  clearAdminNotifications() {
+    writeJSON(ADMIN_NOTIFICATIONS_FILE, []);
+    return [];
+  },
+
   broadcastNotification(notificationData) {
     const financials = readJSON(FINANCIALS_FILE, {});
+    const realUsers = this.getAllUsers();
+    const realUserIds = new Set(realUsers.map(u => u.rawId || u.id));
     const notif = {
       id: `notif_broadcast_${Date.now()}`,
       title: notificationData.title || 'System Announcement',
@@ -2141,12 +2420,23 @@ export const db = {
 
     let deliveredCount = 0;
     Object.keys(financials).forEach(userId => {
+      if (realUserIds.size > 0 && !realUserIds.has(userId)) return;
       if (!financials[userId].notifications) financials[userId].notifications = [];
       financials[userId].notifications.unshift(notif);
       deliveredCount++;
     });
 
     writeJSON(FINANCIALS_FILE, financials);
+
+    // Log sent broadcast in admin notification history (already read by admin sender)
+    this.addAdminNotification({
+      type: 'broadcast',
+      title: `Broadcast: ${notif.title}`,
+      description: `${notif.description} (Delivered to ${deliveredCount} user(s))`,
+      severity: notif.severity,
+      isRead: true,
+      meta: { deliveredCount }
+    });
 
     this.addSecurityLog({
       event: 'Broadcast Announcement Dispatched',

@@ -3,6 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
   storageService,
   INITIAL_USER,
+  EMPTY_PREFERENCES,
+  EMPTY_LEAN_SAVINGS,
   INITIAL_PREFERENCES,
   INITIAL_INCOMES,
   INITIAL_EXPENSES,
@@ -28,25 +30,19 @@ export function AppProvider({ children }) {
 
   const [authLoading, setAuthLoading] = useState(true);
 
-  const [preferences, setPreferencesState] = useState(() => 
-    storageService.get(storageService.KEYS.PREFERENCES, INITIAL_PREFERENCES)
-  );
+  const [preferences, setPreferencesState] = useState(EMPTY_PREFERENCES);
 
-  const [incomes, setIncomes] = useState(() => 
-    storageService.get(storageService.KEYS.INCOMES, INITIAL_INCOMES)
-  );
+  const [incomes, setIncomes] = useState([]);
 
-  const [expenses, setExpenses] = useState(() => 
-    storageService.get(storageService.KEYS.EXPENSES, INITIAL_EXPENSES)
-  );
+  const [expenses, setExpenses] = useState([]);
 
-  const [leanSavings, setLeanSavings] = useState(() => 
-    storageService.get(storageService.KEYS.SAVINGS_GOALS, INITIAL_LEAN_SAVINGS)
-  );
+  const [leanSavings, setLeanSavings] = useState(EMPTY_LEAN_SAVINGS);
 
-  const [notifications, setNotifications] = useState(() => 
-    storageService.get(storageService.KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS)
-  );
+  const [notifications, setNotifications] = useState([]);
+
+  const [hasLoadedFinancials, setHasLoadedFinancials] = useState(false);
+  const [isBreakdownFallback, setIsBreakdownFallback] = useState(false);
+  const [fallbackReason, setFallbackReason] = useState(null);
 
   const [dismissedAlertIds, setDismissedAlertIds] = useState(() => {
     try {
@@ -127,7 +123,28 @@ export function AppProvider({ children }) {
   useEffect(() => {
     let isCancelled = false;
     async function loadFinancialData() {
-      if (!user?.id) return;
+      if (!user?.id) {
+        setHasLoadedFinancials(false);
+        setIsBreakdownFallback(false);
+        setFallbackReason(null);
+        setBackendComputed(null);
+        setPreferencesState(EMPTY_PREFERENCES);
+        setIncomes([]);
+        setExpenses([]);
+        setLeanSavings(EMPTY_LEAN_SAVINGS);
+        setNotifications([]);
+        return;
+      }
+      // Immediately clear previous user's records before loading next user's verified data
+      setHasLoadedFinancials(false);
+      setIsBreakdownFallback(false);
+      setFallbackReason(null);
+      setBackendComputed(null);
+      setPreferencesState(EMPTY_PREFERENCES);
+      setIncomes([]);
+      setExpenses([]);
+      setLeanSavings(EMPTY_LEAN_SAVINGS);
+      setNotifications([]);
       try {
         const data = await apiService.getFinancials(user.id);
         if (isCancelled || !data) return;
@@ -139,44 +156,71 @@ export function AppProvider({ children }) {
         }
         if (Array.isArray(data.notifications)) setNotifications(data.notifications);
         if (data.computed) setBackendComputed(data.computed);
+        setIsBreakdownFallback(Boolean(data.isBreakdownFallback));
+        setFallbackReason(data.fallbackReason || null);
+        setHasLoadedFinancials(true);
       } catch (err) {
         console.warn('Financial data load error:', err);
       }
     }
     loadFinancialData();
-    return () => { isCancelled = true; };
-  }, [user?.id]);
+    const handleFocus = () => {
+      if (user?.id && !user?.isGuest) {
+        apiService.getFinancials(user.id)
+          .then(data => {
+            if (isCancelled || !data) return;
+            if (data.preferences) setPreferencesState(prev => ({ ...prev, ...data.preferences }));
+            if (Array.isArray(data.incomes)) setIncomes(data.incomes);
+            if (Array.isArray(data.expenses)) setExpenses(data.expenses);
+            if (data.leanSavings || data.savingsGoals) {
+              setLeanSavings(prev => ({ ...prev, ...(data.leanSavings || data.savingsGoals) }));
+            }
+            if (Array.isArray(data.notifications)) setNotifications(data.notifications);
+            if (data.computed) setBackendComputed(data.computed);
+            setIsBreakdownFallback(Boolean(data.isBreakdownFallback));
+            setFallbackReason(data.fallbackReason || null);
+          })
+          .catch(() => {});
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleFocus);
+    }
+    return () => {
+      isCancelled = true;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleFocus);
+      }
+    };
+  }, [user?.id, user?.isGuest]);
 
-  // Sync to localStorage
+  // Sync ONLY user profile and strictly user-scoped partition cache (never global unscoped financial keys)
   useEffect(() => {
     storageService.set(storageService.KEYS.USER_PROFILE, user);
   }, [user]);
 
   useEffect(() => {
-    storageService.set(storageService.KEYS.PREFERENCES, preferences);
-  }, [preferences]);
-
-  useEffect(() => {
-    storageService.set(storageService.KEYS.INCOMES, incomes);
-  }, [incomes]);
-
-  useEffect(() => {
-    storageService.set(storageService.KEYS.EXPENSES, expenses);
-  }, [expenses]);
-
-  useEffect(() => {
-    storageService.set(storageService.KEYS.SAVINGS_GOALS, leanSavings);
-  }, [leanSavings]);
-
-  useEffect(() => {
-    storageService.set(storageService.KEYS.NOTIFICATIONS, notifications);
-  }, [notifications]);
+    if (!user?.id || !hasLoadedFinancials || isBreakdownFallback) return;
+    try {
+      const scopedKey = `uip_partition_${user.id}`;
+      const existing = JSON.parse(localStorage.getItem(scopedKey) || '{}');
+      localStorage.setItem(scopedKey, JSON.stringify({
+        ...existing,
+        preferences,
+        incomes,
+        expenses,
+        leanSavings,
+        savingsGoals: leanSavings,
+        notifications
+      }));
+    } catch {}
+  }, [user?.id, hasLoadedFinancials, isBreakdownFallback, preferences, incomes, expenses, leanSavings, notifications]);
 
   // 2. Authoritative Financial Calculations (Backend snapshot primary, shared engine fallback for offline/guest)
   const safeIncomes = useMemo(() => Array.isArray(incomes) ? incomes : [], [incomes]);
   const safeExpenses = useMemo(() => Array.isArray(expenses) ? expenses : [], [expenses]);
-  const safePrefs = preferences || INITIAL_PREFERENCES;
-  const safeSavings = leanSavings || INITIAL_LEAN_SAVINGS;
+  const safePrefs = preferences || EMPTY_PREFERENCES;
+  const safeSavings = leanSavings || EMPTY_LEAN_SAVINGS;
 
   const fallbackSnapshot = useMemo(() => {
     if (backendComputed) return null;
@@ -233,6 +277,8 @@ export function AppProvider({ children }) {
     }
     if (Array.isArray(snapshot.notifications)) setNotifications(snapshot.notifications);
     if (snapshot.computed) setBackendComputed(snapshot.computed);
+    setIsBreakdownFallback(Boolean(snapshot.isBreakdownFallback));
+    setFallbackReason(snapshot.fallbackReason || null);
   }, []);
 
   // Income Actions
@@ -437,10 +483,10 @@ export function AppProvider({ children }) {
       }
     } catch {
       setBackendComputed(null);
-      setPreferencesState({ ...INITIAL_PREFERENCES, startingBalance: 0 });
+      setPreferencesState(EMPTY_PREFERENCES);
       setIncomes([]);
       setExpenses([]);
-      setLeanSavings({ ...INITIAL_LEAN_SAVINGS, currentDesignatedReserve: 0 });
+      setLeanSavings(EMPTY_LEAN_SAVINGS);
       setNotifications([]);
     }
     setDismissedAlertIds([]);
@@ -508,6 +554,7 @@ export function AppProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    const prevUserId = user?.id;
     try {
       await authService.logout();
     } catch {}
@@ -516,6 +563,16 @@ export function AppProvider({ children }) {
     } catch {}
     try {
       storageService.set(storageService.KEYS.USER_PROFILE, INITIAL_USER);
+      if (prevUserId) {
+        localStorage.removeItem(`uip_partition_${prevUserId}`);
+        localStorage.removeItem(`uip_dismissed_alerts_${prevUserId}`);
+      }
+      localStorage.removeItem(storageService.KEYS.INCOMES);
+      localStorage.removeItem(storageService.KEYS.EXPENSES);
+      localStorage.removeItem(storageService.KEYS.PREFERENCES);
+      localStorage.removeItem(storageService.KEYS.SAVINGS_GOALS);
+      localStorage.removeItem(storageService.KEYS.NOTIFICATIONS);
+      localStorage.removeItem(storageService.KEYS.SAVED_SIMULATIONS);
       localStorage.removeItem('uip_auth_token');
       localStorage.removeItem('uip_fallback_user');
       localStorage.removeItem('uip_guest_session');
@@ -524,16 +581,19 @@ export function AppProvider({ children }) {
       localStorage.removeItem('uip_user_profile');
       sessionStorage.clear();
     } catch {}
+    setHasLoadedFinancials(false);
+    setIsBreakdownFallback(false);
+    setFallbackReason(null);
     setBackendComputed(null);
     setUser(INITIAL_USER);
-    setPreferencesState(INITIAL_PREFERENCES);
-    setIncomes(INITIAL_INCOMES);
-    setExpenses(INITIAL_EXPENSES);
-    setLeanSavings(INITIAL_LEAN_SAVINGS);
-    setNotifications(INITIAL_NOTIFICATIONS);
+    setPreferencesState(EMPTY_PREFERENCES);
+    setIncomes([]);
+    setExpenses([]);
+    setLeanSavings(EMPTY_LEAN_SAVINGS);
+    setNotifications([]);
     setDismissedAlertIds([]);
     navigate('/login', { replace: true });
-  }, [navigate]);
+  }, [navigate, user?.id]);
 
   const loginAsGuest = useCallback(() => {
     const data = authService.loginAsGuest();
@@ -634,6 +694,8 @@ export function AppProvider({ children }) {
     resetToDemoData,
     refreshData,
     isSyncing,
+    isBreakdownFallback,
+    fallbackReason,
     clearUserData,
     loginWithGoogle,
     linkGoogleAccount,
@@ -682,6 +744,8 @@ export function AppProvider({ children }) {
     resetToDemoData,
     refreshData,
     isSyncing,
+    isBreakdownFallback,
+    fallbackReason,
     clearUserData,
     loginWithGoogle,
     linkGoogleAccount,

@@ -70,11 +70,11 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
     }
   };
 
-  const [email, setEmail] = useState('alex@example.com');
-  const [password, setPassword] = useState('FinSight2026!Secured');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [fullName, setFullName] = useState('Alex Vance');
-  const [confirmPassword, setConfirmPassword] = useState('FinSight2026!Secured');
+  const [fullName, setFullName] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(true);
   
@@ -418,11 +418,11 @@ export function AuthPage({ initialMode = 'login', onOpenAdmin }) {
   // Wizard Step Navigation Handlers
   const handleStep1Next = (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    if (!obBalance || isNaN(Number(obBalance))) {
+    if (obBalance === '' || obBalance === null || obBalance === undefined || isNaN(Number(obBalance))) {
       setAuthError('Please enter a valid Current Recorded Bank Balance.');
       return;
     }
-    if (!obBuffer || isNaN(Number(obBuffer))) {
+    if (obBuffer === '' || obBuffer === null || obBuffer === undefined || isNaN(Number(obBuffer))) {
       setAuthError('Please enter a valid Minimum Safety Buffer Target.');
       return;
     }

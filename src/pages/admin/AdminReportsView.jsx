@@ -13,13 +13,24 @@ import {
 } from 'lucide-react';
 
 export function AdminReportsView() {
-  const { stats, transactions, usersList } = useAdmin();
+  const { stats, transactions, usersList, refreshAdminData, isRefreshing } = useAdmin();
+
+  React.useEffect(() => {
+    refreshAdminData?.();
+  }, [refreshAdminData]);
 
   const safeTransactions = Array.isArray(transactions) ? transactions : [];
   const safeUsersList = Array.isArray(usersList) ? usersList : [];
 
-  const totalVolume = safeTransactions.reduce((acc, t) => acc + Number(t?.amount || 0), 0) || 345000;
-  const avgTx = safeTransactions.length > 0 ? Math.round(totalVolume / safeTransactions.length) : 4800;
+  const totalVolume = safeTransactions.reduce((acc, t) => acc + Number(t?.amount || 0), 0);
+  const avgTx = safeTransactions.length > 0 ? Math.round(totalVolume / safeTransactions.length) : 0;
+  const incomeTxCount = safeTransactions.filter(t => t?.type === 'income').length;
+  const expenseTxCount = safeTransactions.filter(t => t?.type === 'expense').length;
+  const activeCount = stats?.activeUsers ?? safeUsersList.filter(u => u?.status !== 'Blocked').length;
+  const blockedCount = stats?.blockedUsers ?? safeUsersList.filter(u => u?.status === 'Blocked').length;
+  const activePct = safeUsersList.length > 0 ? Math.round((activeCount / safeUsersList.length) * 100) : 0;
+  const openIssues = stats?.openIssues ?? 0;
+  const dbStatus = stats?.systemStatus?.database || 'Online';
 
   // Category breakdown
   const categoryMap = {};
@@ -37,8 +48,8 @@ export function AdminReportsView() {
       generatedAt: new Date().toISOString(),
       platform: 'FinSight Treasury Platform',
       summary: {
-        totalUsers: stats?.totalUsers || safeUsersList.length,
-        activeUsers: stats?.activeUsers || 1102,
+        totalUsers: stats?.totalUsers ?? safeUsersList.length,
+        activeUsers: stats?.activeUsers ?? safeUsersList.filter(u => u?.status !== 'Blocked').length,
         totalTransactions: safeTransactions.length,
         totalVolumeINR: totalVolume,
         averageTransactionINR: avgTx
@@ -117,7 +128,7 @@ export function AdminReportsView() {
             {formatINR(totalVolume)}
           </div>
           <div style={{ fontSize: 11.5, color: '#34D399', marginTop: 4, fontWeight: 700 }}>
-            +18.4% vs previous cycle
+            {incomeTxCount} income · {expenseTxCount} expense record(s)
           </div>
         </div>
 
@@ -134,7 +145,7 @@ export function AdminReportsView() {
             {formatINR(avgTx)}
           </div>
           <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 4 }}>
-            Milestones & obligations
+            Across {safeTransactions.length} verified ledger item(s)
           </div>
         </div>
 
@@ -148,10 +159,10 @@ export function AdminReportsView() {
         }}>
           <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>Active Treasury Accounts</div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#A5B4FC', marginTop: 4 }}>
-            {usersList.length || 28} Live Users
+            {safeUsersList.length} Live User{safeUsersList.length === 1 ? '' : 's'}
           </div>
           <div style={{ fontSize: 11.5, color: '#34D399', marginTop: 4, fontWeight: 700 }}>
-            94.2% retention cohort
+            {safeUsersList.length > 0 ? `${activePct}% active (${blockedCount} blocked)` : 'No registered users yet'}
           </div>
         </div>
 
@@ -163,12 +174,12 @@ export function AdminReportsView() {
           padding: '18px 20px',
           boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.4)'
         }}>
-          <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>System Integrity</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#10B981', marginTop: 4 }}>
-            99.98%
+          <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>System & Sync Status</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: '#10B981', marginTop: 6 }}>
+            {isRefreshing ? 'Syncing...' : dbStatus}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>
-            Zero ledger discrepancies
+          <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 4 }}>
+            {openIssues === 0 ? '0 open platform issues' : `${openIssues} open issue(s)`}
           </div>
         </div>
       </div>
@@ -186,6 +197,11 @@ export function AdminReportsView() {
           Top Transaction Categories by Volume
         </h3>
 
+        {categories.length === 0 ? (
+          <div style={{ padding: '24px 12px', textAlign: 'center', color: '#64748B', fontSize: 13 }}>
+            No real transactions recorded yet across active user accounts.
+          </div>
+        ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {categories.map(([category, amount]) => {
             const pct = Math.min(100, Math.round((amount / (totalVolume || 1)) * 100));
@@ -208,6 +224,7 @@ export function AdminReportsView() {
             );
           })}
         </div>
+        )}
       </div>
     </div>
   );

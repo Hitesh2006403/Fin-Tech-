@@ -12,6 +12,8 @@ import {
   answerFinancialQuestion
 } from './financialEngine.js';
 import {
+  EMPTY_PREFERENCES,
+  EMPTY_LEAN_SAVINGS,
   INITIAL_PREFERENCES,
   INITIAL_INCOMES,
   INITIAL_EXPENSES,
@@ -34,18 +36,41 @@ function getUserStorageKey(userId, key) {
   return `uip_${userId || 'guest'}_${key}`;
 }
 
-function getLocalPartition(userId) {
+function readSavedLocalPartition(userId) {
   try {
     const raw = localStorage.getItem(`uip_partition_${userId || 'guest'}`);
     if (raw) return JSON.parse(raw);
   } catch {}
+  return null;
+}
+
+function getLocalPartition(userId, { allowDemoFallback = false } = {}) {
+  const saved = readSavedLocalPartition(userId);
+  if (saved) return saved;
+
+  const isExplicitDemoUser = userId === 'usr_guest_demo' || userId === 'usr_alex_01';
+  if (isExplicitDemoUser || allowDemoFallback) {
+    return {
+      preferences: { ...INITIAL_PREFERENCES },
+      incomes: [...INITIAL_INCOMES],
+      expenses: [...INITIAL_EXPENSES],
+      savingsGoals: { ...INITIAL_LEAN_SAVINGS },
+      leanSavings: { ...INITIAL_LEAN_SAVINGS },
+      notifications: [...INITIAL_NOTIFICATIONS],
+      scenarios: [],
+      isBreakdownFallback: !isExplicitDemoUser && allowDemoFallback
+    };
+  }
+
   return {
-    preferences: { ...INITIAL_PREFERENCES },
-    incomes: [...INITIAL_INCOMES],
-    expenses: [...INITIAL_EXPENSES],
-    savingsGoals: { ...INITIAL_LEAN_SAVINGS },
-    notifications: [...INITIAL_NOTIFICATIONS],
-    scenarios: []
+    preferences: { ...EMPTY_PREFERENCES },
+    incomes: [],
+    expenses: [],
+    savingsGoals: { ...EMPTY_LEAN_SAVINGS },
+    leanSavings: { ...EMPTY_LEAN_SAVINGS },
+    notifications: [],
+    scenarios: [],
+    isBreakdownFallback: false
   };
 }
 
@@ -59,9 +84,12 @@ function saveLocalPartition(userId, data) {
 
 export const apiService = {
   /**
-   * Fetches the complete, user-isolated financial dataset
+   * Fetches the complete, user-isolated financial dataset.
+   * Starts completely empty for new accounts in normal mode; activates demo fallback ONLY
+   * for explicit demo/guest sessions or on an actual backend/network breakdown when no saved records exist.
    */
   async getFinancials(userId) {
+    let breakdownError = null;
     try {
       const res = await fetch(`${API_BASE}/financials`, {
         method: 'GET',
@@ -73,25 +101,41 @@ export const apiService = {
         const json = await res.json();
         if (json.success && json.data) {
           saveLocalPartition(userId, json.data);
-          return json.data;
+          return {
+            ...json.data,
+            isBreakdownFallback: false,
+            fallbackReason: null
+          };
         }
+      } else if (res.status >= 500) {
+        breakdownError = `Backend service unavailable (HTTP ${res.status}).`;
       }
     } catch (err) {
-      console.warn('API /financials network error, using local partition:', err);
+      breakdownError = `Backend connection unavailable (${err.message || 'Network error'}).`;
+      console.warn('API /financials network error, checking local/fallback partition:', err);
     }
-    const local = getLocalPartition(userId);
+
+    const saved = readSavedLocalPartition(userId);
+    const isExplicitDemoUser = userId === 'usr_guest_demo' || userId === 'usr_alex_01';
+    const allowDemoFallback = Boolean(breakdownError && !saved);
+    const local = getLocalPartition(userId, { allowDemoFallback });
+    const baseSavings = local.leanSavings || local.savingsGoals || (isExplicitDemoUser || allowDemoFallback ? INITIAL_LEAN_SAVINGS : EMPTY_LEAN_SAVINGS);
     const computed = computeFinancialSnapshot({
       ...local,
-      leanSavings: local.leanSavings || local.savingsGoals || INITIAL_LEAN_SAVINGS
+      leanSavings: baseSavings
     });
     return {
       ...local,
       incomes: computed.classifiedIncomes,
       expenses: computed.classifiedExpenses,
-      leanSavings: local.leanSavings || local.savingsGoals || INITIAL_LEAN_SAVINGS,
-      savingsGoals: local.leanSavings || local.savingsGoals || INITIAL_LEAN_SAVINGS,
+      leanSavings: baseSavings,
+      savingsGoals: baseSavings,
       notifications: computed.syncedNotifications,
-      computed
+      computed,
+      isBreakdownFallback: Boolean(!isExplicitDemoUser && allowDemoFallback),
+      fallbackReason: (!isExplicitDemoUser && allowDemoFallback)
+        ? `${breakdownError} Displaying resilient fallback data until service recovers.`
+        : null
     };
   },
 
@@ -415,10 +459,11 @@ export const apiService = {
       console.warn('Clear user data network error:', err);
     }
     const emptyData = {
-      preferences: { ...INITIAL_PREFERENCES, startingBalance: 0 },
+      preferences: { ...EMPTY_PREFERENCES },
       incomes: [],
       expenses: [],
-      savingsGoals: { ...INITIAL_LEAN_SAVINGS, currentDesignatedReserve: 0 },
+      savingsGoals: { ...EMPTY_LEAN_SAVINGS },
+      leanSavings: { ...EMPTY_LEAN_SAVINGS },
       notifications: [],
       scenarios: []
     };
@@ -536,15 +581,19 @@ export const apiService = {
         (typeof localStorage !== 'undefined' && localStorage.getItem('uip_guest_session') === 'true')
       );
 
-      if (res.status === 401 && isClientSession && fallbackFinancialData) {
-        const fb = this._buildClientFallbackAnalysis({
-          financialData: fallbackFinancialData,
-          userProfile,
-          filters: { startDate: startDate || null, endDate: endDate || null, month, scenario },
-          mode
-        });
-        fb.fallbackReason = 'Using active local/guest session data. Sign in with a backend account to sync uploaded statements to cloud storage.';
-        return fb;
+      if ((res.status === 401 && isClientSession) || res.status >= 500) {
+        if (fallbackFinancialData) {
+          const fb = this._buildClientFallbackAnalysis({
+            financialData: fallbackFinancialData,
+            userProfile,
+            filters: { startDate: startDate || null, endDate: endDate || null, month, scenario },
+            mode
+          });
+          fb.fallbackReason = res.status >= 500
+            ? `Backend API error (HTTP ${res.status}). Displaying resilient fallback analysis.`
+            : 'Using active local/guest session data. Sign in with a backend account to sync uploaded statements to cloud storage.';
+          return fb;
+        }
       }
 
       throw new Error(json.error || `Failed to load Personal Finance Analyzer (${res.status}).`);
@@ -581,13 +630,17 @@ export const apiService = {
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok) return json;
-      if (res.status === 401 && fallbackFinancialData) {
-        return this._buildClientFallbackAnalysis({
+      if ((res.status === 401 || res.status >= 500) && fallbackFinancialData) {
+        const fb = this._buildClientFallbackAnalysis({
           financialData: fallbackFinancialData,
           userProfile,
           filters: { startDate: startDate || null, endDate: endDate || null, month, scenario },
           mode
         });
+        if (res.status >= 500) {
+          fb.fallbackReason = `Backend API error (HTTP ${res.status}). Displaying resilient deterministic fallback insights.`;
+        }
+        return fb;
       }
       throw new Error(json.error || 'Failed to generate AI financial insights.');
     } catch (err) {
@@ -630,7 +683,7 @@ export const apiService = {
         (typeof localStorage !== 'undefined' && localStorage.getItem('uip_guest_session') === 'true')
       );
 
-      if (res.status === 401 && isClientSession && fallbackFinancialData) {
+      if (((res.status === 401 && isClientSession) || res.status >= 500) && fallbackFinancialData) {
         const analysis = analyzeUserFinances({
           financialData: fallbackFinancialData,
           userProfile,
@@ -648,7 +701,13 @@ export const apiService = {
           { id: `chat_u_${Date.now()}`, role: 'user', message: question, mode, createdAt: new Date().toISOString() },
           { id: `chat_a_${Date.now() + 1}`, role: 'assistant', message: reply.answer, mode: reply.mode, citations: reply.citations, createdAt: new Date().toISOString() }
         ];
-        return { success: true, isLocalFallback: true, reply, chatHistory: nextHistory };
+        return {
+          success: true,
+          isLocalFallback: true,
+          fallbackReason: res.status >= 500 ? `Backend API error (HTTP ${res.status}). Answered locally from active records.` : undefined,
+          reply,
+          chatHistory: nextHistory
+        };
       }
 
       throw new Error(json.error || 'Failed to answer financial question.');

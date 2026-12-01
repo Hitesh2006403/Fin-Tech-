@@ -9,6 +9,8 @@ let server;
 let baseUrl;
 let tokenA;
 let tokenB;
+let userAId;
+let userBId;
 
 function buildMinimalPdf(textContent) {
   // Generates a valid single-page PDF containing uncompressed readable text stream
@@ -72,6 +74,8 @@ before(async () => {
   const userB = await registerTestUser('analyzer_b');
   tokenA = userA.token;
   tokenB = userB.token;
+  userAId = userA.user.id;
+  userBId = userB.user.id;
 
   // Clear demo data for clean isolated User A accounting
   await fetch(`${baseUrl}/api/demo/clear`, {
@@ -254,5 +258,132 @@ describe('FinSight Personal Finance Analyzer — Full Verification Suite', () =>
     assert.equal(singleRes.status, 200);
     assert.equal(singleBody.insights.strategy, 'single-deterministic');
     assert.ok(Array.isArray(singleBody.insights.sections.recommendations));
+  });
+
+  test('5. Phase 2 Strict Cross-User Isolation: spoofed userId ignored, User A secrets/statements/chat never leak to User B', async () => {
+    // Clear User B and record one distinct small User B expense
+    await fetch(`${baseUrl}/api/demo/clear`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokenB}` }
+    });
+    await fetch(`${baseUrl}/api/expenses`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokenB}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: userAId, // Attempted userId spoofing in body must be ignored
+        title: 'User B Private Expense',
+        category: 'Utilities',
+        amount: 777,
+        dueDate: '2026-10-10',
+        paidDate: '2026-10-10',
+        status: 'paid',
+        isEssential: true
+      })
+    });
+
+    // User B requests overview while attempting query-param & body userId spoofing toward User A
+    const spoofRes = await fetch(`${baseUrl}/api/analyzer/overview?userId=${encodeURIComponent(userAId)}`, {
+      headers: { Authorization: `Bearer ${tokenB}` }
+    });
+    const spoofBody = await spoofRes.json();
+    assert.equal(spoofRes.status, 200);
+    assert.equal(spoofBody.dataSource.ownerUserId, userBId);
+    assert.notEqual(spoofBody.dataSource.ownerUserId, userAId);
+    assert.equal(spoofBody.analysis.overview.totalIncomeActual, 0);
+    assert.equal(spoofBody.analysis.overview.totalExpensesActual, 777);
+    assert.equal(spoofBody.statements.length, 0);
+    assert.equal(spoofBody.chatHistory.length, 0);
+
+    // User B asks RAG bot while passing spoofed userId — must NOT expose User A's ₹1,20,000 / ₹22,850 / bank_oct.csv
+    const botBRes = await fetch(`${baseUrl}/api/analyzer/ask`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokenB}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: userAId,
+        question: 'What is my total income, expenses, and uploaded bank statement?'
+      })
+    });
+    const botBBody = await botBRes.json();
+    assert.equal(botBRes.status, 200);
+    assert.match(botBBody.reply.answer, /777/);
+    assert.doesNotMatch(botBBody.reply.answer, /1,20,000|22,850|bank_oct\.csv/);
+
+    // User B cannot delete User A's statements or clear User A's chat history
+    const stmtsARes = await fetch(`${baseUrl}/api/analyzer/statements`, {
+      headers: { Authorization: `Bearer ${tokenA}` }
+    });
+    const stmtsABody = await stmtsARes.json();
+    assert.ok(stmtsABody.statements.length >= 1);
+    const targetStmtId = stmtsABody.statements[0].statementId;
+
+    const delAttempt = await fetch(`${baseUrl}/api/analyzer/statements/${encodeURIComponent(targetStmtId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tokenB}` }
+    });
+    assert.equal(delAttempt.status, 404);
+
+    // Clear User B chat and verify User A chat remains untouched
+    await fetch(`${baseUrl}/api/analyzer/chat`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tokenB}` }
+    });
+    const overviewARes = await fetch(`${baseUrl}/api/analyzer/overview`, {
+      headers: { Authorization: `Bearer ${tokenA}` }
+    });
+    const overviewABody = await overviewARes.json();
+    assert.equal(overviewABody.dataSource.ownerUserId, userAId);
+    assert.ok(overviewABody.statements.some(s => s.statementId === targetStmtId));
+    assert.ok(overviewABody.chatHistory.length >= 2);
+  });
+
+  test('6. Brand-new real accounts start completely empty at ₹0 and reflect only user-added records (demo fallback disabled by default)', async () => {
+    const cleanUser = await registerTestUser('clean_nodemo');
+    const emptyFinRes = await fetch(`${baseUrl}/api/financials`, {
+      headers: { Authorization: `Bearer ${cleanUser.token}` }
+    });
+    const emptyFinBody = await emptyFinRes.json();
+    assert.equal(emptyFinRes.status, 200);
+    assert.equal(emptyFinBody.data.incomes.length, 0);
+    assert.equal(emptyFinBody.data.expenses.length, 0);
+    assert.equal(emptyFinBody.data.computed.balanceDetails.availableCash, 0);
+
+    const res = await fetch(`${baseUrl}/api/analyzer/overview`, {
+      headers: { Authorization: `Bearer ${cleanUser.token}` }
+    });
+    const body = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.dataSource.disableStarterDemoData, true);
+    assert.equal(body.analysis.meta.hasRecords, false);
+    assert.equal(body.analysis.overview.totalIncomeActual, 0);
+    assert.equal(body.analysis.overview.totalExpensesActual, 0);
+    assert.equal(body.analysis.overview.availableCash, 0);
+
+    // Adding a ₹25,000 received income moves Available Cash from ₹0 to ₹25,000 ONLY (never ₹60,000 -> ₹85,000)
+    const addIncRes = await fetch(`${baseUrl}/api/incomes`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cleanUser.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'First Real Freelance Deposit',
+        source: 'Direct Client',
+        amount: 25000,
+        expectedDate: '2026-12-01',
+        actualDate: '2026-12-01',
+        status: 'received'
+      })
+    });
+    assert.equal(addIncRes.status, 201);
+    const addIncJson = await addIncRes.json();
+    assert.equal(addIncJson.snapshot.computed.balanceDetails.availableCash, 25000);
+    assert.equal(addIncJson.snapshot.incomes.length, 1);
+
+    const afterAnalyzerRes = await fetch(`${baseUrl}/api/analyzer/overview`, {
+      headers: { Authorization: `Bearer ${cleanUser.token}` }
+    });
+    const afterAnalyzerBody = await afterAnalyzerRes.json();
+    assert.equal(afterAnalyzerRes.status, 200);
+    assert.equal(afterAnalyzerBody.analysis.meta.hasRecords, true);
+    assert.equal(afterAnalyzerBody.analysis.overview.totalIncomeActual, 25000);
+    assert.equal(afterAnalyzerBody.analysis.overview.totalExpensesActual, 0);
+    assert.equal(afterAnalyzerBody.analysis.overview.availableCash, 25000);
   });
 });
