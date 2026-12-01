@@ -97,6 +97,7 @@ app.use((req, res, next) => {
       req.url.startsWith('/notifications') ||
       req.url.startsWith('/scenarios') ||
       req.url.startsWith('/demo/') ||
+      req.url.startsWith('/analyzer') ||
       req.url.startsWith('/health') ||
       req.url.startsWith('/database/') ||
       req.url.startsWith('/session/')

@@ -317,16 +317,17 @@ export function generateDeterministicInsights(analysis, statements = []) {
 }
 
 async function callOpenRouter({ systemPrompt, userPrompt, maxTokens = 550, temperature = 0.2 }) {
-  const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  const env = typeof process !== 'undefined' ? (process.env || {}) : {};
+  const apiKey = (env.OPENROUTER_API_KEY || '').trim();
   if (!apiKey) return null;
 
-  const model = (process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini').trim();
+  const model = (env.OPENROUTER_MODEL || 'openai/gpt-4o-mini').trim();
   const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
-      'HTTP-Referer': process.env.APP_URL || 'http://localhost:5173',
+      'HTTP-Referer': env.APP_URL || 'http://localhost:5173',
       'X-Title': 'FinSight Personal Finance Analyzer'
     },
     body: JSON.stringify({
@@ -356,7 +357,8 @@ export async function generateAnalyzerInsights({ analysis, statements = [], mode
   const chunks = buildVerifiedContextChunks(analysis, statements);
   const retrieved = retrieveRelevantChunks(chunks, 'spending patterns savings opportunities overspending cash flow risks recurring payments', 6);
 
-  const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  const env = typeof process !== 'undefined' ? (process.env || {}) : {};
+  const apiKey = (env.OPENROUTER_API_KEY || '').trim();
   if (!apiKey) {
     return {
       ...deterministic,
@@ -434,7 +436,8 @@ export async function answerFinancialQuestion({
   const qLower = cleanQuestion.toLowerCase();
 
   // Attempt OpenRouter grounded answer if key is configured
-  const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  const env = typeof process !== 'undefined' ? (process.env || {}) : {};
+  const apiKey = (env.OPENROUTER_API_KEY || '').trim();
   if (apiKey) {
     try {
       const historySnippet = (conversationHistory || [])

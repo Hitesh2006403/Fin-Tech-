@@ -35,7 +35,14 @@ function getStatusBadgeClass(status) {
 }
 
 export function PersonalFinanceAnalyzer() {
-  const { refreshData, expenses, incomes } = useApp();
+  const { refreshData, expenses, incomes, preferences, leanSavings, user } = useApp();
+
+  const fallbackFinancialData = React.useMemo(() => ({
+    preferences: preferences || {},
+    incomes: Array.isArray(incomes) ? incomes : [],
+    expenses: Array.isArray(expenses) ? expenses : [],
+    leanSavings: leanSavings || {}
+  }), [preferences, incomes, expenses, leanSavings]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -77,7 +84,9 @@ export function PersonalFinanceAnalyzer() {
         endDate: opts.endDate !== undefined ? opts.endDate : endDate,
         month: opts.month !== undefined ? opts.month : monthFilter,
         scenario: opts.scenario !== undefined ? opts.scenario : scenario,
-        mode: opts.mode !== undefined ? opts.mode : agentMode
+        mode: opts.mode !== undefined ? opts.mode : agentMode,
+        fallbackFinancialData,
+        userProfile: user
       });
       setPayload(data);
       if (data?.statements?.length > 0 && !activePreview) {
@@ -90,7 +99,7 @@ export function PersonalFinanceAnalyzer() {
     } finally {
       setLoading(false);
     }
-  }, [startDate, endDate, monthFilter, scenario, agentMode, activePreview]);
+  }, [startDate, endDate, monthFilter, scenario, agentMode, activePreview, fallbackFinancialData, user]);
 
   useEffect(() => {
     loadOverview();
@@ -113,7 +122,9 @@ export function PersonalFinanceAnalyzer() {
         endDate,
         month: monthFilter,
         scenario,
-        mode: targetMode
+        mode: targetMode,
+        fallbackFinancialData,
+        userProfile: user
       });
       setPayload(prev => prev ? {
         ...prev,
@@ -232,7 +243,10 @@ export function PersonalFinanceAnalyzer() {
         endDate,
         month: monthFilter,
         scenario,
-        mode: agentMode
+        mode: agentMode,
+        fallbackFinancialData,
+        userProfile: user,
+        fallbackChatHistory: payload?.chatHistory || []
       });
       setPayload(prev => prev ? {
         ...prev,
@@ -247,10 +261,12 @@ export function PersonalFinanceAnalyzer() {
 
   const handleClearChat = async () => {
     try {
-      await apiService.clearAnalyzerChat();
+      if (!payload?.isLocalFallback) {
+        await apiService.clearAnalyzerChat();
+      }
       setPayload(prev => prev ? { ...prev, chatHistory: [] } : prev);
     } catch (err) {
-      setChatError(err.message || 'Failed to clear chat history.');
+      setPayload(prev => prev ? { ...prev, chatHistory: [] } : prev);
     }
   };
 
@@ -405,6 +421,22 @@ export function PersonalFinanceAnalyzer() {
           </div>
         </div>
       </div>
+
+      {/* Non-blocking Local / Fallback Session Notice */}
+      {payload?.fallbackReason && (
+        <div className="card" style={{ marginBottom: 18, border: '1px solid rgba(245, 158, 11, 0.35)', background: 'rgba(245, 158, 11, 0.08)', padding: '12px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#92400E', fontSize: 13 }}>
+              <Info size={18} color="#D97706" />
+              <span>{payload.fallbackReason}</span>
+            </div>
+            <button type="button" className="btn-secondary" style={{ padding: '6px 12px', fontSize: 12.5 }} onClick={() => loadOverview()}>
+              <RefreshCw size={13} />
+              <span>Reconnect Backend</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Error State with Retry */}
       {error && (

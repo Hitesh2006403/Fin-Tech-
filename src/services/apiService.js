@@ -5,7 +5,12 @@
  */
 
 import { getAuthHeaders } from './authService.js';
-import { computeFinancialSnapshot } from './financialEngine.js';
+import {
+  computeFinancialSnapshot,
+  analyzeUserFinances,
+  generateDeterministicInsights,
+  answerFinancialQuestion
+} from './financialEngine.js';
 import {
   INITIAL_PREFERENCES,
   INITIAL_INCOMES,
@@ -437,9 +442,73 @@ export const apiService = {
   },
 
   /**
-   * Personal Finance Analyzer API (strictly authenticated & user-isolated)
+   * Personal Finance Analyzer API (strictly authenticated & user-isolated, with resilient local proxy retry & client fallback)
    */
-  async getAnalyzerOverview({ startDate = '', endDate = '', month = 'all', scenario = '', mode = 'multi' } = {}) {
+  async _analyzerFetch(path, options = {}) {
+    const rawHeaders = { ...(options.headers || {}) };
+    if (rawHeaders.Authorization && /[\r\n]/.test(rawHeaders.Authorization)) {
+      delete rawHeaders.Authorization;
+    }
+
+    const reqOpts = {
+      ...options,
+      headers: rawHeaders,
+      credentials: 'include'
+    };
+
+    try {
+      return await fetch(`${API_BASE}${path}`, reqOpts);
+    } catch (primaryErr) {
+      // Retry directly against local backend ports if Vite proxy drops or localhost resolves IPv6
+      const isLocalHost =
+        typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+      if (isLocalHost) {
+        const directBases = ['http://127.0.0.1:3001/api', 'http://localhost:3001/api'];
+        for (const base of directBases) {
+          try {
+            return await fetch(`${base}${path}`, reqOpts);
+          } catch {
+            // Try next fallback base
+          }
+        }
+      }
+      throw primaryErr;
+    }
+  },
+
+  _buildClientFallbackAnalysis({ financialData = {}, userProfile = {}, filters = {}, mode = 'multi' } = {}) {
+    const analysis = analyzeUserFinances({ financialData, userProfile, filters });
+    const insights = {
+      ...generateDeterministicInsights(analysis, []),
+      strategy: mode === 'single' ? 'single-deterministic' : 'multi-deterministic',
+      retrievedSources: ['finsight_overview', 'finsight_categories', 'finsight_health']
+    };
+    return {
+      success: true,
+      isLocalFallback: true,
+      analysis,
+      insights,
+      statements: [],
+      chatHistory: [],
+      aiStatus: {
+        openRouterConfigured: false,
+        huggingFaceConfigured: false,
+        activeMode: insights.mode
+      }
+    };
+  },
+
+  async getAnalyzerOverview({
+    startDate = '',
+    endDate = '',
+    month = 'all',
+    scenario = '',
+    mode = 'multi',
+    fallbackFinancialData = null,
+    userProfile = null
+  } = {}) {
     const params = new URLSearchParams();
     if (startDate) params.set('startDate', startDate);
     if (endDate) params.set('endDate', endDate);
@@ -448,51 +517,171 @@ export const apiService = {
     if (mode) params.set('mode', mode);
 
     const qs = params.toString();
-    const res = await fetch(`${API_BASE}/analyzer/overview${qs ? `?${qs}` : ''}`, {
-      method: 'GET',
-      headers: getAuthHeaders(),
-      credentials: 'include'
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
+    try {
+      const res = await this._analyzerFetch(`/analyzer/overview${qs ? `?${qs}` : ''}`, {
+        method: 'GET',
+        headers: getAuthHeaders()
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        return json;
+      }
+
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('uip_auth_token') : null;
+      const isClientSession = Boolean(
+        !token ||
+        token.startsWith('offline_') ||
+        token.startsWith('demo_') ||
+        token.startsWith('guest_') ||
+        (typeof localStorage !== 'undefined' && localStorage.getItem('uip_guest_session') === 'true')
+      );
+
+      if (res.status === 401 && isClientSession && fallbackFinancialData) {
+        const fb = this._buildClientFallbackAnalysis({
+          financialData: fallbackFinancialData,
+          userProfile,
+          filters: { startDate: startDate || null, endDate: endDate || null, month, scenario },
+          mode
+        });
+        fb.fallbackReason = 'Using active local/guest session data. Sign in with a backend account to sync uploaded statements to cloud storage.';
+        return fb;
+      }
+
       throw new Error(json.error || `Failed to load Personal Finance Analyzer (${res.status}).`);
+    } catch (err) {
+      const isNetworkErr = err.name === 'TypeError' || /failed to fetch|networkerror|load failed/i.test(err.message || '');
+      if (isNetworkErr && fallbackFinancialData) {
+        const fb = this._buildClientFallbackAnalysis({
+          financialData: fallbackFinancialData,
+          userProfile,
+          filters: { startDate: startDate || null, endDate: endDate || null, month, scenario },
+          mode
+        });
+        fb.fallbackReason = `Backend API temporarily unreachable (${err.message}). Showing live calculations from your loaded FinSight records.`;
+        return fb;
+      }
+      throw err;
     }
-    return json;
   },
 
-  async generateAnalyzerInsights({ startDate = '', endDate = '', month = 'all', scenario = '', mode = 'multi' } = {}) {
-    const res = await fetch(`${API_BASE}/analyzer/insights`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      credentials: 'include',
-      body: JSON.stringify({ startDate: startDate || null, endDate: endDate || null, month, scenario: scenario || undefined, mode })
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
+  async generateAnalyzerInsights({
+    startDate = '',
+    endDate = '',
+    month = 'all',
+    scenario = '',
+    mode = 'multi',
+    fallbackFinancialData = null,
+    userProfile = null
+  } = {}) {
+    try {
+      const res = await this._analyzerFetch('/analyzer/insights', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ startDate: startDate || null, endDate: endDate || null, month, scenario: scenario || undefined, mode })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) return json;
+      if (res.status === 401 && fallbackFinancialData) {
+        return this._buildClientFallbackAnalysis({
+          financialData: fallbackFinancialData,
+          userProfile,
+          filters: { startDate: startDate || null, endDate: endDate || null, month, scenario },
+          mode
+        });
+      }
       throw new Error(json.error || 'Failed to generate AI financial insights.');
+    } catch (err) {
+      const isNetworkErr = err.name === 'TypeError' || /failed to fetch|networkerror|load failed/i.test(err.message || '');
+      if (isNetworkErr && fallbackFinancialData) {
+        return this._buildClientFallbackAnalysis({
+          financialData: fallbackFinancialData,
+          userProfile,
+          filters: { startDate: startDate || null, endDate: endDate || null, month, scenario },
+          mode
+        });
+      }
+      throw err;
     }
-    return json;
   },
 
-  async askAnalyzerQuestion({ question, startDate = '', endDate = '', month = 'all', scenario = '', mode = 'multi' }) {
-    const res = await fetch(`${API_BASE}/analyzer/ask`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      credentials: 'include',
-      body: JSON.stringify({ question, startDate: startDate || null, endDate: endDate || null, month, scenario: scenario || undefined, mode })
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
+  async askAnalyzerQuestion({
+    question,
+    startDate = '',
+    endDate = '',
+    month = 'all',
+    scenario = '',
+    mode = 'multi',
+    fallbackFinancialData = null,
+    userProfile = null,
+    fallbackChatHistory = []
+  }) {
+    try {
+      const res = await this._analyzerFetch('/analyzer/ask', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ question, startDate: startDate || null, endDate: endDate || null, month, scenario: scenario || undefined, mode })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) return json;
+
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('uip_auth_token') : null;
+      const isClientSession = Boolean(
+        !token || token.startsWith('offline_') || token.startsWith('demo_') || token.startsWith('guest_') ||
+        (typeof localStorage !== 'undefined' && localStorage.getItem('uip_guest_session') === 'true')
+      );
+
+      if (res.status === 401 && isClientSession && fallbackFinancialData) {
+        const analysis = analyzeUserFinances({
+          financialData: fallbackFinancialData,
+          userProfile,
+          filters: { startDate: startDate || null, endDate: endDate || null, month, scenario }
+        });
+        const reply = await answerFinancialQuestion({
+          question,
+          analysis,
+          statements: [],
+          conversationHistory: fallbackChatHistory,
+          mode
+        });
+        const nextHistory = [
+          ...(fallbackChatHistory || []),
+          { id: `chat_u_${Date.now()}`, role: 'user', message: question, mode, createdAt: new Date().toISOString() },
+          { id: `chat_a_${Date.now() + 1}`, role: 'assistant', message: reply.answer, mode: reply.mode, citations: reply.citations, createdAt: new Date().toISOString() }
+        ];
+        return { success: true, isLocalFallback: true, reply, chatHistory: nextHistory };
+      }
+
       throw new Error(json.error || 'Failed to answer financial question.');
+    } catch (err) {
+      const isNetworkErr = err.name === 'TypeError' || /failed to fetch|networkerror|load failed/i.test(err.message || '');
+      if (isNetworkErr && fallbackFinancialData) {
+        const analysis = analyzeUserFinances({
+          financialData: fallbackFinancialData,
+          userProfile,
+          filters: { startDate: startDate || null, endDate: endDate || null, month, scenario }
+        });
+        const reply = await answerFinancialQuestion({
+          question,
+          analysis,
+          statements: [],
+          conversationHistory: fallbackChatHistory,
+          mode
+        });
+        const nextHistory = [
+          ...(fallbackChatHistory || []),
+          { id: `chat_u_${Date.now()}`, role: 'user', message: question, mode, createdAt: new Date().toISOString() },
+          { id: `chat_a_${Date.now() + 1}`, role: 'assistant', message: reply.answer, mode: reply.mode, citations: reply.citations, createdAt: new Date().toISOString() }
+        ];
+        return { success: true, isLocalFallback: true, reply, chatHistory: nextHistory };
+      }
+      throw err;
     }
-    return json;
   },
 
   async clearAnalyzerChat() {
-    const res = await fetch(`${API_BASE}/analyzer/chat`, {
+    const res = await this._analyzerFetch('/analyzer/chat', {
       method: 'DELETE',
-      headers: getAuthHeaders(),
-      credentials: 'include'
+      headers: getAuthHeaders()
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -506,10 +695,9 @@ export const apiService = {
     formData.append('file', file);
     const { 'Content-Type': _ignored, ...authOnlyHeaders } = getAuthHeaders();
 
-    const res = await fetch(`${API_BASE}/analyzer/statements/upload`, {
+    const res = await this._analyzerFetch('/analyzer/statements/upload', {
       method: 'POST',
       headers: authOnlyHeaders,
-      credentials: 'include',
       body: formData
     });
     const json = await res.json().catch(() => ({}));
@@ -520,10 +708,9 @@ export const apiService = {
   },
 
   async importAnalyzerStatement({ statementId, rows, filters }) {
-    const res = await fetch(`${API_BASE}/analyzer/statements/import`, {
+    const res = await this._analyzerFetch('/analyzer/statements/import', {
       method: 'POST',
       headers: getAuthHeaders(),
-      credentials: 'include',
       body: JSON.stringify({ statementId, rows, filters })
     });
     const json = await res.json().catch(() => ({}));
@@ -534,10 +721,9 @@ export const apiService = {
   },
 
   async deleteAnalyzerStatement(statementId) {
-    const res = await fetch(`${API_BASE}/analyzer/statements/${encodeURIComponent(statementId)}`, {
+    const res = await this._analyzerFetch(`/analyzer/statements/${encodeURIComponent(statementId)}`, {
       method: 'DELETE',
-      headers: getAuthHeaders(),
-      credentials: 'include'
+      headers: getAuthHeaders()
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {

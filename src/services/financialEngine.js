@@ -27,3 +27,9 @@ export {
   syncDynamicNotifications,
   computeFinancialSnapshot
 } from '../../backend/services/financialService.js';
+
+export { analyzeUserFinances } from '../../backend/services/analyzerService.js';
+export {
+  generateDeterministicInsights,
+  answerFinancialQuestion
+} from '../../backend/services/analyzerRagService.js';
