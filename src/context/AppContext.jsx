@@ -14,7 +14,7 @@ import {
 import { authService, clearAllAuthStorage, getAuthHeaders } from '../services/authService.js';
 import { adminService } from '../services/adminService.js';
 import { apiService } from '../services/apiService.js';
-import { bankService } from '../services/bankService.js';
+import { bankService, subscribeBankLedgerChanged } from '../services/bankService.js';
 import i18n, { getStoredLanguage, normalizeAppLanguage, persistStoredLanguage } from '../i18n/index.js';
 
 const AppContext = createContext(null);
@@ -156,7 +156,10 @@ export function AppProvider({ children }) {
       try {
         const sessionUser = await authService.getCurrentUser();
         if (isCancelled || sessionEpochRef.current !== startEpoch) return;
-        if (sessionUser) {
+        if (sessionUser?.__sessionInvalid) {
+          setUser(null);
+          clearAllAuthStorage();
+        } else if (sessionUser) {
           const authUser = {
             ...sessionUser,
             isAuthenticated: true
@@ -221,11 +224,11 @@ export function AppProvider({ children }) {
       setNotifications([]);
       const startLangEpoch = languageMutationRef.current;
       try {
-        const [data, bankRes] = await Promise.all([
-          apiService.getFinancials(user.id, { syncBank: true }),
-          user?.isGuest ? Promise.resolve(null) : bankService.getStatus().catch(() => null)
-        ]);
+        // Sequential sync-then-status ensures post-sync bank balance & recent transactions never get overwritten by stale parallel reads
+        const data = await apiService.getFinancials(user.id, { syncBank: true });
         if (isCancelled || !data) return;
+        const bankRes = user?.isGuest ? null : await bankService.getStatus().catch(() => null);
+        if (isCancelled) return;
         if (!data.isBreakdownFallback && !user?.isGuest && languageMutationRef.current === startLangEpoch) {
           const serverLang = data.preferences?.preferredLanguage || data.computed?.language || user?.preferredLanguage;
           if (serverLang) {
@@ -254,41 +257,89 @@ export function AppProvider({ children }) {
       }
     }
     loadFinancialData();
-    const handleFocus = () => {
+    const handleFocus = async () => {
       if (user?.id && !user?.isGuest) {
-        apiService.getFinancials(user.id)
-          .then(data => {
-            if (isCancelled || !data) return;
-            if (data.isBreakdownFallback) {
-              setIsBreakdownFallback(true);
-              setFallbackReason(prev => prev || data.fallbackReason || null);
-              return;
-            }
-            if (data.preferences) setPreferencesState(prev => ({ ...prev, ...data.preferences }));
-            if (Array.isArray(data.incomes)) setIncomes(data.incomes);
-            if (Array.isArray(data.expenses)) setExpenses(data.expenses);
-            if (data.leanSavings || data.savingsGoals) {
-              setLeanSavings(prev => ({ ...prev, ...(data.leanSavings || data.savingsGoals) }));
-            }
-            if (Array.isArray(data.notifications)) setNotifications(data.notifications);
-            if (data.computed) setBackendComputed(data.computed);
-            if ('bankConnection' in data) setBankConnection(data.bankConnection || null);
-            setIsBreakdownFallback(false);
-            setFallbackReason(null);
-          })
-          .catch(() => {});
+        try {
+          const data = await apiService.getFinancials(user.id, { syncBank: true });
+          if (isCancelled || !data) return;
+          if (data.isBreakdownFallback) {
+            setIsBreakdownFallback(true);
+            setFallbackReason(prev => prev || data.fallbackReason || null);
+            return;
+          }
+          if (data.preferences) setPreferencesState(prev => ({ ...prev, ...data.preferences }));
+          if (Array.isArray(data.incomes)) setIncomes(data.incomes);
+          if (Array.isArray(data.expenses)) setExpenses(data.expenses);
+          if (data.leanSavings || data.savingsGoals) {
+            setLeanSavings(prev => ({ ...prev, ...(data.leanSavings || data.savingsGoals) }));
+          }
+          if (Array.isArray(data.notifications)) setNotifications(data.notifications);
+          if (data.computed) setBackendComputed(data.computed);
+          const bankRes = await bankService.getStatus().catch(() => null);
+          if (isCancelled) return;
+          if (bankRes?.connection) {
+            setBankConnection(bankRes.connection);
+            setRecentBankTransactions(Array.isArray(bankRes.recentBankTransactions) ? bankRes.recentBankTransactions : []);
+          } else if ('bankConnection' in data) {
+            setBankConnection(data.bankConnection || null);
+          }
+          setIsBreakdownFallback(false);
+          setFallbackReason(null);
+        } catch {}
       }
     };
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        handleFocus();
+      }
+    };
+    const unsubscribeBankBroadcast = subscribeBankLedgerChanged(() => {
+      handleFocus();
+    });
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', handleFocus);
     }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
     return () => {
       isCancelled = true;
+      unsubscribeBankBroadcast();
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', handleFocus);
       }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
     };
   }, [user?.id, user?.isGuest]);
+
+  // Silent periodic background sync when connected bank is active so cross-tab/portal bank edits sync automatically
+  useEffect(() => {
+    if (!user?.id || user?.isGuest || bankConnection?.status !== 'connected') return;
+    if (typeof window === 'undefined') return;
+    const timer = window.setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      try {
+        const data = await apiService.getFinancials(user.id, { syncBank: true });
+        if (!data || data.isBreakdownFallback) return;
+        const bankRes = await bankService.getStatus().catch(() => null);
+        if (data.preferences) setPreferencesState(prev => ({ ...prev, ...data.preferences }));
+        if (Array.isArray(data.incomes)) setIncomes(data.incomes);
+        if (Array.isArray(data.expenses)) setExpenses(data.expenses);
+        if (data.leanSavings || data.savingsGoals) {
+          setLeanSavings(prev => ({ ...prev, ...(data.leanSavings || data.savingsGoals) }));
+        }
+        if (Array.isArray(data.notifications)) setNotifications(data.notifications);
+        if (data.computed) setBackendComputed(data.computed);
+        if (bankRes?.connection) {
+          setBankConnection(bankRes.connection);
+          setRecentBankTransactions(Array.isArray(bankRes.recentBankTransactions) ? bankRes.recentBankTransactions : []);
+        }
+      } catch {}
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [user?.id, user?.isGuest, bankConnection?.status]);
 
   // Sync ONLY user profile and strictly user-scoped partition cache (never global unscoped financial keys)
   useEffect(() => {
@@ -621,26 +672,30 @@ export function AppProvider({ children }) {
   }, [userId]);
 
   // Live Cloud Synchronization: Directly pulls user financial dataset from backend REST API
-  const refreshData = useCallback(async ({ syncBank = true } = {}) => {
-    if (!userId) return;
-    setIsSyncing(true);
+  const refreshData = useCallback(async ({ syncBank = true, forceBank = false, silent = false } = {}) => {
+    if (!userId) return null;
+    if (!silent) setIsSyncing(true);
     try {
-      const [data, bankRes] = await Promise.all([
-        apiService.getFinancials(userId, { syncBank }),
-        user?.isGuest ? Promise.resolve(null) : bankService.getStatus().catch(() => null)
-      ]);
+      const data = await apiService.getFinancials(userId, { syncBank, forceBank });
       if (data) {
         applySnapshot(data);
       }
-      if (bankRes?.connection) {
-        setBankConnection(bankRes.connection);
-        setRecentBankTransactions(Array.isArray(bankRes.recentBankTransactions) ? bankRes.recentBankTransactions : []);
+      if (!user?.isGuest) {
+        const bankRes = await bankService.getStatus().catch(() => null);
+        if (bankRes?.connection) {
+          setBankConnection(bankRes.connection);
+          setRecentBankTransactions(Array.isArray(bankRes.recentBankTransactions) ? bankRes.recentBankTransactions : []);
+        } else if (data && 'bankConnection' in data) {
+          setBankConnection(data.bankConnection || null);
+          if (!data.bankConnection) setRecentBankTransactions([]);
+        }
       }
       return data;
     } catch (err) {
       console.warn('Live backend sync error:', err);
+      return null;
     } finally {
-      setIsSyncing(false);
+      if (!silent) setIsSyncing(false);
     }
   }, [userId, user?.isGuest, applySnapshot]);
 
@@ -705,7 +760,7 @@ export function AppProvider({ children }) {
     }
   }, [applySnapshot, showToast]);
 
-  const syncConnectedBank = useCallback(async () => {
+  const syncConnectedBank = useCallback(async ({ silent = false } = {}) => {
     if (!userId || user?.isGuest) return null;
     setBankSyncLoading(true);
     try {
@@ -715,23 +770,27 @@ export function AppProvider({ children }) {
         setRecentBankTransactions(res.recentBankTransactions);
       }
       if (res.snapshot) applySnapshot(res.snapshot);
-      const summary = res.summary || {};
-      const parts = [];
-      if (summary.importedIncomeCount) parts.push(i18n.t('toasts.incomeCount', { count: summary.importedIncomeCount }));
-      if (summary.importedExpenseCount) parts.push(i18n.t('toasts.expenseCount', { count: summary.importedExpenseCount }));
-      if (summary.reconciledBillsCount) parts.push(i18n.t('toasts.reconciledCount', { count: summary.reconciledBillsCount }));
-      showToast(
-        parts.length > 0
-          ? i18n.t('toasts.bankSyncCompleteDetails', { details: parts.join(', ') })
-          : i18n.t('toasts.bankSyncComplete'),
-        'success'
-      );
+      if (!silent) {
+        const summary = res.summary || {};
+        const parts = [];
+        if (summary.importedIncomeCount) parts.push(i18n.t('toasts.incomeCount', { count: summary.importedIncomeCount }));
+        if (summary.importedExpenseCount) parts.push(i18n.t('toasts.expenseCount', { count: summary.importedExpenseCount }));
+        if (summary.reconciledBillsCount) parts.push(i18n.t('toasts.reconciledCount', { count: summary.reconciledBillsCount }));
+        showToast(
+          parts.length > 0
+            ? i18n.t('toasts.bankSyncCompleteDetails', { details: parts.join(', ') })
+            : i18n.t('toasts.bankSyncComplete'),
+          'success'
+        );
+      }
       return res;
     } catch (err) {
       if (err.code === 'CONSENT_REVOKED' || err.status === 403) {
         await refreshBankStatus();
       }
-      showToast(err.message || i18n.t('toasts.bankSyncFailed'), 'error');
+      if (!silent) {
+        showToast(err.message || i18n.t('toasts.bankSyncFailed'), 'error');
+      }
       throw err;
     } finally {
       setBankSyncLoading(false);

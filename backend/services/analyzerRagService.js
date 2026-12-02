@@ -869,6 +869,17 @@ ${langInstruction}
         ? `ಸಿಂಕ್ ಆದ ಚಟುವಟಿಕೆಯಲ್ಲಿ ${connectedBank.importedIncomeCount} ಆದಾಯ ಜಮೆ(ಗಳು), ${connectedBank.importedExpenseCount} ವರ್ಗೀಕೃತ ಖರ್ಚು(ಗಳು), ${connectedBank.reconciledBillsCount} ಹೊಂದಾಣಿಕೆಯಾದ ಬಿಲ್‌ಗಳು ಮತ್ತು ಆದಾಯದಿಂದ ಹೊರಗಿಡಲಾದ ${connectedBank.excludedNonIncomeCount} ಆದಾಯವಲ್ಲದ ಜಮೆ (${formatINR(connectedBank.excludedNonIncomeTotal)}) ಸೇರಿವೆ.`
         : `Synced activity includes ${connectedBank.importedIncomeCount} income credit(s), ${connectedBank.importedExpenseCount} categorized expense(s), ${connectedBank.reconciledBillsCount} matched manual bill(s), and ${connectedBank.excludedNonIncomeCount} non-income credit(s) (${formatINR(connectedBank.excludedNonIncomeTotal)}) excluded from income.`
     );
+    const sampleBankTx = (connectedBank.recentTransactions || []).slice(0, 4);
+    if (sampleBankTx.length > 0) {
+      const txSummary = sampleBankTx
+        .map(tx => `${tx.txDate}: ${tx.title} (${tx.direction === 'credit' ? '+' : '-'}${formatINR(tx.amount)})`)
+        .join('; ');
+      parts.push(
+        isKn
+          ? `ಇತ್ತೀಚಿನ ಸಿಂಕ್ ಆದ ಬ್ಯಾಂಕ್ ವಹಿವಾಟುಗಳು: ${txSummary}.`
+          : `Recent synced bank entries: ${txSummary}.`
+      );
+    }
   }
 
   if (/\b(safe|spend|afford|buffer|shortfall|left|liquid|cash|balance)\b|ಸುರಕ್ಷಿತ|ಖರ್ಚು ಮಾಡಬಹುದು|ಬ್ಯಾಲೆನ್ಸ್|ನಗದು|ಹಣ ಎಷ್ಟಿದೆ|ಲಭ್ಯ/i.test(cleanQuestion) && matchedCategories.length === 0) {

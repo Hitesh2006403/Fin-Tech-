@@ -49,7 +49,9 @@ try {
       'issues.json',
       'security_logs.json',
       'settings.json',
-      'admin_notifications.json'
+      'admin_notifications.json',
+      'bank_connections.json',
+      'mock_bank.json'
     ];
     for (const fileName of filesToSeed) {
       const src = path.join(BUNDLED_DATA_DIR, fileName);
@@ -1631,6 +1633,10 @@ export const db = {
         relatedRecordId: data.incomes[idx].id
       });
       data.notifications = resolveDynamicNotification(data.notifications, incomeId);
+    } else if (Array.isArray(data.transactions)) {
+      data.transactions = data.transactions.filter(
+        t => t && t.relatedRecordId !== incomeId && t.id !== `tx_income_${incomeId}`
+      );
     }
     data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
@@ -1655,6 +1661,11 @@ export const db = {
   deleteIncome(userId, incomeId) {
     const data = this.getUserFinancials(userId);
     data.incomes = data.incomes.filter(i => i.id !== incomeId);
+    if (Array.isArray(data.transactions)) {
+      data.transactions = data.transactions.filter(
+        t => t && t.relatedRecordId !== incomeId && t.id !== `tx_income_${incomeId}`
+      );
+    }
     data.notifications = resolveDynamicNotification(data.notifications, incomeId);
     data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
@@ -1737,6 +1748,10 @@ export const db = {
         relatedRecordId: data.expenses[idx].id
       });
       data.notifications = resolveDynamicNotification(data.notifications, expenseId);
+    } else if (Array.isArray(data.transactions)) {
+      data.transactions = data.transactions.filter(
+        t => t && t.relatedRecordId !== expenseId && t.id !== `tx_expense_${expenseId}`
+      );
     }
     data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
@@ -1761,6 +1776,11 @@ export const db = {
   deleteExpense(userId, expenseId) {
     const data = this.getUserFinancials(userId);
     data.expenses = data.expenses.filter(e => e.id !== expenseId);
+    if (Array.isArray(data.transactions)) {
+      data.transactions = data.transactions.filter(
+        t => t && t.relatedRecordId !== expenseId && t.id !== `tx_expense_${expenseId}`
+      );
+    }
     data.notifications = resolveDynamicNotification(data.notifications, expenseId);
     data.notifications = syncDynamicNotifications(data, getTodayInTimezone(), this.getUserPreferredLanguage(userId));
     const financials = readJSON(FINANCIALS_FILE, {});
@@ -2043,8 +2063,9 @@ export const db = {
       (data.expenses || []).map(e => `${e.paidDate || e.dueDate || ''}|${String(e.title || '').toLowerCase().trim()}|${Math.round(Number(e.amount || 0) * 100) / 100}`)
     );
 
+    const rowsById = new Map((statement.rows || []).map(r => [r.id, r]));
     const rowsToProcess = Array.isArray(selectedRows) && selectedRows.length > 0
-      ? selectedRows
+      ? selectedRows.map(item => (typeof item === 'string' ? rowsById.get(item) : item)).filter(Boolean)
       : (statement.rows || []).filter(r => r.selectedForImport && r.validationStatus === 'valid');
 
     let importedCount = 0;

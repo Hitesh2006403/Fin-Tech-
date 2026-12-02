@@ -29,7 +29,9 @@ import {
   ArrowDownRight,
   Info,
   RotateCcw,
-  Landmark
+  Landmark,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 function getStatusBadgeClass(status) {
@@ -37,6 +39,23 @@ function getStatusBadgeClass(status) {
   if (status === 'fair' || status === 'moderate' || status === 'duplicate') return 'badge-warning';
   if (status === 'warning' || status === 'at_risk' || status === 'invalid') return 'badge-danger';
   return 'badge-neutral';
+}
+
+function getBankSyncBadge(tx, t) {
+  const cls = String(tx?.classification || '').toLowerCase();
+  if (tx?.status === 'user_deleted' || cls === 'user_deleted') {
+    return { cls: 'badge badge-neutral', label: t('bank.classificationRemoved') };
+  }
+  if (tx?.status === 'reconciled' || cls === 'reconciled_bill' || cls === 'reconciled') {
+    return { cls: 'badge badge-info', label: t('bank.classificationReconciled') };
+  }
+  if (cls === 'income') {
+    return { cls: 'badge badge-success', label: t('bank.classificationIncome') };
+  }
+  if (cls === 'transfer_or_refund') {
+    return { cls: 'badge badge-neutral', label: t('bank.classificationExcluded') };
+  }
+  return { cls: 'badge badge-warning', label: t('bank.classificationExpense') };
 }
 
 export function PersonalFinanceAnalyzer() {
@@ -47,6 +66,7 @@ export function PersonalFinanceAnalyzer() {
     incomes,
     preferences,
     leanSavings,
+    balanceDetails,
     user,
     bankConnection,
     recentBankTransactions,
@@ -95,6 +115,7 @@ export function PersonalFinanceAnalyzer() {
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState(null);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [bankFeedOpen, setBankFeedOpen] = useState(false);
 
   const loadOverview = useCallback(async (opts = {}) => {
     setLoading(true);
@@ -111,7 +132,8 @@ export function PersonalFinanceAnalyzer() {
         userProfile: user
       });
       setPayload(data);
-      if (data?.dataSource?.bankSyncedChanges > 0 && refreshData) {
+      const syncedAtChanged = Boolean(data?.analysis?.connectedBank?.lastSyncedAt && data.analysis.connectedBank.lastSyncedAt !== bankConnection?.lastSyncedAt);
+      if ((data?.dataSource?.bankSyncedChanges > 0 || syncedAtChanged) && refreshData) {
         refreshData({ syncBank: false }).catch(() => {});
       }
       if (data?.statements?.length > 0 && !activePreview) {
@@ -138,7 +160,24 @@ export function PersonalFinanceAnalyzer() {
   useEffect(() => {
     loadOverview();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, language, monthFilter, startDate, endDate, scenario, incomes?.length, expenses?.length, bankConnection?.status, bankConnection?.lastSyncedAt, recentBankTransactions?.length]);
+  }, [
+    user?.id,
+    language,
+    monthFilter,
+    startDate,
+    endDate,
+    scenario,
+    incomes?.length,
+    expenses?.length,
+    balanceDetails?.availableCash,
+    balanceDetails?.totalReceived,
+    balanceDetails?.totalPaid,
+    preferences?.safetyBuffer,
+    leanSavings?.currentDesignatedReserve,
+    bankConnection?.status,
+    bankConnection?.lastSyncedAt,
+    recentBankTransactions?.length
+  ]);
 
   const handleClearFilters = () => {
     setMonthFilter('all');
@@ -260,8 +299,9 @@ export function PersonalFinanceAnalyzer() {
         setSelectedRowIds(new Set());
       }
       if (refreshData) {
-        await refreshData({ syncBank: false });
+        await refreshData({ syncBank: true });
       }
+      await loadOverview();
     } catch (err) {
       setUploadError(err.message || t('errors.generic'));
     }
@@ -658,40 +698,138 @@ export function PersonalFinanceAnalyzer() {
             </div>
           )}
 
-          {/* Connected Bank Live Intelligence Banner */}
+          {/* Bank Sync Warning Notice (if auto-sync reported an issue) */}
+          {payload?.dataSource?.bankSyncWarning && (
+            <div className="alert-banner warning" style={{ marginBottom: 16 }}>
+              <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+              <span>{payload.dataSource.bankSyncWarning}</span>
+            </div>
+          )}
+
+          {/* Connected Bank Live Intelligence Banner & Expandable Audit Feed */}
           {analysis?.connectedBank?.isConnected && (
-            <div className="card" style={{ marginBottom: 20, padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                <div className="kpi-icon-container" style={{ background: 'var(--bg-soft-info)', color: 'var(--color-info-text)', width: 38, height: 38, flexShrink: 0 }}>
-                  <Landmark size={18} />
+            <div className="card" style={{ marginBottom: 20, padding: '14px 18px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                  <div className="kpi-icon-container" style={{ background: 'var(--bg-soft-info)', color: 'var(--color-info-text)', width: 38, height: 38, flexShrink: 0 }}>
+                    <Landmark size={18} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: '#172033' }}>
+                      {analysis.connectedBank.bankName} ({analysis.connectedBank.accountNumberMasked}) — {formatINR(analysis.connectedBank.reportedBalance)}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                      {t('analyzer.bankFeedLine', {
+                        txCount: analysis.connectedBank.syncedTransactionsCount,
+                        incCount: analysis.connectedBank.importedIncomeCount,
+                        expCount: analysis.connectedBank.importedExpenseCount,
+                        recCount: analysis.connectedBank.reconciledBillsCount,
+                        exclCount: analysis.connectedBank.excludedNonIncomeCount
+                      })}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#0F766E', fontWeight: 600, marginTop: 3 }}>
+                      {t('analyzer.bankReconciliationLine', {
+                        bankBal: formatINR(analysis.connectedBank.reportedBalance || 0),
+                        manualNet: `${Number(analysis.connectedBank.manualNetCash || 0) >= 0 ? '+' : '-'}${formatINR(Math.abs(Number(analysis.connectedBank.manualNetCash || 0)))}`,
+                        totalCash: formatINR(overview?.availableCash || 0)
+                      })}
+                    </div>
+                  </div>
                 </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 700, color: '#172033' }}>
-                    {analysis.connectedBank.bankName} ({analysis.connectedBank.accountNumberMasked}) — {formatINR(analysis.connectedBank.reportedBalance)}
-                  </div>
-                  <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                    {t('analyzer.bankFeedLine', {
-                      txCount: analysis.connectedBank.syncedTransactionsCount,
-                      incCount: analysis.connectedBank.importedIncomeCount,
-                      expCount: analysis.connectedBank.importedExpenseCount,
-                      recCount: analysis.connectedBank.reconciledBillsCount,
-                      exclCount: analysis.connectedBank.excludedNonIncomeCount
-                    })}
-                  </div>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setBankFeedOpen(prev => !prev)}
+                  >
+                    {bankFeedOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                    <span>
+                      {bankFeedOpen
+                        ? t('analyzer.hideBankFeed')
+                        : t('analyzer.viewBankFeed', {
+                            count: analysis.connectedBank.recentTransactions?.length ?? analysis.connectedBank.syncedTransactionsCount ?? 0
+                          })}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={bankSyncLoading || loading}
+                    onClick={async () => {
+                      await syncConnectedBank().catch(() => {});
+                      await loadOverview();
+                    }}
+                  >
+                    <RefreshCw size={13} className={bankSyncLoading ? 'spin-animation' : ''} />
+                    <span>{bankSyncLoading ? t('analyzer.syncingBank') : t('analyzer.syncBankReanalyze')}</span>
+                  </button>
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={bankSyncLoading || loading}
-                onClick={async () => {
-                  await syncConnectedBank().catch(() => {});
-                  await loadOverview();
-                }}
-              >
-                <RefreshCw size={13} className={bankSyncLoading ? 'spin-animation' : ''} />
-                <span>{bankSyncLoading ? t('analyzer.syncingBank') : t('analyzer.syncBankReanalyze')}</span>
-              </button>
+
+              {bankFeedOpen && (
+                <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border-subtle, #E2E8F0)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                    <h4 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: '#172033' }}>
+                      {t('analyzer.syncedBankLedgerTitle')}
+                    </h4>
+                    <span className="badge badge-info">
+                      {analysis.connectedBank.recentTransactions?.length || 0} / {analysis.connectedBank.syncedTransactionsCount || 0}
+                    </span>
+                  </div>
+
+                  {!analysis.connectedBank.recentTransactions?.length ? (
+                    <div style={{ padding: '14px 12px', textAlign: 'center', fontSize: 12.5, color: '#64748B', background: '#F8FAFC', borderRadius: 10 }}>
+                      {t('analyzer.syncedBankLedgerEmpty')}
+                    </div>
+                  ) : (
+                    <div className="table-responsive">
+                      <table className="custom-table">
+                        <thead>
+                          <tr>
+                            <th>{t('common.date')}</th>
+                            <th>{t('common.description')}</th>
+                            <th>{t('analyzer.colDirection')}</th>
+                            <th>{t('common.category')}</th>
+                            <th>{t('analyzer.colSyncClass')}</th>
+                            <th style={{ textAlign: 'right' }}>{t('common.amount')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {analysis.connectedBank.recentTransactions.map((tx, idx) => {
+                            const isCredit = String(tx.direction || '').toLowerCase() === 'credit';
+                            const badge = getBankSyncBadge(tx, t);
+                            return (
+                              <tr key={tx.externalTxId || tx.id || idx}>
+                                <td style={{ whiteSpace: 'nowrap', fontSize: 12, color: '#64748B' }}>
+                                  {String(tx.txDate || tx.date || '').slice(0, 10) || '-'}
+                                </td>
+                                <td style={{ fontWeight: 600, fontSize: 12.5, color: '#172033' }}>
+                                  {tx.title || tx.merchantOrSender || 'Bank Entry'}
+                                </td>
+                                <td style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600, color: isCredit ? '#059669' : '#DC2626' }}>
+                                    {isCredit ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
+                                    {isCredit ? t('bank.directionCredit') : t('bank.directionDebit')}
+                                  </span>
+                                </td>
+                                <td style={{ fontSize: 12, color: '#64748B' }}>
+                                  {tx.category ? localizeCategory(t, tx.category) : '-'}
+                                </td>
+                                <td>
+                                  <span className={badge.cls}>{badge.label}</span>
+                                </td>
+                                <td className="num-val" style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, color: isCredit ? '#059669' : '#172033' }}>
+                                  {isCredit ? '+' : '-'}{formatINR(tx.amount || 0)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

@@ -226,8 +226,12 @@ export function ProfileSettings({ embedded = false }) {
             className="btn-secondary"
             style={{ color: 'var(--accent-primary)', borderColor: 'rgba(56, 189, 248, 0.4)', background: 'rgba(56, 189, 248, 0.08)' }}
             onClick={async () => {
-              await refreshData();
-              showToast(t('settings.syncSuccessToast'));
+              const res = await refreshData({ syncBank: true, forceBank: true });
+              if (res?.bankSyncMeta?.warning) {
+                setErrorMsg(res.bankSyncMeta.warning);
+              } else {
+                showToast(t('settings.syncSuccessToast'));
+              }
             }}
           >
             <RefreshCw size={15} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
@@ -673,8 +677,12 @@ export function ProfileSettings({ embedded = false }) {
                     className="btn-secondary"
                     style={{ color: 'var(--accent-primary)', borderColor: 'rgba(56, 189, 248, 0.4)', background: 'rgba(56, 189, 248, 0.08)' }}
                     onClick={async () => {
-                      await refreshData();
-                      showToast(t('settings.syncLiveToast'));
+                      const res = await refreshData({ syncBank: true, forceBank: true });
+                      if (res?.bankSyncMeta?.warning) {
+                        setErrorMsg(res.bankSyncMeta.warning);
+                      } else {
+                        showToast(t('settings.syncLiveToast'));
+                      }
                     }}
                   >
                     <RefreshCw size={14} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />

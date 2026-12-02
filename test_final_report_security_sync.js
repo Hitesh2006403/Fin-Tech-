@@ -201,6 +201,7 @@ describe('FinSight Final PDF Report, Live Bank-AI Sync & Security Audit Suite', 
       body: { statementId: stmtId, rows: validIds }
     });
     assert.equal(importRes.status, 200);
+    assert.equal(importRes.data.importedCount, 1);
     assert.equal(importRes.data.analysis.connectedBank.isConnected, true);
     assert.ok(importRes.data.analysis.connectedBank.syncedTransactionsCount >= 1);
   });
@@ -240,8 +241,15 @@ describe('FinSight Final PDF Report, Live Bank-AI Sync & Security Audit Suite', 
     assert.ok(pdfText.includes('Kiran Verify'));
     assert.ok(pdfText.includes('Client Milestone Payout'));
     assert.ok(pdfText.includes('Cloud Infrastructure Hosting'));
+    assert.ok(pdfText.includes('CRITICAL'));
     assert.ok(pdfText.includes('Bengaluru Metro Card Recharge'));
     assert.ok(pdfText.includes('Nexus Demo Bank'));
+    // Verify Day 30 forecast balance & checkpoints render accurately in PDF
+    const finSnap = await apiJson('/api/financials', { token: userToken });
+    const endBal = Number(finSnap.data?.data?.computed?.standardForecast?.endingAfterPaymentBalance || 0);
+    assert.ok(endBal > 0);
+    assert.ok(pdfText.includes(`Rs. ${Math.round(endBal).toLocaleString('en-IN')}`), `PDF should include computed Day 30 ending balance Rs. ${Math.round(endBal).toLocaleString('en-IN')}`);
+    assert.ok(pdfText.includes('D0 '));
   });
 
   test('4. Security controls: IDOR guards, fraud bounds, unauthenticated issues, change-password, suspension revocation, rate limiting', async () => {
@@ -389,5 +397,191 @@ describe('FinSight Final PDF Report, Live Bank-AI Sync & Security Audit Suite', 
     const enKeys = collectKeys(enJson);
     const knKeys = collectKeys(knJson);
     assert.deepEqual(enKeys, knKeys);
+  });
+
+  test('6. Statement parser supports leading + credit amounts (+35,000 CR) across PDF and CSV', async () => {
+    const { parseCurrencyNumber, parseFinancialStatement } = await import('./backend/services/statementParserService.js');
+    assert.equal(parseCurrencyNumber('+35000 CR'), 35000);
+    assert.equal(parseCurrencyNumber('+₹12,500.50'), 12500.5);
+    assert.equal(parseCurrencyNumber('-4,200 DR'), -4200);
+
+    const ops = [
+      'BT', '/F1 10 Tf', '40 780 Td',
+      '(2026-12-02  Client Retainer Wire      +35000  CR) Tj',
+      '0 -16 Td',
+      '(2026-12-02  Hardware Keyboard Order   -4200   DR) Tj',
+      'ET'
+    ].join('\n');
+    const objs = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n',
+      '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+      `5 0 obj\n<< /Length ${Buffer.byteLength(ops, 'latin1')} >>\nstream\n${ops}\nendstream\nendobj\n`
+    ];
+    let pdf = '%PDF-1.4\n';
+    const offs = [0];
+    for (const o of objs) { offs.push(Buffer.byteLength(pdf, 'latin1')); pdf += o; }
+    const xp = Buffer.byteLength(pdf, 'latin1');
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= objs.length; i++) pdf += `${String(offs[i]).padStart(10, '0')} 00000 n \n`;
+    pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xp}\n%%EOF\n`;
+
+    const parsedPdf = await parseFinancialStatement({
+      buffer: Buffer.from(pdf, 'latin1'),
+      fileName: 'credits_and_debits.pdf',
+      mimeType: 'application/pdf',
+      existingIncomes: [],
+      existingExpenses: []
+    });
+    assert.equal(parsedPdf.rows.length, 2);
+    assert.equal(parsedPdf.rows[0].type, 'income');
+    assert.equal(parsedPdf.rows[0].amount, 35000);
+    assert.equal(parsedPdf.rows[1].type, 'expense');
+    assert.equal(parsedPdf.rows[1].amount, 4200);
+  });
+
+  test('7. Overview (/api/financials) and AI Analyzer (/api/analyzer/overview) remain 100% equal after income/expense deletions', async () => {
+    const parityEmail = `parity_${Date.now()}@example.com`;
+    const reg = await apiJson('/api/auth/register', {
+      method: 'POST',
+      body: { email: parityEmail, name: 'Parity Check', password: 'ParityPass2026!' }
+    });
+    assert.equal(reg.status, 200);
+    const pToken = reg.data.token;
+    createdUserIds.push(reg.data.user.id);
+
+    await apiJson('/api/preferences', {
+      method: 'PUT',
+      token: pToken,
+      body: { startingBalance: 50000, safetyBuffer: 10000 }
+    });
+
+    const i1 = await apiJson('/api/incomes', {
+      method: 'POST',
+      token: pToken,
+      body: { title: 'Keep Payout', amount: 30000, expectedDate: '2026-12-01', actualDate: '2026-12-01', status: 'received' }
+    });
+    assert.equal(i1.status, 201);
+    const iDel = await apiJson('/api/incomes', {
+      method: 'POST',
+      token: pToken,
+      body: { title: 'Ghost Delete Income', amount: 65000, expectedDate: '2026-12-01', actualDate: '2026-12-01', status: 'received' }
+    });
+    assert.equal(iDel.status, 201);
+
+    const e1 = await apiJson('/api/expenses', {
+      method: 'POST',
+      token: pToken,
+      body: { title: 'Keep Rent', category: 'Rent', amount: 12000, dueDate: '2026-12-01', paidDate: '2026-12-01', status: 'paid' }
+    });
+    assert.equal(e1.status, 201);
+    const eDel = await apiJson('/api/expenses', {
+      method: 'POST',
+      token: pToken,
+      body: { title: 'Ghost Delete Expense', category: 'Food', amount: 5000, dueDate: '2026-12-01', paidDate: '2026-12-01', status: 'paid' }
+    });
+    assert.equal(eDel.status, 201);
+
+    // Delete one received income and one paid expense
+    assert.equal((await apiJson(`/api/incomes/${iDel.data.income.id}`, { method: 'DELETE', token: pToken })).status, 200);
+    assert.equal((await apiJson(`/api/expenses/${eDel.data.expense.id}`, { method: 'DELETE', token: pToken })).status, 200);
+
+    const finRes = await apiJson('/api/financials', { token: pToken });
+    const anaRes = await apiJson('/api/analyzer/overview', { token: pToken });
+
+    assert.equal(finRes.status, 200);
+    assert.equal(anaRes.status, 200);
+    assert.equal(anaRes.data.analysis.overview.availableCash, finRes.data.data.computed.balanceDetails.availableCash);
+    assert.equal(anaRes.data.analysis.overview.totalIncomeActual, finRes.data.data.computed.balanceDetails.totalReceived);
+    assert.equal(anaRes.data.analysis.overview.totalExpensesActual, finRes.data.data.computed.balanceDetails.totalPaid);
+    assert.equal(anaRes.data.analysis.overview.safeToSpendToday, finRes.data.data.computed.safeToSpend.safeToSpendToday);
+  });
+
+  test('8. Guards against FinSight Final PDF re-import duplication & tracks deleted vs healed bank-synced records', async () => {
+    const { parseFinancialStatement } = await import('./backend/services/statementParserService.js');
+    const ops = [
+      'BT', '/F1 12 Tf', '40 780 Td',
+      '(FINSIGHT - COMPLETE FINAL FINANCIAL REPORT) Tj',
+      '0 -16 Td',
+      '(2026-12-02 kykhlkj. CREDIT transfer_or_refund Rs. 7,00,000) Tj',
+      '0 -16 Td',
+      '(2026-11-26 qw Medical UNPAID Rs. 1,232) Tj',
+      'ET'
+    ].join('\n');
+    const objs = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n',
+      '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+      `5 0 obj\n<< /Length ${Buffer.byteLength(ops, 'latin1')} >>\nstream\n${ops}\nendstream\nendobj\n`
+    ];
+    let pdf = '%PDF-1.4\n';
+    const offs = [0];
+    for (const o of objs) { offs.push(Buffer.byteLength(pdf, 'latin1')); pdf += o; }
+    const xp = Buffer.byteLength(pdf, 'latin1');
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= objs.length; i++) pdf += `${String(offs[i]).padStart(10, '0')} 00000 n \n`;
+    pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xp}\n%%EOF\n`;
+
+    const parsedReport = await parseFinancialStatement({
+      buffer: Buffer.from(pdf, 'latin1'),
+      fileName: 'finsight-final-financial-report-2026-12-02.pdf',
+      mimeType: 'application/pdf'
+    });
+    assert.equal(parsedReport.rows.length, 0);
+    assert.equal(parsedReport.summary.validCount, 0);
+    assert.ok(parsedReport.warnings.some(w => /FinSight Financial Report/i.test(w)));
+
+    // Link Demo Bank to fresh user, verify bank income sync -> user delete marks user_deleted cleanly
+    const syncEmail = `bank_sync_heal_${Date.now()}@example.com`;
+    const reg = await apiJson('/api/auth/register', {
+      method: 'POST',
+      body: { email: syncEmail, name: 'Bank Heal Tester', password: 'HealPass2026!' }
+    });
+    assert.equal(reg.status, 200);
+    const sToken = reg.data.token;
+    const sUid = reg.data.user.id;
+    createdUserIds.push(sUid);
+
+    const bReg = await apiJson('/api/mock-bank/auth/register', {
+      method: 'POST',
+      token: sToken,
+      body: { holderName: 'Bank Heal Tester', email: `mb_${Date.now()}@nexus.local`, pin: '1234', accountType: 'Savings', openingBalance: 10000 }
+    });
+    assert.equal(bReg.status, 201);
+    const bToken = bReg.data.portalToken;
+
+    const startRes = await apiJson('/api/bank/connect/start', { method: 'POST', token: sToken });
+    const authzRes = await apiJson('/api/mock-bank/oauth/authorize', {
+      method: 'POST',
+      token: sToken,
+      headers: { 'X-Bank-Portal-Token': bToken },
+      body: { state: startRes.data.state, scopes: startRes.data.scopes, approved: true }
+    });
+    await apiJson('/api/bank/exchange', { method: 'POST', token: sToken, body: { code: authzRes.data.code, state: startRes.data.state } });
+
+    await apiJson('/api/mock-bank/portal/transactions', {
+      method: 'POST',
+      headers: { 'X-Bank-Portal-Token': bToken },
+      body: { title: 'Synced Retainer Credit', merchantOrSender: 'Acme', category: 'Client Income', direction: 'credit', kind: 'income_payout', amount: 50000, txDate: '2026-12-02' }
+    });
+
+    const ana1 = await apiJson('/api/analyzer/overview', { token: sToken });
+    assert.equal(ana1.data.analysis.overview.totalIncomeActual, 50000);
+    assert.equal(ana1.data.analysis.connectedBank.reportedBalance, 60000);
+    assert.equal(ana1.data.analysis.overview.availableCash, 60000);
+    assert.equal(ana1.data.analysis.connectedBank.importedIncomeCount, 1);
+
+    // Delete that synced income via API -> audit marks user_deleted and AI Analyzer shows 0 income cleanly
+    const fin1 = await apiJson('/api/financials', { token: sToken });
+    const bankIncome = fin1.data.data.incomes.find(i => i.sourceType === 'mock_bank');
+    assert.ok(bankIncome);
+    await apiJson(`/api/incomes/${bankIncome.id}`, { method: 'DELETE', token: sToken });
+
+    const ana2 = await apiJson('/api/analyzer/overview', { token: sToken });
+    assert.equal(ana2.data.analysis.overview.totalIncomeActual, 0);
+    assert.equal(ana2.data.analysis.connectedBank.importedIncomeCount, 0);
+    assert.equal(ana2.data.analysis.connectedBank.recentTransactions[0].status, 'user_deleted');
   });
 });

@@ -505,7 +505,7 @@ export function generateFinancialReportPdfBuffer({
       category: cat.category,
       paid: formatPdfINR(cat.paidAmount),
       unpaid: formatPdfINR(cat.unpaidAmount),
-      total: formatPdfINR(cat.totalCommitted),
+      total: formatPdfINR(cat.totalAmount ?? cat.totalCommitted),
       share: `${cat.percentage ?? 0}%`
     })),
     'No category spending recorded in this period.'
@@ -547,7 +547,7 @@ export function generateFinancialReportPdfBuffer({
     ],
     prioritizedBills.map((b, idx) => ({
       rank: `${idx + 1}`,
-      tier: b.priorityLevel || 'LOW',
+      tier: String(b.priority || b.priorityLevel || 'low').toUpperCase(),
       due: String(b.dueDate || '').slice(0, 10) || '-',
       title: b.title || 'Bill',
       category: b.category || 'General',
@@ -564,16 +564,16 @@ export function generateFinancialReportPdfBuffer({
   const forecastSeries = Array.isArray(standardForecast?.forecast) ? standardForecast.forecast : [];
   canvas.addKeyValuePairs([
     { label: 'Starting Cash Projection', value: formatPdfINR(standardForecast?.startingBalance ?? overview.availableCash ?? 0) },
-    { label: 'Lowest Projected Balance', value: formatPdfINR(standardForecast?.minBalance ?? 0), bold: true },
-    { label: 'Day 30 Ending Balance', value: formatPdfINR(standardForecast?.endBalance ?? 0), bold: true },
-    { label: 'Buffer Breach Risk Days', value: `${standardForecast?.breachDays ?? 0} day(s) | First Breach: ${standardForecast?.firstLowBufferDate || 'None'}` },
+    { label: 'Lowest Projected Balance', value: formatPdfINR(standardForecast?.minimumBalance ?? standardForecast?.minBalance ?? 0), bold: true },
+    { label: 'Day 30 Ending Balance', value: formatPdfINR(standardForecast?.endingAfterPaymentBalance ?? standardForecast?.endBalance ?? 0), bold: true },
+    { label: 'Buffer Breach Risk Days', value: `${standardForecast?.daysBelowBuffer ?? standardForecast?.breachDays ?? 0} day(s) | First Breach: ${standardForecast?.firstLowBufferDate || 'None'}` },
     { label: 'Lean-Week Reserve Balance', value: formatPdfINR(leanReserve.currentDesignatedReserve || 0) },
-    { label: 'Monthly Reserve Target / Auto%', value: `${formatPdfINR(leanReserve.monthlyReserveTarget || 0)} (${leanReserve.reservePercentage || 0}% on income)` }
+    { label: 'Lean Reserve Target / Progress', value: `${formatPdfINR(leanReserve.targetReserve ?? 0)} (${leanReserve.progressPct ?? 0}% funded | ${formatPdfINR(leanReserve.weeklyDeficit ?? 0)}/wk deficit)` }
   ], 2);
 
   // Sample forecast checkpoints (every 3 days + day 1 + day 30 + any event day)
   const checkpointRows = forecastSeries.filter((pt, idx) => {
-    const hasActivity = Number(pt.dailyIncome || 0) > 0 || Number(pt.dailyExpenses || 0) > 0 || pt.belowBuffer;
+    const hasActivity = Number(pt.dayIncomeTotal || 0) > 0 || Number(pt.dayBillTotal || 0) > 0 || Boolean(pt.isBelowBuffer);
     return idx === 0 || idx === forecastSeries.length - 1 || idx % 3 === 0 || hasActivity;
   }).slice(0, 22);
 
@@ -588,13 +588,13 @@ export function generateFinancialReportPdfBuffer({
       { key: 'flag', header: 'STATUS', width: 7 }
     ],
     checkpointRows.map(pt => ({
-      day: `D${pt.dayOffset ?? 0}`,
+      day: `D${pt.dayIndex ?? pt.dayOffset ?? 0}`,
       date: String(pt.date || '').slice(0, 10),
       beforePay: formatPdfINR(pt.beforePaymentBalance ?? pt.balance),
-      inflow: pt.dailyIncome > 0 ? `+${formatPdfINR(pt.dailyIncome)}` : '-',
-      outflow: pt.dailyExpenses > 0 ? `-${formatPdfINR(pt.dailyExpenses)}` : '-',
+      inflow: Number(pt.dayIncomeTotal || 0) > 0 ? `+${formatPdfINR(pt.dayIncomeTotal)}` : '-',
+      outflow: Number(pt.dayBillTotal || 0) > 0 ? `-${formatPdfINR(pt.dayBillTotal)}` : '-',
       afterPay: formatPdfINR(pt.afterPaymentBalance ?? pt.balance),
-      flag: pt.isNegative ? 'NEG' : (pt.belowBuffer ? 'LOWBUF' : 'SAFE')
+      flag: pt.isNegative ? 'NEG' : (pt.isBelowBuffer ? 'LOWBUF' : 'SAFE')
     })),
     'Forecast series unavailable.'
   );

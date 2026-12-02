@@ -93,8 +93,8 @@ export function parseCurrencyNumber(raw) {
   const isCr = /cr$/i.test(str);
   str = str.replace(/(cr|dr)$/i, '').trim();
 
-  if (!str || !/^-?\d+(\.\d+)?$/.test(str)) return null;
-  let num = Number(str);
+  if (!str || !/^[+-]?\d+(\.\d+)?$/.test(str)) return null;
+  let num = Number(str.replace(/^\+/, ''));
   if (!Number.isFinite(num)) return null;
   if (parenNeg || isDr) num = -Math.abs(num);
   else if (isCr) num = Math.abs(num);
@@ -266,7 +266,22 @@ function parseCsvTransactions(csvText) {
 }
 
 function parsePdfTextTransactions(extractedText) {
-  const lines = String(extractedText || '')
+  const fullText = String(extractedText || '');
+  const isFinSightSummaryReport =
+    /FINSIGHT\s*[-—]\s*COMPLETE FINAL FINANCIAL REPORT/i.test(fullText) ||
+    /FinSight Personal Finance Report\s*\|\s*Generated/i.test(fullText);
+
+  if (isFinSightSummaryReport) {
+    return {
+      rows: [],
+      extractedText: fullText,
+      warnings: [
+        'Detected an exported FinSight Financial Report PDF rather than an external bank statement. Its text is indexed for Ask Your Finances Q&A, while summary tables, excluded transfers, and unpaid bills were skipped to prevent duplicate records.'
+      ]
+    };
+  }
+
+  const lines = fullText
     .split(/\r?\n/)
     .map(l => l.trim())
     .filter(Boolean);
@@ -281,19 +296,33 @@ function parsePdfTextTransactions(extractedText) {
 
     const parsedDate = parseStatementDate(dm[1]);
     const rest = dm[2];
-    const matches = [...rest.matchAll(amountTokenRegex)]
-      .map(m => ({ raw: m[1], index: m.index, num: parseCurrencyNumber(m[1]) }))
+
+    // Never import unpaid commitments or explicitly excluded non-income transfer/refund audit rows as settled cash transactions
+    if (/\b(UNPAID|OVERDUE|UPCOMING)\b|transfer_or_refund|excluded_non_income/i.test(rest)) {
+      return;
+    }
+
+    const allMatches = [...rest.matchAll(amountTokenRegex)]
+      .map(m => ({
+        raw: m[1],
+        index: m.index,
+        num: parseCurrencyNumber(m[1]),
+        isExplicitMoney: /(?:₹|Rs\.?|INR|[+-]|,\d{3}|\.\d{1,2}|\b(?:CR|DR)\b)/i.test(m[1])
+      }))
       .filter(m => m.num !== null && Math.abs(m.num) > 0);
 
-    if (matches.length === 0) return;
+    if (allMatches.length === 0) return;
 
-    // In multi-column PDF statements, last token is often running balance; if >=2 numbers exist, pick first transaction amount token
-    const selectedToken = matches.length >= 2 ? matches[0] : matches[0];
+    const explicitMatches = allMatches.filter(m => m.isExplicitMoney);
+    const matches = explicitMatches.length > 0 ? explicitMatches : allMatches;
+
+    // In multi-column PDF statements, last token is often running balance; pick first transaction amount token
+    const selectedToken = matches[0];
     const rawTitle = rest.slice(0, selectedToken.index).trim() || rest.replace(selectedToken.raw, '').trim();
     const cleanTitle = rawTitle.replace(/\s{2,}/g, ' ').slice(0, 140) || `Statement Entry #${idx + 1}`;
 
     let flowType = 'expense';
-    if (/\bcr\b|credit|deposit|salary|refund|payout|received|neft cr|imps cr/i.test(line)) {
+    if (/\bcr\b|credit|deposit|salary|refund|payout|received|neft cr|imps cr/i.test(line) || /^\s*\+/.test(selectedToken.raw)) {
       flowType = 'income';
     } else if (/\bdr\b|debit|withdrawal|upi|pos|purchase|payment|emi/i.test(line)) {
       flowType = 'expense';

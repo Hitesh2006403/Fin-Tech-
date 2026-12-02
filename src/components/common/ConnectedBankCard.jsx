@@ -32,7 +32,10 @@ function formatSyncTimestamp(iso, lang = 'en') {
 }
 
 function getClassificationBadge(tx, t) {
-  if (tx.status === 'reconciled') {
+  if (tx.status === 'user_deleted' || tx.classification === 'user_deleted') {
+    return { label: t('bank.classificationRemoved'), cls: 'badge badge-neutral' };
+  }
+  if (tx.status === 'reconciled' || tx.classification === 'reconciled_bill') {
     return { label: t('bank.classificationReconciled'), cls: 'badge badge-info' };
   }
   switch (tx.classification) {
@@ -52,9 +55,11 @@ export default function ConnectedBankCard({ compact = false, detailed = false })
   const navigate = useNavigate();
   const {
     user,
+    balanceDetails,
     bankConnection,
     recentBankTransactions,
     bankSyncLoading,
+    setSettingsModalOpen,
     startBankConnect,
     syncConnectedBank,
     disconnectConnectedBank
@@ -150,6 +155,7 @@ export default function ConnectedBankCard({ compact = false, detailed = false })
           )}
           <Link
             to="/demo-bank"
+            onClick={() => setSettingsModalOpen?.(false)}
             className="btn-secondary"
             style={{ textDecoration: 'none' }}
           >
@@ -162,9 +168,18 @@ export default function ConnectedBankCard({ compact = false, detailed = false })
   }
 
   const syncSummary = bankConnection.lastSyncSummary || null;
-  const importedCount = syncSummary
-    ? (syncSummary.importedIncomeCount || 0) + (syncSummary.importedExpenseCount || 0)
-    : 0;
+  const activeBankTx = (recentBankTransactions || []).filter(
+    tx => tx && tx.status !== 'user_deleted' && tx.classification !== 'user_deleted'
+  );
+  const importedCount = activeBankTx.length > 0
+    ? activeBankTx.filter(tx => tx.classification === 'income' || tx.classification === 'expense' || tx.classification === 'reconciled_bill').length
+    : (syncSummary ? (syncSummary.importedIncomeCount || 0) + (syncSummary.importedExpenseCount || 0) : 0);
+  const reconciledTotalCount = activeBankTx.length > 0
+    ? activeBankTx.filter(tx => tx.status === 'reconciled' || tx.classification === 'reconciled_bill').length
+    : (syncSummary?.reconciledBillsCount || 0);
+  const excludedTotalCount = activeBankTx.length > 0
+    ? activeBankTx.filter(tx => tx.classification === 'transfer_or_refund').length
+    : (syncSummary?.excludedNonIncomeCount || 0);
   const visibleTx = detailed ? recentBankTransactions.slice(0, 15) : [];
 
   return (
@@ -230,25 +245,25 @@ export default function ConnectedBankCard({ compact = false, detailed = false })
           </span>
         </div>
 
-        {syncSummary && (
+        {(syncSummary || activeBankTx.length > 0) && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             <span className="badge badge-success">{importedCount} {t('common.verified')}</span>
-            {(syncSummary.reconciledBillsCount || 0) > 0 && (
-              <span className="badge badge-info">{syncSummary.reconciledBillsCount} {t('bank.classificationReconciled')}</span>
+            {reconciledTotalCount > 0 && (
+              <span className="badge badge-info">{reconciledTotalCount} {t('bank.classificationReconciled')}</span>
             )}
-            {(syncSummary.excludedNonIncomeCount || 0) > 0 && (
-              <span className="badge badge-neutral">{syncSummary.excludedNonIncomeCount} {t('bank.classificationExcluded')}</span>
+            {excludedTotalCount > 0 && (
+              <span className="badge badge-neutral">{excludedTotalCount} {t('bank.classificationExcluded')}</span>
             )}
           </div>
         )}
       </div>
 
-      {!compact && Math.abs(Number(bankConnection.openingReconciliationBalance || 0)) > 0 && (
+      {!compact && (
         <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
           <ShieldCheck size={14} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
           <span>
             <strong style={{ color: 'var(--text-primary)' }}>
-              {formatINR(bankConnection.openingReconciliationBalance)}
+              {formatINR(balanceDetails?.availableCash ?? bankConnection.reportedBalance ?? 0)}
             </strong>{' '}
             · {t('dashboard.availableCash')}
           </span>
@@ -305,6 +320,7 @@ export default function ConnectedBankCard({ compact = false, detailed = false })
 
           <Link
             to="/demo-bank"
+            onClick={() => setSettingsModalOpen?.(false)}
             className="btn-secondary"
             style={{ textDecoration: 'none' }}
           >

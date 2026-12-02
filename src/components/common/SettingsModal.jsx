@@ -54,7 +54,7 @@ export function SettingsModal() {
               type="button"
               className="btn-secondary"
               style={{ fontSize: 12, padding: '6px 12px', color: 'var(--accent-primary)' }}
-              onClick={refreshData}
+              onClick={() => refreshData({ syncBank: true, forceBank: true })}
               disabled={isSyncing}
             >
               <RefreshCw size={14} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />

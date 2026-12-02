@@ -58,10 +58,25 @@ export function QuickAddModal() {
 
   useEffect(() => {
     if (quickAddModalOpen) {
+      const todayIso = currentDateStr || toISODate(new Date());
       setTab(quickAddInitialTab || 'income');
+      setIncomeTitle('');
+      setIncomeSource('');
+      setIncomeAmount('');
+      setIncomeDate(todayIso);
+      setIncomeStatus('confirmed');
+      setIncomeNotes('');
+      setExpenseTitle('');
+      setExpenseCategory('Rent');
+      setExpenseAmount('');
+      setExpenseDate(todayIso);
+      setExpenseEssential(true);
+      setExpenseIsPaid(false);
+      setExpenseLateFee('');
+      setExpenseGrace('0');
       setFormError('');
     }
-  }, [quickAddModalOpen, quickAddInitialTab]);
+  }, [quickAddModalOpen, quickAddInitialTab, currentDateStr]);
 
   if (!quickAddModalOpen) return null;
 
@@ -91,6 +106,7 @@ export function QuickAddModal() {
     setIncomeTitle('');
     setIncomeAmount('');
     setIncomeSource('');
+    setIncomeDate(currentDateStr || toISODate(new Date()));
     setIncomeNotes('');
     setFormError('');
     setQuickAddModalOpen(false);
@@ -124,7 +140,9 @@ export function QuickAddModal() {
 
     setExpenseTitle('');
     setExpenseAmount('');
+    setExpenseDate(currentDateStr || toISODate(new Date()));
     setExpenseLateFee('');
+    setExpenseGrace('0');
     setExpenseIsPaid(false);
     setFormError('');
     setQuickAddModalOpen(false);

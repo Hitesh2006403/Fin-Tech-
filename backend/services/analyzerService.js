@@ -170,15 +170,10 @@ export function analyzeUserFinances({
     });
   }
 
-  // Merge standalone manual transactions that are NOT linked to an income/expense entry
-  const linkedRelatedIds = new Set([
-    ...normalizedIncomes.map(i => i.id).filter(Boolean),
-    ...normalizedExpenses.map(e => e.id).filter(Boolean)
-  ]);
-
+  // Merge strictly standalone manual transactions (ignore any record-linked tx rows, including orphans from deleted incomes/expenses)
   for (const tx of rawTransactions) {
     if (!tx) continue;
-    if (tx.relatedRecordId && linkedRelatedIds.has(tx.relatedRecordId)) continue;
+    if (tx.relatedRecordId || /^tx_(income|expense)_/i.test(String(tx.id || ''))) continue;
     if (tx.type === 'savings_deposit' || tx.type === 'savings_withdrawal') continue;
 
     const txDate = normalizeISODate(tx.transactionDate, timezone);
@@ -722,10 +717,25 @@ export function analyzeUserFinances({
     }
   };
 
-  const bankImportedIncomeEntries = filteredBankAudit.filter(tx => tx.classification === 'income');
-  const bankImportedExpenseEntries = filteredBankAudit.filter(tx => tx.classification === 'expense');
-  const bankReconciledEntries = filteredBankAudit.filter(tx => tx.classification === 'reconciled_bill');
-  const bankExcludedNonIncomeEntries = filteredBankAudit.filter(tx => tx.classification === 'transfer_or_refund');
+  const activeBankAudit = filteredBankAudit.filter(tx => tx && tx.status !== 'user_deleted' && tx.classification !== 'user_deleted');
+  const bankImportedIncomeEntries = activeBankAudit.filter(tx => tx.classification === 'income');
+  const bankImportedExpenseEntries = activeBankAudit.filter(tx => tx.classification === 'expense');
+  const bankReconciledEntries = activeBankAudit.filter(tx => tx.classification === 'reconciled_bill');
+  const bankExcludedNonIncomeEntries = activeBankAudit.filter(tx => tx.classification === 'transfer_or_refund');
+
+  const bankSyncedIncomeTotal = round2(
+    normalizedIncomes
+      .filter(i => (i.bankConnectionId === bankConnection?.id || i.reconciledBankConnectionId === bankConnection?.id) && i.status === 'received')
+      .reduce((s, i) => s + Number(i.amount || 0), 0)
+  );
+  const bankSyncedExpenseTotal = round2(
+    normalizedExpenses
+      .filter(e => (e.bankConnectionId === bankConnection?.id || e.reconciledBankConnectionId === bankConnection?.id) && e.status === 'paid')
+      .reduce((s, e) => s + Number(e.amount || 0), 0)
+  );
+  const manualNetCash = isBankConnected
+    ? round2(balanceDetails.availableCash - Number(bankConnection?.reportedBalance || 0))
+    : round2(balanceDetails.availableCash);
 
   const connectedBank = {
     isConnected: isBankConnected,
@@ -735,16 +745,19 @@ export function analyzeUserFinances({
     accountType: bankConnection?.accountType || null,
     reportedBalance: round2(bankConnection?.reportedBalance || 0),
     openingReconciliationBalance: round2(bankBalanceOffset),
+    bankSyncedIncomeTotal,
+    bankSyncedExpenseTotal,
+    manualNetCash,
     lastSyncedAt: bankConnection?.lastSyncedAt || null,
-    syncedTransactionsCount: filteredBankAudit.length,
+    syncedTransactionsCount: activeBankAudit.length,
     importedIncomeCount: bankImportedIncomeEntries.length,
     importedExpenseCount: bankImportedExpenseEntries.length,
     reconciledBillsCount: bankReconciledEntries.length,
     excludedNonIncomeCount: bankExcludedNonIncomeEntries.length,
     excludedNonIncomeTotal: round2(bankExcludedNonIncomeEntries.reduce((s, tx) => s + Number(tx.amount || 0), 0)),
-    bankInflowTotal: round2(filteredBankAudit.filter(tx => tx.direction === 'credit').reduce((s, tx) => s + Number(tx.amount || 0), 0)),
-    bankOutflowTotal: round2(filteredBankAudit.filter(tx => tx.direction === 'debit').reduce((s, tx) => s + Number(tx.amount || 0), 0)),
-    recentTransactions: filteredBankAudit.slice(0, 15)
+    bankInflowTotal: round2(activeBankAudit.filter(tx => tx.direction === 'credit').reduce((s, tx) => s + Number(tx.amount || 0), 0)),
+    bankOutflowTotal: round2(activeBankAudit.filter(tx => tx.direction === 'debit').reduce((s, tx) => s + Number(tx.amount || 0), 0)),
+    recentTransactions: filteredBankAudit.slice(0, 50)
   };
 
   return {

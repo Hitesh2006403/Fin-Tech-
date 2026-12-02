@@ -311,7 +311,7 @@ export function OverviewDashboard() {
           <div className="kpi-subtitle-meta">
             <span>
               {bankConnection?.status === 'connected'
-                ? `${bankConnection.bankName || 'Demo Bank'} (${bankConnection.accountNumberMasked || ''})`
+                ? `${bankConnection.bankName || 'Demo Bank'} (${bankConnection.accountNumberMasked || ''}) · ${formatINR(bankConnection.reportedBalance ?? 0)}`
                 : t('common.actual')}
             </span>
             <span className="kpi-status-badge positive">

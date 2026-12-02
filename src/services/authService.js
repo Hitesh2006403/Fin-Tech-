@@ -583,10 +583,13 @@ export const authService = {
             isAuthenticated: true
           };
         }
+        if (res.status === 401 || res.status === 403) {
+          return { __sessionInvalid: true };
+        }
         return null;
       }
       const data = await safeJsonParse(res);
-      return data.authenticated ? data.user : null;
+      return data.authenticated ? data.user : { __sessionInvalid: true };
     } catch {
       const token = localStorage.getItem('uip_auth_token');
       if (token && (token.startsWith('offline_') || token.startsWith('demo_') || token.startsWith('guest_') || token.startsWith('admin_'))) {

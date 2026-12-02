@@ -123,11 +123,12 @@ export const apiService = {
    * Fetches the complete, user-isolated financial dataset.
    * Starts completely empty for new/guest accounts; falls back cleanly to cached local partition on backend downtime.
    */
-  async getFinancials(userId, { syncBank = false } = {}) {
+  async getFinancials(userId, { syncBank = false, forceBank = false } = {}) {
     let breakdownError = null;
     if (!isLocalClientSession(userId)) {
       try {
-        const res = await this._apiFetch(`/financials${syncBank ? '?syncBank=1' : ''}`, {
+        const qs = syncBank ? `?syncBank=1${forceBank ? '&forceBank=1' : ''}` : '';
+        const res = await this._apiFetch(`/financials${qs}`, {
           method: 'GET',
           headers: getAuthHeaders()
         });
@@ -138,6 +139,7 @@ export const apiService = {
             saveLocalPartition(userId, json.data);
             return {
               ...json.data,
+              bankSyncMeta: json.bankSyncMeta || null,
               isBreakdownFallback: false,
               fallbackReason: null
             };

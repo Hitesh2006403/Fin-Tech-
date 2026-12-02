@@ -136,7 +136,7 @@ export function classifyBankTransaction(tx) {
   let priority = 'medium';
 
   if (/\b(rent|lease|housing|landlord|coworking|studio rent)\b/i.test(haystack)) {
-    category = 'Housing & Rent';
+    category = 'Rent';
     isEssential = true;
     priority = 'critical';
   } else if (/\b(emi|loan|mortgage|credit card bill|instalment)\b/i.test(haystack)) {
@@ -156,7 +156,7 @@ export function classifyBankTransaction(tx) {
     isEssential = true;
     priority = 'high';
   } else if (/\b(swiggy|zomato|dining|restaurant|cafe|coffee|food|lunch|dinner)\b/i.test(haystack)) {
-    category = 'Dining';
+    category = 'Dining & Food';
     isEssential = false;
     priority = 'low';
   } else if (/\b(uber|ola|fuel|petrol|metro|flight|train|irctc|travel|cab|transport)\b/i.test(haystack)) {
@@ -499,14 +499,41 @@ export const bankSyncService = {
     const reportedBalance = Number(bankPayload.balance || 0);
     const rawTransactions = Array.isArray(bankPayload.transactions) ? bankPayload.transactions : [];
 
-    const store = readBankSyncStore();
-    const existingAudit = await this.getImportedAuditTransactionsAsync(userId, conn.id);
-    const knownExternalIds = new Set(existingAudit.map(a => a.externalTxId));
-
+    // Hydrate from Supabase before mutating ledger so cold starts/serverless runtimes never overwrite cloud records
+    await db.getUserFinancialSnapshotAsync(userId).catch(() => null);
     const userData = db.getUserFinancials(userId);
     if (!Array.isArray(userData.incomes)) userData.incomes = [];
     if (!Array.isArray(userData.expenses)) userData.expenses = [];
     if (!Array.isArray(userData.transactions)) userData.transactions = [];
+
+    const existingIncomeIds = new Set(userData.incomes.map(i => i?.id).filter(Boolean));
+    const existingExpenseIds = new Set(userData.expenses.map(e => e?.id).filter(Boolean));
+
+    const store = readBankSyncStore();
+    const existingAudit = await this.getImportedAuditTransactionsAsync(userId, conn.id);
+
+    // Self-heal broken audit rows where an active synced bank record is missing from FinSight ledger
+    // (Records intentionally deleted by the user have status === 'user_deleted' and stay excluded.)
+    const staleBrokenExternalIds = new Set();
+    for (const auditRow of existingAudit) {
+      if (!auditRow || auditRow.status !== 'imported' || !auditRow.targetRecordId) continue;
+      if (auditRow.classification === 'income' && !existingIncomeIds.has(auditRow.targetRecordId)) {
+        staleBrokenExternalIds.add(auditRow.externalTxId);
+      } else if (auditRow.classification === 'expense' && !existingExpenseIds.has(auditRow.targetRecordId)) {
+        staleBrokenExternalIds.add(auditRow.externalTxId);
+      }
+    }
+    if (staleBrokenExternalIds.size > 0) {
+      store.importedTransactions = store.importedTransactions.filter(
+        t => !(t.userId === userId && t.bankConnectionId === conn.id && staleBrokenExternalIds.has(t.externalTxId))
+      );
+    }
+
+    const knownExternalIds = new Set(
+      existingAudit
+        .filter(a => a && !staleBrokenExternalIds.has(a.externalTxId))
+        .map(a => a.externalTxId)
+    );
 
     let importedIncomeCount = 0;
     let importedExpenseCount = 0;
@@ -766,6 +793,34 @@ export const bankSyncService = {
     const openingReconciliationBalance = Math.round((reportedBalance - bankNetImportedCash) * 100) / 100;
 
     const nowIso = new Date().toISOString();
+    const actualChangesCount =
+      importedIncomeCount + importedExpenseCount + reconciledBillsCount + excludedNonIncomeCount + staleBrokenExternalIds.size;
+    const balanceChanged = Math.abs(reportedBalance - Number(conn.reportedBalance || 0)) > 0.001;
+    const offsetChanged = Math.abs(openingReconciliationBalance - Number(conn.openingReconciliationBalance || 0)) > 0.001;
+
+    // Fast path for background polling / repeated page loads when nothing in the bank changed
+    if (options.onlyIfChanged && conn.lastSyncedAt && actualChangesCount === 0 && !balanceChanged && !offsetChanged) {
+      const snapshot = db.getUserFinancialSnapshot(userId);
+      const recentBankTransactions = store.importedTransactions
+        .filter(t => t.userId === userId && t.bankConnectionId === conn.id)
+        .sort((a, b) => String(b.txDate).localeCompare(String(a.txDate)));
+      return {
+        success: true,
+        connection: sanitizeBankConnection(conn),
+        summary: {
+          importedIncomeCount: 0,
+          importedExpenseCount: 0,
+          reconciledBillsCount: 0,
+          excludedNonIncomeCount: 0,
+          duplicateSkippedCount,
+          totalFetched: rawTransactions.length,
+          syncedAt: conn.lastSyncedAt
+        },
+        recentBankTransactions: recentBankTransactions.slice(0, 20),
+        snapshot
+      };
+    }
+
     const summary = {
       importedIncomeCount,
       importedExpenseCount,
@@ -823,6 +878,60 @@ export const bankSyncService = {
       recentBankTransactions: recentBankTransactions.slice(0, 20),
       snapshot
     };
+  },
+
+  /**
+   * Marks any imported bank audit row as explicitly deleted by the user in FinSight
+   * and recalculates openingReconciliationBalance so Available Cash & AI Analyzer match cleanly.
+   */
+  async handleFinSightRecordDeletedAsync(userId, recordType, recordId) {
+    if (!userId || !recordId) return false;
+    const store = readBankSyncStore();
+    let changed = false;
+    let affectedConnectionId = null;
+
+    store.importedTransactions = (store.importedTransactions || []).map(row => {
+      if (row && row.userId === userId && row.targetRecordId === recordId) {
+        changed = true;
+        affectedConnectionId = row.bankConnectionId;
+        return {
+          ...row,
+          classification: 'user_deleted',
+          targetRecordType: recordType || row.targetRecordType,
+          targetRecordId: null,
+          status: 'user_deleted'
+        };
+      }
+      return row;
+    });
+
+    if (!changed) return false;
+
+    const userData = db.getUserFinancials(userId);
+    const connIdx = store.connections.findIndex(c => c.id === affectedConnectionId && c.userId === userId);
+    if (connIdx >= 0) {
+      const conn = store.connections[connIdx];
+      const bankImportedInflow = (userData.incomes || [])
+        .filter(i => (i.bankConnectionId === conn.id || i.reconciledBankConnectionId === conn.id) && i.status === 'received')
+        .reduce((sum, i) => sum + Number(i.amount || 0), 0);
+      const bankImportedOutflow = (userData.expenses || [])
+        .filter(e => (e.bankConnectionId === conn.id || e.reconciledBankConnectionId === conn.id) && e.status === 'paid')
+        .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+      const openingReconciliationBalance = Math.round((Number(conn.reportedBalance || 0) - (bankImportedInflow - bankImportedOutflow)) * 100) / 100;
+      const nowIso = new Date().toISOString();
+      const updatedConn = {
+        ...conn,
+        openingReconciliationBalance,
+        updatedAt: nowIso
+      };
+      store.connections[connIdx] = updatedConn;
+      userData.bankConnection = sanitizeBankConnection(updatedConn);
+      db.saveUserFinancialsRecord(userId, userData);
+      syncConnectionToSupabase(updatedConn).catch(() => {});
+    }
+
+    writeBankSyncStore(store);
+    return true;
   },
 
   /**

@@ -1317,13 +1317,13 @@ function requireAuth(req, res, next) {
   next();
 }
 
-async function syncActiveBankIfConnectedAsync(userId) {
+async function syncActiveBankIfConnectedAsync(userId, { onlyIfChanged = false } = {}) {
   try {
     const conn = await bankSyncService.getConnectionRecordForUserAsync(userId);
     if (!conn || conn.status !== 'connected') {
       return { attempted: false, synced: false, changesCount: 0, warning: null };
     }
-    const syncResult = await bankSyncService.syncBankConnection(userId);
+    const syncResult = await bankSyncService.syncBankConnection(userId, { onlyIfChanged });
     const summary = syncResult?.summary || syncResult || {};
     const changesCount =
       Number(summary.importedIncomeCount || 0) +
@@ -1348,11 +1348,14 @@ async function syncActiveBankIfConnectedAsync(userId) {
 
 // 1. Get all financial data + authoritative backend calculations for current user
 app.get('/api/financials', requireAuth, async (req, res) => {
+  let bankSyncMeta = null;
   if (req.query.syncBank === '1' || req.query.syncBank === 'true') {
-    await syncActiveBankIfConnectedAsync(req.user.id);
+    bankSyncMeta = await syncActiveBankIfConnectedAsync(req.user.id, {
+      onlyIfChanged: req.query.forceBank !== '1' && req.query.forceBank !== 'true'
+    });
   }
   const data = await db.getUserFinancialSnapshotAsync(req.user.id);
-  res.json({ success: true, data });
+  res.json({ success: true, data, ...(bankSyncMeta ? { bankSyncMeta } : {}) });
 });
 
 // 1b. Authoritative backend calculator endpoint (Safe-to-Spend, Forecast, Delay Simulation, Savings)
@@ -1459,6 +1462,7 @@ app.put('/api/incomes/:id', requireAuth, async (req, res) => {
 
 app.delete('/api/incomes/:id', requireAuth, async (req, res) => {
   await db.deleteIncomeAsync(req.user.id, req.params.id);
+  await bankSyncService.handleFinSightRecordDeletedAsync(req.user.id, 'income', req.params.id).catch(() => {});
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.json({ success: true, message: 'Income deleted', snapshot });
 });
@@ -1531,6 +1535,7 @@ app.put('/api/expenses/:id', requireAuth, async (req, res) => {
 
 app.delete('/api/expenses/:id', requireAuth, async (req, res) => {
   await db.deleteExpenseAsync(req.user.id, req.params.id);
+  await bankSyncService.handleFinSightRecordDeletedAsync(req.user.id, 'expense', req.params.id).catch(() => {});
   const snapshot = db.getUserFinancialSnapshot(req.user.id);
   res.json({ success: true, message: 'Expense deleted', snapshot });
 });
@@ -1610,7 +1615,7 @@ function sanitizeStatementPreview(stmt) {
 
 async function loadUserAnalyzerDatasetAsync(userId, { autoSyncBank = true } = {}) {
   const bankSyncMeta = autoSyncBank
-    ? await syncActiveBankIfConnectedAsync(userId)
+    ? await syncActiveBankIfConnectedAsync(userId, { onlyIfChanged: true })
     : { attempted: false, synced: false, changesCount: 0, warning: null };
   const financialData = await db.getUserFinancialSnapshotAsync(userId);
   const bankAuditTransactions = await bankSyncService

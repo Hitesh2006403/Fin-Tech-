@@ -41,7 +41,7 @@ export default function DemoBankPortal() {
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user, currentDateStr, refreshData } = useApp();
+  const { user, currentDateStr, bankConnection, syncConnectedBank, refreshData } = useApp();
 
   const oauthState = searchParams.get('state') || '';
   const rawScopeParam = searchParams.get('scope') || 'read_accounts read_balances read_transactions';
@@ -196,9 +196,16 @@ export default function DemoBankPortal() {
       setBankAccount(res.account);
       setLedger(Array.isArray(res.transactions) ? res.transactions : []);
       setTxForm(prev => ({ ...prev, title: '', merchantOrSender: '', amount: '' }));
+
+      let syncedNote = '';
+      if (user?.isAuthenticated && !user?.isGuest && bankConnection?.status === 'connected' && bankConnection?.bankAccountId === res.account?.id && syncConnectedBank) {
+        await syncConnectedBank({ silent: true }).catch(() => {});
+        syncedNote = ' — synced live to FinSight';
+      }
+
       setStatusMessage({
         type: 'success',
-        text: `Recorded ${res.entry?.direction} of ${formatINR(res.entry?.amount || 0)} in demo bank ledger.`
+        text: `Recorded ${res.entry?.direction} of ${formatINR(res.entry?.amount || 0)} in demo bank ledger${syncedNote}.`
       });
     } catch (err) {
       setStatusMessage({ type: 'error', text: err.message || 'Failed to add transaction.' });
@@ -214,9 +221,16 @@ export default function DemoBankPortal() {
       const res = await bankService.generateDemoBankSample();
       setBankAccount(res.account);
       setLedger(Array.isArray(res.transactions) ? res.transactions : []);
+
+      let syncedNote = '';
+      if (user?.isAuthenticated && !user?.isGuest && bankConnection?.status === 'connected' && bankConnection?.bankAccountId === res.account?.id && syncConnectedBank) {
+        await syncConnectedBank({ silent: true }).catch(() => {});
+        syncedNote = ' Synced live to FinSight.';
+      }
+
       setStatusMessage({
         type: 'success',
-        text: `Generated ${res.addedCount || 0} sample credits & debits (payouts, cashback refund, and bills) in your demo ledger.`
+        text: `Generated ${res.addedCount || 0} sample credits & debits (payouts, cashback refund, and bills) in your demo ledger.${syncedNote}`
       });
     } catch (err) {
       setStatusMessage({ type: 'error', text: err.message || 'Could not generate sample bank activity.' });
@@ -636,6 +650,19 @@ export default function DemoBankPortal() {
                   <div style={{ fontSize: '0.84rem', color: '#CBD5E1' }}>
                     Account No: <strong style={{ color: '#FFFFFF' }}>{bankAccount.accountNumberMasked}</strong> · {bankAccount.email}
                   </div>
+                  {user?.isAuthenticated && !user?.isGuest && bankConnection?.status === 'connected' && (
+                    <div style={{ marginTop: 4 }}>
+                      {bankConnection.bankAccountId === bankAccount.id ? (
+                        <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#6EE7B7', background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '3px 9px', borderRadius: 999 }}>
+                          Linked to FinSight ({bankConnection.accountNumberMasked}) — Live Auto-Sync Active
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#FDE68A', background: 'rgba(245, 158, 11, 0.16)', border: '1px solid rgba(245, 158, 11, 0.35)', padding: '3px 9px', borderRadius: 999 }}>
+                          Note: FinSight is currently linked to {bankConnection.accountNumberMasked} (sign in or connect this account to sync its transactions)
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="demo-bank-hero-right">
