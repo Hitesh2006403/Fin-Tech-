@@ -233,3 +233,6 @@ test('FinSight 70% Prototype & Guest Mode Comprehensive Test Suite', async (t) =
     await authService.logout();
   });
 });
+
+
+

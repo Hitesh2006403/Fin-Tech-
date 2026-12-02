@@ -159,3 +159,6 @@ describe('FinSight Responsive Navigation & Setup Flow Comprehensive Suite', () =
     assert.ok(headerCode.includes('isSubpage'), 'Header back button must conditionally render on subpages');
   });
 });
+
+
+

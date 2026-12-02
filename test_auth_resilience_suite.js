@@ -201,3 +201,6 @@ describe('FinSight Manual Auth Resilience & 404 Routing Normalization Suite', ()
     assert.ok(localStorage.getItem('uip_auth_token'));
   });
 });
+
+
+

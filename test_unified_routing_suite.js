@@ -157,3 +157,6 @@ describe('FinSight Unified Login, Role Assignment & Security Test Suite', () => 
     assert.strictEqual(res.status, 401);
   });
 });
+
+
+
